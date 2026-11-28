@@ -691,4 +691,21 @@ mod tests {
         let found = search_directory(dir.path(), "cafe\u{0301}-e\u{0301}").unwrap();
         assert_eq!(found.len(), 1);
     }
+
+    #[test]
+    fn search_directory_skips_hidden_files_and_what_is_inside_hidden_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(".secret.zip"), b"x").unwrap();
+        std::fs::create_dir(dir.path().join(".hidden")).unwrap();
+        std::fs::write(dir.path().join(".hidden").join("secret2.zip"), b"x").unwrap();
+        std::fs::create_dir(dir.path().join("secret-folder")).unwrap();
+        std::fs::write(dir.path().join("secret-folder").join("secret3.zip"), b"x").unwrap();
+
+        let names: Vec<String> = search_directory(dir.path(), "secret")
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        assert_eq!(names, ["secret-folder", "secret3.zip"]);
+    }
 }

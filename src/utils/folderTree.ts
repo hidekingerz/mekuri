@@ -5,12 +5,15 @@ import { isSameOrInside, joinPath, parentPath, segmentsBelow } from "./paths";
  * 既存ノード配列と再取得したエントリをマージする。
  * 残るノードは展開状態と読み込み済みの子を維持しつつエントリだけ更新し、
  * 消えたノードは削除、増えたノードは未展開で追加する。順序は fresh に従う。
+ * サブフォルダが無くなったノードは、閉じて、読み込んであった子も捨てる（もう無い子を出したままにしない）。
  */
 export function mergeNodes(existing: TreeNodeData[], fresh: DirectoryEntry[]): TreeNodeData[] {
   const byPath = new Map(existing.map((node) => [node.entry.path, node]));
   return fresh.map((entry) => {
     const prev = byPath.get(entry.path);
-    return prev ? { ...prev, entry } : { entry, children: null, isOpen: false };
+    return prev && entry.has_subfolders
+      ? { ...prev, entry }
+      : { entry, children: null, isOpen: false };
   });
 }
 

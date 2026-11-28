@@ -55,23 +55,38 @@
   const ARCHIVE = /\.(zip|cbz|rar|cbr|7z)$/i;
   const PDF = /\.pdf$/i;
   const hidden = (name) => name.startsWith(".");
-  // natural_order.rs と同じ考え方の比較（数字は数値として比べ、大文字と小文字は区別しない）
-  const naturalCompare = (a, b) => {
-    const tokens = (s) => s.toLowerCase().match(/[0-9]+|[^0-9]/gu) || [];
-    const x = tokens(a);
-    const y = tokens(b);
-    for (let i = 0; i < Math.min(x.length, y.length); i++) {
-      if (x[i] === y[i]) continue;
-      const digits = /^[0-9]/.test(x[i]) && /^[0-9]/.test(y[i]);
-      if (digits) {
-        const p = x[i].replace(/^0+/, "");
-        const q = y[i].replace(/^0+/, "");
-        if (p !== q) return p.length - q.length || (p < q ? -1 : 1);
-        continue;
-      }
-      return x[i] < y[i] ? -1 : 1;
+  // natural_order.rs（と src/utils/naturalOrder.ts）と同じ規則の比較。数字は数値として比べ、
+  // 大文字と小文字は区別しない。そこまでで差が付かなければ、ゼロ埋めの少ないほう、次に文字コード順
+  const codePoints = (a, b) => {
+    const x = Array.from(a, (c) => c.codePointAt(0));
+    const y = Array.from(b, (c) => c.codePointAt(0));
+    for (let k = 0; k < x.length && k < y.length; k++) {
+      if (x[k] !== y[k]) return Math.sign(x[k] - y[k]);
     }
-    return x.length - y.length || (a < b ? -1 : a > b ? 1 : 0);
+    return Math.sign(x.length - y.length);
+  };
+  const naturalCompare = (a, b) => {
+    const left = a.match(/[0-9]+|[^0-9]/gu) || [];
+    const right = b.match(/[0-9]+|[^0-9]/gu) || [];
+    let spelling = 0;
+    for (let i = 0; i < left.length || i < right.length; i++) {
+      if (i >= left.length) return -1;
+      if (i >= right.length) return 1;
+      const x = left[i];
+      const y = right[i];
+      if (/[0-9]/.test(x) && /[0-9]/.test(y)) {
+        const p = x.replace(/^0+/, "");
+        const q = y.replace(/^0+/, "");
+        const byValue = Math.sign(p.length - q.length) || codePoints(p, q);
+        if (byValue !== 0) return byValue;
+        spelling ||= Math.sign(x.length - y.length);
+      } else {
+        const ignoringCase = codePoints(x.toLowerCase(), y.toLowerCase());
+        if (ignoringCase !== 0) return ignoringCase;
+        spelling ||= codePoints(x, y);
+      }
+    }
+    return spelling;
   };
   // フォルダを先頭に、それぞれ自然順で並べる（filesystem/mod.rs の sort_entries）
   const sortEntries = (list) =>

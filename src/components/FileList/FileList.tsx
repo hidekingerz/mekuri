@@ -130,6 +130,10 @@ export function FileList({
     void loadFiles(folderPath);
   }, [folderPath, reloadTrigger, loadFiles]);
 
+  // ゴミ箱へ移した項目と、そのうち先頭の項目があった一覧の中の位置。一覧からその項目が消えたら、
+  // 同じ位置の項目へフォーカスを置く（置き終えるか、置く必要が無くなったら null）
+  const focusAfterTrashRef = useRef<{ index: number; paths: string[] } | null>(null);
+
   // フォルダを切り替えたとき・検索に入るか抜けるときは選択を解除する。
   // 同じ一覧の中身が変わっただけのときは、消えたファイルだけを下の retain で外す。
   const searching = searchResults !== null;
@@ -137,6 +141,7 @@ export function FileList({
   if (prevList.folderPath !== folderPath || prevList.searching !== searching) {
     setPrevList({ folderPath, searching });
     clear();
+    focusAfterTrashRef.current = null;
   }
 
   // 一覧から消えたファイル（別ウィンドウで消した・動かしたもの）を選択から外す
@@ -170,10 +175,12 @@ export function FileList({
       // 消した項目にあったフォーカスは行き場を失うので、一覧を読み直したあと、同じ位置の項目へ移す
       const items = Array.from(listRef.current?.querySelectorAll("[data-path]") ?? []);
       const index = items.findIndex((el) => paths.includes((el as HTMLElement).dataset.path ?? ""));
-      focusAfterReloadRef.current = index === -1 ? null : index;
+      focusAfterTrashRef.current = index === -1 ? null : { index, paths };
       try {
         await trashFiles(paths);
       } catch (err) {
+        // 項目は残るので、フォーカスを動かす必要は無い
+        focusAfterTrashRef.current = null;
         onTrashError?.(errorToString(err));
       } finally {
         clear();
@@ -184,23 +191,22 @@ export function FileList({
     [folderPath, loadFiles, clear, confirmTrash, onTrashError],
   );
 
-  // ゴミ箱へ移したあとにフォーカスを置く、一覧の中の位置（置き終えたら null）
-  const focusAfterReloadRef = useRef<number | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: 一覧（files / searchResults）が描き直されてから項目を探す
   useEffect(() => {
-    const index = focusAfterReloadRef.current;
-    if (index === null || loading) return;
-    const items = listRef.current?.querySelectorAll<HTMLElement>("[data-path]");
-    if (!items) return;
-    // 消す前の項目がまだ残っているあいだは待つ
-    if (document.activeElement !== document.body && document.activeElement !== listRef.current)
-      return;
-    focusAfterReloadRef.current = null;
-    const next = items[Math.min(index, items.length - 1)];
+    const pending = focusAfterTrashRef.current;
+    if (!pending) return;
+    const items = Array.from(listRef.current?.querySelectorAll<HTMLElement>("[data-path]") ?? []);
+    // 消した項目がまだ出ているあいだは待つ（検索結果は、フォルダの読み直しよりあとで取り直される）
+    if (items.some((el) => pending.paths.includes(el.dataset.path ?? ""))) return;
+    focusAfterTrashRef.current = null;
+    // フォーカスがほかの場所（検索欄など）へ移っていたら、奪わない
+    const active = document.activeElement;
+    if (active !== document.body && active !== listRef.current) return;
+    const next = items[Math.min(pending.index, items.length - 1)];
     if (!next) return;
     setCursorPath(next.dataset.path ?? null);
     next.focus();
-  }, [files, searchResults, loading]);
+  }, [files, searchResults]);
 
   // Right-click on a selected item targets the whole selection; otherwise only that item
   const contextTargets =

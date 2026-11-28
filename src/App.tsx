@@ -251,7 +251,7 @@ function App() {
         </div>
         {moveError && (
           <div className="toolbar__banner toolbar__banner--error" role="alert">
-            <span>移動できませんでした: {moveError}</span>
+            <span title={moveError}>移動できませんでした: {moveError}</span>
             <button
               type="button"
               className="toolbar__banner-close"
@@ -264,7 +264,7 @@ function App() {
         )}
         {favoriteError && (
           <div className="toolbar__banner toolbar__banner--error" role="alert">
-            <span>お気に入りを保存できませんでした: {favoriteError}</span>
+            <span title={favoriteError}>お気に入りを保存できませんでした: {favoriteError}</span>
             <button
               type="button"
               className="toolbar__banner-close"
@@ -277,7 +277,7 @@ function App() {
         )}
         {trashError && (
           <div className="toolbar__banner toolbar__banner--error" role="alert">
-            <span>ゴミ箱に移動できませんでした: {trashError}</span>
+            <span title={trashError}>ゴミ箱に移動できませんでした: {trashError}</span>
             <button
               type="button"
               className="toolbar__banner-close"

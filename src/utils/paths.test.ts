@@ -81,3 +81,40 @@ describe("joinPath", () => {
     expect(joinPath("manga", "作者A")).toBe("manga/作者A");
   });
 });
+
+describe("a backslash inside a name on macOS and Linux", () => {
+  // `/` で始まるパスでは、`\` は名前に使える普通の文字
+  it("is not a separator when looking for the parent or the name", () => {
+    expect(parentPath("/m/manga/AC\\DC/live.zip")).toBe("/m/manga/AC\\DC");
+    expect(parentPath("/m/manga/AC\\DC")).toBe("/m/manga");
+    expect(baseName("/m/manga/AC\\DC")).toBe("AC\\DC");
+  });
+
+  it("is not a separator when listing the names below a folder", () => {
+    expect(segmentsBelow("/m/manga", "/m/manga/AC\\DC/live")).toEqual(["AC\\DC", "live"]);
+    expect(isSameOrInside("/m/A", "/m/A\\B")).toBe(false);
+    expect(isInside("/m/A\\B", "/m/A\\B/c")).toBe(true);
+  });
+
+  it("is kept when joining", () => {
+    expect(joinPath("/m/manga/AC\\DC", "live")).toBe("/m/manga/AC\\DC/live");
+  });
+});
+
+describe("drive roots and network shares", () => {
+  it("keeps the separator on a drive root, so it still equals the favorite", () => {
+    expect(parentPath("D:\\manga")).toBe("D:\\");
+    expect(parentPath("D:\\manga\\作者A")).toBe("D:\\manga");
+    expect(parentPath("D:\\")).toBeNull();
+    expect(segmentsBelow("D:\\", "D:\\manga\\作者A")).toEqual(["manga", "作者A"]);
+  });
+
+  it("handles a share on a server", () => {
+    expect(parentPath("\\\\nas\\share\\manga\\a1.zip")).toBe("\\\\nas\\share\\manga");
+    expect(segmentsBelow("\\\\nas\\share", "\\\\nas\\share\\manga\\作者A")).toEqual([
+      "manga",
+      "作者A",
+    ]);
+    expect(joinPath("\\\\nas\\share", "manga")).toBe("\\\\nas\\share\\manga");
+  });
+});

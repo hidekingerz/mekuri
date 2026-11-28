@@ -117,10 +117,11 @@ export function FolderTree({
     };
   }, [reloadTrigger]);
 
-  // path の直下を、まだ読んでいなければ読み込んで開く。読み込みの結果は、待っているあいだに
+  // path の直下を、まだ読んでいないか、前に読んだときに空だったなら読み込んで開く
+  // （空だと覚えたあとで、外からサブフォルダが増えていることがある）。読み込みの結果は、待っているあいだに
   // ほかの操作で変わったかもしれない最新のツリーへ入れる。読めなければ false
   const openNode = useCallback(async (path: string): Promise<boolean> => {
-    if (findNode(nodesRef.current, path)?.children == null) {
+    if (!findNode(nodesRef.current, path)?.children?.length) {
       try {
         const entries = await readDirectoryFolders(path);
         setNodes((prev) => replaceChildren(prev, path, entries));

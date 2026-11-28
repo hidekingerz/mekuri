@@ -338,6 +338,42 @@ test.describe("フォルダツリー", () => {
     expect(await main.treeNames()).toEqual(["作者A", "作者B", "空フォルダ"]);
   });
 
+  test("空だと分かっていたフォルダに外でサブフォルダが増えたら、シェブロンから開ける", async ({
+    main,
+  }) => {
+    await main.favorite("manga").click();
+    // 空フォルダを読み直して、子が 0 件であることを覚えさせる
+    await main.treeNode("空フォルダ").click();
+    await main.toolbarButton("再読み込み").click();
+    await main.addFolder("/m/manga/空フォルダ", ["新/"]);
+    await main.addFolder("/m/manga/空フォルダ/新", []);
+    // フォルダの選択を外して、お気に入りの直下を読み直すと、シェブロンが出る
+    await main.favorite("manga").click();
+    await main.toolbarButton("再読み込み").click();
+    await main.chevron("空フォルダ").click();
+    await expect(main.treeNode("新")).toBeVisible();
+  });
+
+  test("最後のサブフォルダを消したフォルダに外でサブフォルダが増えたら、再読み込みのあと開ける", async ({
+    main,
+  }) => {
+    await main.favorite("manga").click();
+    await main.chevron("作者A").click();
+    await main.chevron("完結").click();
+    await expect(main.treeNode("シリーズX")).toBeVisible();
+    await main.askToTrashFolder("シリーズX");
+    await main.confirmTrash();
+    await expect(main.treeNode("シリーズX")).toHaveCount(0);
+    await expect(main.chevron("完結")).toHaveCount(0);
+
+    await main.addFolder("/m/manga/作者A/完結", ["新シリーズ/", "k1.zip"]);
+    await main.addFolder("/m/manga/作者A/完結/新シリーズ", []);
+    await main.treeNode("作者A").click();
+    await main.toolbarButton("再読み込み").click();
+    await main.chevron("完結").click();
+    await expect(main.treeNode("新シリーズ")).toBeVisible();
+  });
+
   test.describe("サブフォルダが隠しフォルダだけのフォルダ", () => {
     test.use({
       mockOptions: {
@@ -514,6 +550,10 @@ test.describe("ファイル一覧の表示", () => {
     test("検索結果の中でゴミ箱へ移したあとも、そのまま ↑ ↓ で続けられる", async ({ main }) => {
       await main.favorite("r").click();
       await main.searchBox().fill("f7");
+      // 検索結果が出てから選ぶ（出る前に押すと、通常の一覧で消すことになる）
+      await expect(main.page.locator(".file-list__header-title")).toContainText("検索結果");
+      // 実際の IPC と同じく、フォルダの読み直しより検索のやり直しのほうが遅れて返るようにする
+      await main.setMock("delay", "search_directory", 80);
       await main.file("f72.zip").click();
       await main.page.keyboard.press("Delete");
       await main.confirmTrash();
@@ -521,6 +561,20 @@ test.describe("ファイル一覧の表示", () => {
       await expect(main.file("f73.zip")).toBeFocused();
       await main.page.keyboard.press("ArrowDown");
       await expect.poll(() => main.selectedFiles()).toEqual(["f74.zip"]);
+    });
+
+    test("ゴミ箱へ移しているあいだに検索欄へ移ったら、終わってもフォーカスを奪わない", async ({
+      main,
+    }) => {
+      await main.favorite("r").click();
+      await main.file("f70.zip").click();
+      await main.setMock("delay", "trash_files", 300);
+      await main.page.keyboard.press("Delete");
+      await main.confirmTrash();
+      await main.searchBox().focus();
+      await expect(main.file("f70.zip")).toHaveCount(0);
+      await main.page.waitForTimeout(200);
+      await expect(main.searchBox()).toBeFocused();
     });
 
     test("Delete でゴミ箱へ移したあと、そのまま ↑ ↓ で続けられる", async ({ main }) => {

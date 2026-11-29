@@ -55,7 +55,12 @@ describe("useViewerInputSettings", () => {
     mockedWheel.mockResolvedValue(200);
     const unlisten = vi.fn();
     let resolveListen: (fn: () => void) => void = () => {};
-    mockedListen.mockImplementation(() => new Promise((r) => (resolveListen = r)));
+    mockedListen.mockImplementation(
+      () =>
+        new Promise((r) => {
+          resolveListen = r;
+        }),
+    );
 
     const { unmount } = renderHook(() => useViewerInputSettings());
     unmount();

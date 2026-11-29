@@ -156,6 +156,8 @@
   window.__MOCK_WINDOWS__ = windows;
   const viewers = {};
   window.__MOCK_VIEWERS__ = viewers;
+  // 渡したが、ウィンドウができたのをまだ確かめていないラベル
+  const pendingViewers = new Set();
   const focused = [];
   window.__MOCK_FOCUSED__ = focused;
   // window_label.rs の viewer_label と同じ計算
@@ -363,21 +365,34 @@
           return null;
         // ---- 二重に開かないための控え（viewer_registry.rs の claim / set_showing） ----
         case "claim_viewer_label": {
-          for (const l of Object.keys(viewers)) if (!windows.includes(l)) delete viewers[l];
+          // できたのを確かめられたウィンドウは作成待ちから外し、閉じたウィンドウの控えを捨てる
+          for (const l of [...pendingViewers]) if (windows.includes(l)) pendingViewers.delete(l);
+          for (const l of Object.keys(viewers)) {
+            if (!windows.includes(l) && !pendingViewers.has(l)) delete viewers[l];
+          }
+          // いま存在するウィンドウを先に、その中ではラベルの順に
           const shown = Object.keys(viewers)
-            .sort()
-            .find((l) => viewers[l] === args.path);
+            .filter((l) => viewers[l] === args.path)
+            .sort(
+              (a, b) =>
+                pendingViewers.has(a) - pendingViewers.has(b) || (a < b ? -1 : a > b ? 1 : 0),
+            )[0];
+          if (shown && pendingViewers.has(shown)) return shown;
           if (shown) {
             focused.push(shown);
             return null;
           }
           const base = viewerLabel(args.path);
           let claimed = base;
-          for (let n = 2; windows.includes(claimed); n++) claimed = `${base}-${n}`;
+          for (let n = 2; claimed in viewers || windows.includes(claimed); n++) {
+            claimed = `${base}-${n}`;
+          }
           viewers[claimed] = args.path;
+          pendingViewers.add(claimed);
           return claimed;
         }
         case "viewer_showing":
+          pendingViewers.delete(label);
           viewers[label] = args.path;
           return null;
         case "plugin:dialog|open":

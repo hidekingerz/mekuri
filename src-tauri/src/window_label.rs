@@ -2,7 +2,7 @@
 //! メインウィンドウ経由でも Finder 経由でも、ラベルを割り当てるのは Rust 側
 //! （`viewer_registry`）だけ。計算は、以前フロント側にあった JS 実装と同じ結果にしてある。
 
-/// JS の hashCode() と同一出力を返す。
+/// パスから作るハッシュの文字列。以前フロント側にあった JS の hashCode() と同じ出力になる。
 /// UTF-16 コード単位で `(hash << 5) - hash + unit` を i32 wrapping で畳み込み、
 /// 絶対値を base36 文字列にする。
 pub fn hash_code(s: &str) -> String {
@@ -18,7 +18,7 @@ pub fn hash_code(s: &str) -> String {
     to_base36((hash as i64).unsigned_abs())
 }
 
-/// ビューワーウィンドウのラベル。JS の viewerLabel() と同一。
+/// ビューワーウィンドウのラベル。
 pub fn viewer_label(path: &str) -> String {
     format!("viewer-{}", hash_code(path))
 }
@@ -52,7 +52,7 @@ fn to_base36(mut n: u64) -> String {
 mod tests {
     use super::*;
 
-    // ゴールデン値はすべて JS 実装（src/utils/windowLabel.ts）の実出力。
+    // ゴールデン値は、以前フロント側にあった JS 実装の出力。
     #[test]
     fn hash_code_matches_js_output() {
         assert_eq!(hash_code("test"), "2487m");

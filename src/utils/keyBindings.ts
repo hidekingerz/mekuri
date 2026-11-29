@@ -1,4 +1,5 @@
 import type { NavigationAction } from "./spreadNavigation";
+import { isTrashShortcut } from "./trashShortcut";
 
 export type ViewerAction =
   | "nextPage"
@@ -81,7 +82,22 @@ export function bindingFromEvent(e: KeyEventLike): KeyBinding | null {
   };
 }
 
-const RESERVED_META_KEYS = new Set(["w", "q", ",", "h", "m", "Backspace"]);
+// macOS の既定メニュー（Tauri 2.10 の Menu::default）と、アプリメニューの「設定…」が使うキー。修飾キーまで一致したものだけ
+const RESERVED_MENU_SHORTCUTS: readonly KeyBinding[] = [
+  binding("w", { meta: true }), // ウィンドウを閉じる
+  binding("q", { meta: true }), // 終了
+  binding(",", { meta: true }), // 設定…
+  binding("h", { meta: true }), // 隠す
+  binding("h", { meta: true, alt: true }), // ほかを隠す
+  binding("m", { meta: true }), // 最小化
+  binding("z", { meta: true }), // 取り消す
+  binding("z", { meta: true, shift: true }), // やり直す
+  binding("x", { meta: true }), // カット
+  binding("c", { meta: true }), // コピー
+  binding("v", { meta: true }), // ペースト
+  binding("a", { meta: true }), // すべてを選択
+  binding("f", { meta: true, ctrl: true }), // フルスクリーン
+];
 
 // 実際のキーを表さない値（デッドキー、IME の変換中、不明なキー）
 const NON_KEY_VALUES = new Set(["Dead", "Unidentified", "Process"]);
@@ -89,9 +105,11 @@ const NON_KEY_VALUES = new Set(["Dead", "Unidentified", "Process"]);
 // アプリや OS が使うので割り当てられないキー
 export function isReservedBinding(b: KeyBinding): boolean {
   if (NON_KEY_VALUES.has(b.key)) return true;
+  // ゴミ箱へ移すキーは、押されたときの判定と同じ関数で決める（修飾キーが増えても反応するため）
+  if (isTrashShortcut({ key: b.key, metaKey: b.meta, ctrlKey: b.ctrl }, true)) return true;
+  if (RESERVED_MENU_SHORTCUTS.some((r) => sameBinding(r, b))) return true;
   const noMods = !b.meta && !b.alt && !b.ctrl && !b.shift;
-  if (b.meta && !b.alt && !b.ctrl && !b.shift && RESERVED_META_KEYS.has(b.key)) return true;
-  if (noMods) return b.key === "Delete" || b.key === "Escape" || b.key === "Tab";
+  if (noMods) return b.key === "Escape" || b.key === "Tab";
   return b.key === "Tab" && b.shift && !b.meta && !b.alt && !b.ctrl;
 }
 

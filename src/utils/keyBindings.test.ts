@@ -126,6 +126,35 @@ describe("isReservedBinding", () => {
     expect(isReservedBinding(plain("w"))).toBe(false);
   });
 
+  it("reserves every trash-key variant the file list and viewer react to", () => {
+    for (const b of [
+      { key: "Delete", shift: true },
+      { key: "Delete", alt: true },
+      { key: "Delete", meta: true },
+      { key: "Backspace", meta: true, shift: true },
+      { key: "Backspace", meta: true, alt: true },
+    ])
+      expect(isReservedBinding({ ...plain(""), ...b })).toBe(true);
+    expect(isReservedBinding({ ...plain("Backspace"), alt: true })).toBe(false);
+  });
+
+  it("reserves the shortcuts of the macOS default menu (exact modifiers)", () => {
+    for (const b of [
+      { key: "a", meta: true },
+      { key: "c", meta: true },
+      { key: "v", meta: true },
+      { key: "x", meta: true },
+      { key: "z", meta: true },
+      { key: "z", meta: true, shift: true },
+      { key: "h", meta: true, alt: true },
+      { key: "f", meta: true, ctrl: true },
+    ])
+      expect(isReservedBinding({ ...plain(""), ...b })).toBe(true);
+    expect(isReservedBinding({ ...plain("j"), meta: true })).toBe(false);
+    expect(isReservedBinding({ ...plain("a"), meta: true, shift: true })).toBe(false);
+    expect(isReservedBinding(plain("a"))).toBe(false);
+  });
+
   it("reserves keys that do not name a real key (dead keys, IME, unknown)", () => {
     for (const key of ["Dead", "Unidentified", "Process"]) {
       expect(isReservedBinding(plain(key))).toBe(true);

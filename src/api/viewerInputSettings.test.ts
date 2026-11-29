@@ -26,7 +26,10 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 beforeEach(() => {
   saved = {};
-  set.mockClear();
+  set.mockReset();
+  set.mockImplementation(async (key: string, value: unknown) => {
+    saved[key] = value;
+  });
   get.mockClear();
   emit.mockClear();
   listen.mockClear();
@@ -65,6 +68,34 @@ describe("saving", () => {
     expect(saved.wheelIntervalMs).toBe(300);
     expect(emit).toHaveBeenCalledTimes(1);
     expect(emit).toHaveBeenCalledWith("viewer-input-changed");
+  });
+});
+
+describe("overlapping saves", () => {
+  it("writes in call order even when an earlier write is slower", async () => {
+    const order: number[] = [];
+    set.mockImplementationOnce(async (key: string, value: unknown) => {
+      await new Promise((r) => setTimeout(r, 30));
+      order.push(value as number);
+      saved[key] = value;
+    });
+    set.mockImplementation(async (key: string, value: unknown) => {
+      order.push(value as number);
+      saved[key] = value;
+    });
+    await Promise.all([saveWheelIntervalMs(3), saveWheelIntervalMs(35), saveWheelIntervalMs(350)]);
+    expect(order).toEqual([3, 35, 350]);
+    expect(saved.wheelIntervalMs).toBe(350);
+    expect(emit).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps the queue going after a failed save", async () => {
+    set.mockRejectedValueOnce(new Error("disk full"));
+    const failed = saveWheelIntervalMs(1);
+    const next = saveWheelIntervalMs(2);
+    await expect(failed).rejects.toThrow("disk full");
+    await next;
+    expect(saved.wheelIntervalMs).toBe(2);
   });
 });
 

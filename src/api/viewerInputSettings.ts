@@ -10,15 +10,28 @@ const WHEEL_INTERVAL_KEY = "wheelIntervalMs";
 /** 入力の設定が変わったことをビューワーへ知らせるアプリ内イベント */
 const VIEWER_INPUT_CHANGED = "viewer-input-changed";
 
+/**
+ * 保存を呼んだ順に 1 つずつ行う。続けて入力したとき、遅れて終わった古い保存が新しい値を上書きしないように。
+ * 前の保存が失敗しても、次の保存は行う。
+ */
+let saveQueue: Promise<unknown> = Promise.resolve();
+function enqueueSave(task: () => Promise<void>): Promise<void> {
+  const run = saveQueue.then(task, task);
+  saveQueue = run.catch(() => {});
+  return run;
+}
+
 export async function getKeyBindings(): Promise<KeyBindings> {
   const store = await getStore();
   return parseKeyBindings(await store.get<unknown>(KEY_BINDINGS_KEY));
 }
 
-export async function saveKeyBindings(bindings: KeyBindings): Promise<void> {
-  const store = await getStore();
-  await store.set(KEY_BINDINGS_KEY, bindings);
-  await emit(VIEWER_INPUT_CHANGED);
+export function saveKeyBindings(bindings: KeyBindings): Promise<void> {
+  return enqueueSave(async () => {
+    const store = await getStore();
+    await store.set(KEY_BINDINGS_KEY, bindings);
+    await emit(VIEWER_INPUT_CHANGED);
+  });
 }
 
 export async function getWheelIntervalMs(): Promise<number> {
@@ -28,10 +41,12 @@ export async function getWheelIntervalMs(): Promise<number> {
   );
 }
 
-export async function saveWheelIntervalMs(ms: number): Promise<void> {
-  const store = await getStore();
-  await store.set(WHEEL_INTERVAL_KEY, ms);
-  await emit(VIEWER_INPUT_CHANGED);
+export function saveWheelIntervalMs(ms: number): Promise<void> {
+  return enqueueSave(async () => {
+    const store = await getStore();
+    await store.set(WHEEL_INTERVAL_KEY, ms);
+    await emit(VIEWER_INPUT_CHANGED);
+  });
 }
 
 export function onViewerInputChanged(listener: () => void): Promise<UnlistenFn> {

@@ -40,11 +40,17 @@ export function useViewerInputSettings(): ViewerInputSettings {
       }
     };
 
-    void load();
+    // 先にリスナーを登録してから読む。順が逆だと、そのあいだの保存を取りこぼす
     const unlisten = onViewerInputChanged(() => void load());
+    // 登録に失敗しても、設定は読む（変更の通知だけ届かない）
+    void unlisten
+      .catch((err) => console.error("Failed to listen viewer input changes:", err))
+      .then(() => {
+        if (!cancelled) void load();
+      });
     return () => {
       cancelled = true;
-      void unlisten.then((fn) => fn());
+      void unlisten.then((fn) => fn()).catch(() => {});
     };
   }, []);
 

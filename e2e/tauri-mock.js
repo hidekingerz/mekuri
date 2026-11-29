@@ -15,7 +15,7 @@
 //   window.__MOCK_WINDOWS__  開いているウィンドウのラベル（"main" と、作られたビューワー）
 //   window.__MOCK_VIEWERS__  ビューワーのラベル → 表示中のファイル（viewer_registry.rs の代わり）
 //   window.__MOCK_FOCUSED__  新しく作らずに前に出したビューワーのラベル
-// 先に window.__MOCK_OPTS__ = { tree, favorites, recentFolders, viewerSettings, archives, dragged,
+// 先に window.__MOCK_OPTS__ = { tree, favorites, recentFolders, viewerSettings, viewerInput, archives, dragged,
 //   fileSort: { key, direction }, fileMeta: { "<パス>": { modified_ms, size } },
 //   dialog: フォルダ選択ダイアログが返すパス（無ければ、キャンセルしたことになる）,
 //   nested: { "<パス>": ["内側1.zip", …] }, broken: { "<パス>": "エラーの文" },
@@ -64,6 +64,13 @@
       ? { readingDirection: opts.viewerSettings.readingDirection }
       : {}),
     ...(opts.fileSort ? { fileSort: opts.fileSort } : {}),
+    // opts.viewerInput = { keyBindings, wheelIntervalMs } は、それぞれのキーにそのまま置く
+    ...(opts.viewerInput?.keyBindings !== undefined
+      ? { viewerKeyBindings: opts.viewerInput.keyBindings }
+      : {}),
+    ...(opts.viewerInput?.wheelIntervalMs !== undefined
+      ? { wheelIntervalMs: opts.viewerInput.wheelIntervalMs }
+      : {}),
     // 任意のキーをそのまま置く（壊れた値・型の違いの再現用）
     ...(opts.rawStore || {}),
   };

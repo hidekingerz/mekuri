@@ -1,3 +1,4 @@
+import { MAX_WHEEL_INTERVAL_MS } from "./constants";
 import type { ReadingDirection } from "./spreadLayout";
 
 /**
@@ -38,4 +39,14 @@ export function fieldOf(value: unknown, key: string): unknown {
   return typeof value === "object" && value !== null
     ? (value as Record<string, unknown>)[key]
     : undefined;
+}
+
+/** 有限の数で 0〜MAX_WHEEL_INTERVAL_MS のときだけ、四捨五入したホイールの間隔 (ms)。 */
+export function parseWheelInterval(value: unknown): number | null {
+  return typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= MAX_WHEEL_INTERVAL_MS
+    ? Math.round(value)
+    : null;
 }

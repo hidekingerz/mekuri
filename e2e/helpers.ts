@@ -26,6 +26,8 @@ export type MockOptions = {
     viewMode?: string;
     readingDirection?: string;
   };
+  /** 保存済みのビューワーの入力設定（キー割り当てとホイールの間隔。無ければ既定） */
+  viewerInput?: { keyBindings?: unknown; wheelIntervalMs?: unknown };
   /** ビューワーで開くファイル（既定は VIEWER_FILE） */
   viewerFile?: string;
   /** フォルダ選択ダイアログが返すパス（無ければ、キャンセルしたことになる） */

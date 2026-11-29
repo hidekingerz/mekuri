@@ -98,7 +98,8 @@ test.describe("ホイールの間隔", () => {
     test.use({ mockOptions: { viewerInput: { wheelIntervalMs: 1000 } } });
 
     test("1 秒に満たない間隔のホイールでは、1 回ぶんだけ進む", async ({ viewer }) => {
-      await viewer.wheelBurst(5, 30);
+      // 300ms おきに 4 回（約 0.9 秒）。既定の 200ms なら 4 回とも進む
+      await viewer.wheelBurst(4, 300);
       await viewer.page.waitForTimeout(100);
       await expect(viewer.position()).toHaveText("2 / 6");
     });

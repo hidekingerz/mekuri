@@ -58,6 +58,18 @@ describe("mergeNodes", () => {
   });
 });
 
+describe("mergeNodes and subfolders that are gone", () => {
+  it("closes a node and forgets its children once it has no subfolders left", () => {
+    const a = node("/root/a", { isOpen: true, children: [node("/root/a/x")] }, true);
+    expect(mergeNodes([a], [dir("/root/a", false)])).toEqual([node("/root/a")]);
+  });
+
+  it("keeps an open node as it is while it still has subfolders", () => {
+    const a = node("/root/a", { isOpen: true, children: [node("/root/a/x")] }, true);
+    expect(mergeNodes([a], [dir("/root/a", true)])).toEqual([a]);
+  });
+});
+
 describe("replaceChildren", () => {
   const withSubfolders = (n: TreeNodeData, has: boolean): TreeNodeData => ({
     ...n,
@@ -66,12 +78,12 @@ describe("replaceChildren", () => {
 
   it("merges fresh entries into the children of the node at path, preserving grandchildren state", () => {
     const deep = node("/root/a/x/deep");
-    const x = node("/root/a/x", { isOpen: true, children: [deep] });
+    const x = node("/root/a/x", { isOpen: true, children: [deep] }, true);
     const y = node("/root/a/y");
     const a = node("/root/a", { isOpen: true, children: [x, y] }, true);
     const nodes = [a, node("/root/b")];
 
-    const result = replaceChildren(nodes, "/root/a", [dir("/root/a/x"), dir("/root/a/z")]);
+    const result = replaceChildren(nodes, "/root/a", [dir("/root/a/x", true), dir("/root/a/z")]);
 
     expect(result).toEqual([{ ...a, children: [x, node("/root/a/z")] }, node("/root/b")]);
   });

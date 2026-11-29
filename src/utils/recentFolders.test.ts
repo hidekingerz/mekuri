@@ -172,6 +172,21 @@ describe("Windows paths", () => {
   });
 });
 
+describe("names that contain a backslash on macOS", () => {
+  it("records the real folder of the file", () => {
+    expect(recordOpen([], "/m/manga/AC\\DC/live.zip", 1)).toEqual([
+      { folder: "/m/manga/AC\\DC", file: "/m/manga/AC\\DC/live.zip", openedAt: 1 },
+    ]);
+  });
+
+  it("shows the folder as one name", () => {
+    const list = [{ folder: "/m/manga/AC\\DC", file: "/m/manga/AC\\DC/live.zip", openedAt: 1 }];
+    const [entry] = resolveRecentFolders(list, ["/m/manga"], null, () => true);
+    expect(entry.name).toBe("AC\\DC");
+    expect(entry.location).toEqual(["manga", "AC\\DC"]);
+  });
+});
+
 describe("favorites that only share the start of a name", () => {
   it("does not put a folder under a favorite whose name is a prefix of its own", () => {
     const list = [{ folder: "/m/manga2/x", file: "/m/manga2/x/a.zip", openedAt: 1 }];

@@ -63,6 +63,8 @@ export function FolderTree({
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
 
+  const lastReloadRef = useRef(reloadTrigger);
+
   // ルート直下を読み込む。お気に入りごとに別のインスタンスになる（呼び出し側が key を付ける）ので、
   // 別のお気に入りの読み込み結果がここへ届くことはない
   // biome-ignore lint/correctness/useExhaustiveDependencies: rootLoadId is intentionally used to retry
@@ -91,7 +93,9 @@ export function FolderTree({
   // ルートをまだ読めていなければ（失敗したあとなど）、ルートの読み込みからやり直す
   // biome-ignore lint/correctness/useExhaustiveDependencies: reloadTrigger is intentionally used to force re-fetch
   useEffect(() => {
-    if (!reloadTrigger) return;
+    // 押されたときだけ動かす（お気に入りの切り替えで作り直された直後には動かさない）
+    if (reloadTrigger === lastReloadRef.current) return;
+    lastReloadRef.current = reloadTrigger;
     if (!loaded) {
       setRootLoadId((n) => n + 1);
       return;
@@ -113,10 +117,11 @@ export function FolderTree({
     };
   }, [reloadTrigger]);
 
-  // path の直下を、まだ読んでいなければ読み込んで開く。読み込みの結果は、待っているあいだに
+  // path の直下を、まだ読んでいないか、前に読んだときに空だったなら読み込んで開く
+  // （空だと覚えたあとで、外からサブフォルダが増えていることがある）。読み込みの結果は、待っているあいだに
   // ほかの操作で変わったかもしれない最新のツリーへ入れる。読めなければ false
   const openNode = useCallback(async (path: string): Promise<boolean> => {
-    if (findNode(nodesRef.current, path)?.children == null) {
+    if (!findNode(nodesRef.current, path)?.children?.length) {
       try {
         const entries = await readDirectoryFolders(path);
         setNodes((prev) => replaceChildren(prev, path, entries));
@@ -126,7 +131,10 @@ export function FolderTree({
         return false;
       }
     }
-    setNodes((prev) => setNodeOpen(prev, path, true));
+    // 読んでみたらサブフォルダが無かった（隠しフォルダだけなど）なら、開いた表示にしない
+    setNodes((prev) =>
+      findNode(prev, path)?.children?.length ? setNodeOpen(prev, path, true) : prev,
+    );
     return true;
   }, []);
 
@@ -150,10 +158,10 @@ export function FolderTree({
   const toggleNode = useCallback(
     (path: string) => {
       const node = findNode(nodesRef.current, path);
-      // サブフォルダの無いフォルダは、開いても中に出すものが無い
-      if (!node?.entry.has_subfolders) return;
+      if (!node) return;
       if (node.isOpen) setNodes((prev) => setNodeOpen(prev, path, false));
-      else void openNode(path);
+      // サブフォルダの無いフォルダは、開いても中に出すものが無い
+      else if (node.entry.has_subfolders) void openNode(path);
     },
     [openNode],
   );

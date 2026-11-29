@@ -791,9 +791,9 @@ test.describe("カラム幅", () => {
         () =>
           (
             window as unknown as {
-              __MOCK_STORE__: { windowSettings?: { treeColumnWidth: number } };
+              __MOCK_STORE__: { treeColumnWidth?: number };
             }
-          ).__MOCK_STORE__.windowSettings?.treeColumnWidth,
+          ).__MOCK_STORE__.treeColumnWidth,
       );
 
     expect(await width(tree)).toBe(300);

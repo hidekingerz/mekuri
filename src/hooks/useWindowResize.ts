@@ -4,8 +4,10 @@ import { useEffect } from "react";
 const DEBOUNCE_MS = 500;
 
 /**
- * Debounced window resize listener that calls onResize with the new size.
- * @param onResize - callback receiving { width, height }
+ * ウィンドウのリサイズを、止まってから 500ms 後に onResize へ知らせる。大きさは論理ピクセル。
+ * Tauri の onResized は物理ピクセル（Retina では倍率 2 の値）を渡すので、ウィンドウの倍率で割ってから渡す。
+ * 復元（setSize の LogicalSize、ウィンドウを作るときの width/height）は論理ピクセルなので、単位をそろえる。
+ * @param onResize - 論理ピクセルの { width, height } を受け取る
  * @param enabled - whether to listen (default: true)
  */
 export function useWindowResize(
@@ -18,13 +20,16 @@ export function useWindowResize(
     let timeoutId: ReturnType<typeof setTimeout>;
     const win = getCurrentWindow();
 
-    const unlisten = win.onResized(async (event) => {
+    const unlisten = win.onResized((event) => {
       clearTimeout(timeoutId);
+      const physical = event.payload;
       timeoutId = setTimeout(async () => {
-        await onResize({
-          width: event.payload.width,
-          height: event.payload.height,
-        });
+        try {
+          const logical = physical.toLogical(await win.scaleFactor());
+          await onResize({ width: Math.round(logical.width), height: Math.round(logical.height) });
+        } catch (err) {
+          console.error("Failed to save the window size:", err);
+        }
       }, DEBOUNCE_MS);
     });
 

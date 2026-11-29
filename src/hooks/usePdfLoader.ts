@@ -21,7 +21,12 @@ export function usePdfLoader(pdfPath: string | null): PdfLoaderResult {
   const pdfDocRef = useRef<PDFDocumentProxy | null>(null);
 
   useEffect(() => {
-    if (!pdfPath) return;
+    // PDF を開いていないあいだは印を消す。そうしないと、アーカイブを挟んで同じ PDF に戻ったとき、
+    // 破棄した前の文書の状態（ページ数など）を「読み込み済み」として 1 回描いてしまう
+    if (!pdfPath) {
+      setLoadedPath(null);
+      return;
+    }
 
     let cancelled = false;
     setLoadedPath(pdfPath);

@@ -60,9 +60,16 @@ export function UpdateBanner({
       return (
         <output className="toolbar__banner update-banner">
           <span className="update-banner__message">
-            v{state.update.version} をダウンロード中…{pct !== null ? ` ${pct}%` : ""}
+            v{state.update.version} をダウンロード中…
+            {/* ％は下の進捗バーが伝える。ここを読み上げると、変わるたびに読み上げられる */}
+            {pct !== null && <span aria-hidden="true"> {pct}%</span>}
           </span>
           <span
+            role="progressbar"
+            aria-label="ダウンロードの進み具合"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={pct ?? undefined}
             className={`update-banner__progress ${pct === null ? "update-banner__progress--indeterminate" : ""}`}
           >
             <span className="update-banner__progress-bar" style={{ width: `${pct ?? 40}%` }} />

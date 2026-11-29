@@ -34,8 +34,11 @@ export function FavoritesSidebar({
   const { contextMenu, openContextMenu, closeContextMenu } = useContextMenu();
 
   const loadFavorites = useCallback(async () => {
-    const favs = await getFavorites();
-    setFavorites(favs);
+    try {
+      setFavorites(await getFavorites());
+    } catch (err) {
+      console.error("Failed to load favorites:", err);
+    }
   }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: refreshTrigger is intentionally used to force re-fetch

@@ -288,18 +288,38 @@ Tauri のマルチウィンドウ機能を使用する。
 
 ```
 ウィンドウリサイズ/カラムリサイズ
-  → React: api/settings の saveWindowSettings() 呼び出し
+  → React: onResized の大きさ（物理ピクセル）をウィンドウの倍率で割り、論理ピクセルにする
+  → React: api/settings の saveMainWindowSize() / saveViewerWindowSize() / saveTreeColumnWidth()
     （ウィンドウサイズは 500ms デバウンス後、カラム幅はドラッグを終えたとき）
   → tauri-plugin-store: settings.json に保存
 
 アプリ起動
-  → React: api/settings の getWindowSettings() で設定読み込み
-  → React: ウィンドウサイズ・カラム幅を復元 → ウィンドウ表示
+  → React: api/settings の getMainWindowSize() / getTreeColumnWidth() で設定読み込み
+  → React: ウィンドウサイズ（LogicalSize）・カラム幅を復元 → ウィンドウ表示
+
+ビューワーを開く（メインから・Finder から）
+  → getViewerWindowSize()（Rust 側は launch.rs が同じキーを読む）のサイズでウィンドウを作る
 
 ファイル一覧の並び順の変更（メインウィンドウ）
   → React: settings.json の fileSort に保存 → file-sort-changed イベントを emit
   → React (ビューワー): fileSort を読み直し、前後のファイルの順と端判定を更新
 ```
+
+settings.json のキー。項目ごとに別のキーにしてある（`recentFolders` だけは、記録のたびに読んで書き戻すので、別々のビューワーが同時に記録すると片方が残らないことがある）。1 つのオブジェクトにまとめて「読んで、1 項目だけ変えて、書き戻す」と、2 つの保存が重なったとき（同じウィンドウで続けて、または別のウィンドウから）に、先に書いたほうの項目が消えるため。読んだ値は形と型を確かめ、使えない値は既定値に置き換える（`utils/settingsValues`）。
+
+| キー | 中身 | 既定 |
+|------|------|------|
+| `mainWindowSize` | メインウィンドウのサイズ `{ width, height }`（論理ピクセル） | 1000 x 700 |
+| `treeColumnWidth` | ツリーのカラム幅 | 300 |
+| `viewerWindowSize` | 次に開くビューワーのサイズ `{ width, height }`（論理ピクセル） | 1200 x 900 |
+| `viewMode` | 表示モード | 見開き |
+| `readingDirection` | 読み方向（アーカイブと PDF で共通） | 無し（ファイル種別による） |
+| `fileSort` | ファイル一覧の並び順 | 名前の昇順 |
+| `favorites` | お気に入りのパス | 空 |
+| `recentFolders` | 最近開いたフォルダ | 空 |
+
+前の版は `windowSettings` と `viewerSettings` に項目をまとめ、ウィンドウのサイズを物理ピクセルで保存していた。単位が分からないので、そのサイズは引き継がない（次にリサイズするまでは既定のサイズで開く）。カラム幅・表示モード・読み方向は、新しいキーに値が無ければ、古いキーから読む。
+
 
 ## エラーハンドリング方針
 
@@ -353,6 +373,7 @@ Tauri のマルチウィンドウ機能を使用する。
 | `naturalOrder` | 自然順の比較（Rust の `natural_order::compare` と同じ結果） |
 | `recentFolders` | 最近開いたフォルダの記録と、表示用の解決 |
 | `favorites` | フォルダの中にあるお気に入りの抽出 |
+| `settingsValues` | settings.json から読んだ値の検証（サイズ・幅・読み方向・お気に入り） |
 | `columnLayout` | ツリー列の幅の制限 |
 | `listKeyboard` | 一覧・ツリーのキー操作での移動先の計算 |
 | `pdf` | PDF ファイルの読み込みとページレンダリング（pdfjs-dist 使用、CMap/標準フォント対応） |

@@ -13,13 +13,19 @@ export type MockOptions = {
   delay?: Record<string, number>;
   monitor?: null;
   /** 保存済みのビューワーの設定（無ければ既定で開く） */
-  viewerSettings?: { width: number; height: number; viewMode?: string; readingDirection?: string };
   /** アーカイブのパス → ページ（名前、画像の幅、高さ）。無いパスは縦長 10 ページ */
   archives?: Record<string, [string, number, number][]>;
   /** アーカイブのパス → 中にあるアーカイブの名前。展開先のパスは `<親>!/<名前>` */
   nested?: Record<string, string[]>;
   /** パス → 開こうとしたときのエラーの文（展開先のパスなら、展開の失敗） */
   broken?: Record<string, string>;
+  /** 保存済みのビューワーの設定（項目ごとのキーに分けて置く。無ければ既定で開く） */
+  viewerSettings?: {
+    width?: number;
+    height?: number;
+    viewMode?: string;
+    readingDirection?: string;
+  };
   /** ビューワーで開くファイル（既定は VIEWER_FILE） */
   viewerFile?: string;
   /** フォルダ選択ダイアログが返すパス（無ければ、キャンセルしたことになる） */
@@ -28,6 +34,19 @@ export type MockOptions = {
   fileSort?: FileSort;
   /** ファイルのパス → 更新日時とサイズ（無いファイルは、どれも同じ値） */
   fileMeta?: Record<string, { modified_ms?: number | null; size?: number | null }>;
+  /** PDF のパス → base64 */
+  pdfs?: Record<string, string>;
+  /** settings.json に、そのまま置くキー（壊れた値の再現用） */
+  rawStore?: Record<string, unknown>;
+  /** ウィンドウの倍率（既定 2） */
+  scaleFactor?: number;
+  /** アップデーター */
+  update?: { version: string; body?: string };
+  updateEvents?: unknown[];
+  holdDownload?: boolean;
+  openedViaFile?: boolean;
+  /** 値を読んでから応答を遅らせる（plugin:store|get） */
+  latency?: Record<string, number>;
 };
 
 type FileSort = { key: "name" | "modified" | "size"; direction: "asc" | "desc" };
@@ -305,12 +324,17 @@ export class ViewerWindow {
     });
   }
 
-  async savedSettings(): Promise<Record<string, unknown> | undefined> {
-    return this.page.evaluate(
-      () =>
-        (window as unknown as { __MOCK_STORE__: { viewerSettings?: Record<string, unknown> } })
-          .__MOCK_STORE__.viewerSettings,
-    );
+  /** 保存されているビューワーの設定（サイズ・表示モード・読み方向。保存されていない項目は無い）。 */
+  async savedSettings(): Promise<Record<string, unknown>> {
+    return this.page.evaluate(() => {
+      const store = (window as unknown as { __MOCK_STORE__: Record<string, unknown> })
+        .__MOCK_STORE__;
+      return {
+        ...(store.viewerWindowSize as object | undefined),
+        ...("viewMode" in store ? { viewMode: store.viewMode } : {}),
+        ...("readingDirection" in store ? { readingDirection: store.readingDirection } : {}),
+      };
+    });
   }
 
   /** ページ領域の左半分か右半分をクリックする。 */

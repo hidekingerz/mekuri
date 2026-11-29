@@ -41,6 +41,17 @@ pub fn is_supported_file(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// 保存されたウィンドウのサイズ（{ width, height }、論理ピクセル）。どちらも正の数のときだけ返す。
+pub fn parse_window_size(value: &serde_json::Value) -> Option<(f64, f64)> {
+    let positive = |key: &str| {
+        value
+            .get(key)
+            .and_then(|x| x.as_f64())
+            .filter(|x| x.is_finite() && *x > 0.0)
+    };
+    Some((positive("width")?, positive("height")?))
+}
+
 /// JS の encodeURIComponent 互換エンコード（クロスプラットフォームの純関数）。
 pub fn encode_uri_component(s: &str) -> String {
     utf8_percent_encode(s, URI_COMPONENT).to_string()
@@ -126,18 +137,14 @@ mod macos {
         }
     }
 
-    /// settings.json の viewerSettings からサイズを読む（失敗時は既定値）。
+    /// settings.json の viewerWindowSize（論理ピクセル）からサイズを読む。
+    /// 無いか、正の数でなければ既定値（フロントの src/api/settings.ts と同じ扱い）。
     fn viewer_window_size(app: &AppHandle) -> (f64, f64) {
-        if let Ok(store) = app.store("settings.json") {
-            if let Some(v) = store.get("viewerSettings") {
-                let w = v.get("width").and_then(|x| x.as_f64());
-                let h = v.get("height").and_then(|x| x.as_f64());
-                if let (Some(w), Some(h)) = (w, h) {
-                    return (w, h);
-                }
-            }
-        }
-        (DEFAULT_VIEWER_WIDTH, DEFAULT_VIEWER_HEIGHT)
+        app.store("settings.json")
+            .ok()
+            .and_then(|store| store.get("viewerWindowSize"))
+            .and_then(|v| super::parse_window_size(&v))
+            .unwrap_or((DEFAULT_VIEWER_WIDTH, DEFAULT_VIEWER_HEIGHT))
     }
 
     /// メインウィンドウが存在して表示中か。
@@ -217,5 +224,24 @@ mod tests {
             encode_uri_component("plain-name_1.2.pdf"),
             "plain-name_1.2.pdf"
         );
+    }
+
+    #[test]
+    fn a_saved_window_size_is_used_only_when_both_sides_are_positive_numbers() {
+        use serde_json::json;
+        assert_eq!(
+            parse_window_size(&json!({"width": 1400, "height": 950.5})),
+            Some((1400.0, 950.5))
+        );
+        for broken in [
+            json!({"width": "wide", "height": 900}),
+            json!({"width": 1200}),
+            json!({"width": 0, "height": 900}),
+            json!({"width": -1, "height": 900}),
+            json!("1200x900"),
+            json!(null),
+        ] {
+            assert_eq!(parse_window_size(&broken), None, "{broken}");
+        }
     }
 }

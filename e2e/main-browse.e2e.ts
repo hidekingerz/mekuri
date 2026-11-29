@@ -705,6 +705,40 @@ test.describe("ビューワーが前後のファイルへ移ったあとに開�
     expect((await main.openedViewers()).length).toBe(2);
   });
 
+  test("まとめて開いた直後（ウィンドウができる前）にもう一度開いても、2 枚目のラベルを作らない", async ({
+    main,
+  }) => {
+    await main.openAuthorA();
+    await main.setMock("delay", "plugin:webview|create_webview_window", 300);
+    await main.file("a1.zip").click();
+    await main.file("a3.zip").click({ modifiers: ["Shift"] });
+    await main.page.keyboard.press("Enter");
+    // 3 つを頼み終えたが、どのウィンドウもまだできていない
+    await expect.poll(async () => (await main.calls("claim_viewer_label")).length).toBe(3);
+    await main.file("a1.zip").dblclick();
+    await expect.poll(async () => (await main.openedViewers()).length).toBe(4);
+
+    const labels = (await main.calls("plugin:webview|create_webview_window")).map(
+      (c) => (c.options as { label: string }).label,
+    );
+    // 4 回目は 1 回目と同じラベル。実機では同じラベルのウィンドウは作れないので、2 枚目はできない
+    expect(labels[3]).toBe(labels[0]);
+    expect(new Set(labels).size).toBe(3);
+
+    // ウィンドウができたあとは、前に出すだけになる
+    await main.setMock("delay", "plugin:webview|create_webview_window", null);
+    await expect
+      .poll(() =>
+        main.page.evaluate(
+          () =>
+            new Set((window as unknown as { __MOCK_WINDOWS__: string[] }).__MOCK_WINDOWS__).size,
+        ),
+      )
+      .toBe(4);
+    await main.file("a2.zip").dblclick();
+    await expect.poll(() => main.focusedViewers()).toEqual(["a2.zip"]);
+  });
+
   test("Enter でまとめて開くときも、表示中のファイルは前に出すだけ", async ({ main }) => {
     await main.openAuthorA();
     await main.file("a2.zip").dblclick();

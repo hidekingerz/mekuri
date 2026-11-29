@@ -70,6 +70,7 @@ test.describe("U2 手動確認", () => {
     await expect(banner(main.page)).toHaveCount(0, { timeout: 4000 });
     // 手動で確認したあと、3 秒の自動確認は走らない（既に確認済みでも、走るなら回数に出る）
     await main.page.waitForTimeout(3000);
+    expect(await count(main.page, "plugin:updater|check")).toBe(1);
   });
 
   test("手動確認の失敗はメッセージと再試行。再試行でもう一度確認する", async ({ main }) => {

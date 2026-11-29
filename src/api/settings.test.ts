@@ -15,13 +15,15 @@ let saved: Record<string, unknown> = {};
 const set = vi.fn(async (key: string, value: unknown) => {
   saved[key] = value;
 });
+const get = vi.fn(async (key: string) => saved[key]);
 vi.mock("./store", () => ({
-  getStore: async () => ({ get: async (key: string) => saved[key], set }),
+  getStore: async () => ({ get, set }),
 }));
 
 beforeEach(() => {
   saved = {};
   set.mockClear();
+  get.mockClear();
 });
 
 describe("window sizes", () => {
@@ -42,6 +44,7 @@ describe("window sizes", () => {
 
   it("are saved under their own key, without reading anything first", async () => {
     await saveViewerWindowSize({ width: 1400, height: 950 });
+    expect(get).not.toHaveBeenCalled();
     expect(set).toHaveBeenCalledWith("viewerWindowSize", { width: 1400, height: 950 });
     expect(await getViewerWindowSize()).toEqual({ width: 1400, height: 950 });
   });
@@ -84,7 +87,16 @@ describe("the column width, view mode and reading direction", () => {
   });
 
   it("are saved under their own keys, so saving one never touches the other", async () => {
-    await Promise.all([saveViewMode("single"), saveReadingDirection("ltr")]);
-    expect(saved).toEqual({ viewMode: "single", readingDirection: "ltr" });
+    saved = { viewMode: "spread", readingDirection: "rtl" };
+    await saveViewMode("single");
+    expect(saved).toEqual({ viewMode: "single", readingDirection: "rtl" });
+    await Promise.all([saveViewMode("triple"), saveReadingDirection("ltr")]);
+    expect(saved).toEqual({ viewMode: "triple", readingDirection: "ltr" });
+    expect(get).not.toHaveBeenCalled();
+    expect(set.mock.calls.map(([key]) => key)).toEqual([
+      "viewMode",
+      "viewMode",
+      "readingDirection",
+    ]);
   });
 });

@@ -47,6 +47,26 @@ test.describe("ウィンドウのサイズは論理ピクセルで保存し、�
       });
   });
 
+  for (const [scaleFactor, physical, logical] of [
+    [1, { width: 1501, height: 1001 }, { width: 1501, height: 1001 }],
+    [1.25, { width: 1501, height: 1001 }, { width: 1201, height: 801 }],
+    [1.5, { width: 1001, height: 701 }, { width: 667, height: 467 }],
+  ] as const) {
+    test.describe(`倍率 ${scaleFactor}`, () => {
+      test.use({ mockOptions: { scaleFactor } });
+
+      test(`物理 ${physical.width}x${physical.height} を、論理ピクセルに丸めて保存する`, async ({
+        main,
+      }) => {
+        await expect
+          .poll(async () => (await callsOf(main.page, "plugin:window|set_size")).length)
+          .toBe(1);
+        await resizeTo(main.page, physical);
+        await expect.poll(async () => (await store(main.page)).mainWindowSize).toEqual(logical);
+      });
+    });
+  }
+
   test.describe("保存してあったメインのサイズ", () => {
     test.use({ mockOptions: { rawStore: { mainWindowSize: { width: 1200, height: 800 } } } });
 
@@ -137,6 +157,30 @@ test.describe("書き込みすぎない", () => {
 test.describe("保存が重なっても、互いの設定を消さない", () => {
   // 実際の IPC と同じく、store|get は値を読んでから 200ms 遅れて返す
   test.use({ mockOptions: { latency: { "plugin:store|get": 200 } } });
+
+  test.describe("読み方向が保存してある", () => {
+    test.use({
+      mockOptions: {
+        latency: { "plugin:store|get": 200 },
+        viewerSettings: { readingDirection: "ltr" },
+      },
+    });
+
+    test("表示モードを変えても、そのあと変えた読み方向を古い値で上書きしない", async ({
+      viewer,
+    }) => {
+      await expect(viewer.directionButton()).toHaveAttribute("aria-label", /左から右。/);
+      await viewer.page.evaluate(() => {
+        (document.querySelector('button[aria-label^="読み方向"]') as HTMLButtonElement).click();
+        (document.querySelector('button[aria-label="単ページ表示"]') as HTMLButtonElement).click();
+      });
+      await viewer.page.waitForTimeout(600);
+      expect(await viewer.savedSettings()).toMatchObject({
+        viewMode: "single",
+        readingDirection: "rtl",
+      });
+    });
+  });
 
   test("表示モードと読み方向を続けて変える", async ({ viewer }) => {
     await viewer.page.evaluate(() => {

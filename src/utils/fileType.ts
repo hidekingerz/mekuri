@@ -1,4 +1,4 @@
-const ARCHIVE_EXTENSIONS = ["zip", "cbz", "rar", "cbr", "7z"];
+const ARCHIVE_EXTENSIONS = ["zip", "cbz", "rar", "cbr"];
 const PDF_EXTENSIONS = ["pdf"];
 
 function getExtension(path: string): string {

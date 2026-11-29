@@ -55,7 +55,8 @@ mod macos {
     use tauri_plugin_store::StoreExt;
 
     use super::{encode_uri_component, is_supported_file, LaunchState};
-    use crate::window_label::{file_name_from_path, viewer_label};
+    use crate::viewer_registry::{Claim, ViewerRegistry};
+    use crate::window_label::file_name_from_path;
 
     // フロント src/utils/constants.ts と同値
     const DEFAULT_VIEWER_WIDTH: f64 = 1200.0;
@@ -85,7 +86,7 @@ mod macos {
         }
     }
 
-    /// パスごとにビューワーウィンドウを開く。既存ラベルがあればフォーカスのみ。
+    /// パスごとにビューワーウィンドウを開く。そのファイルを表示中のウィンドウがあればフォーカスのみ。
     fn open_files(app: &AppHandle, paths: Vec<PathBuf>) {
         for path in paths {
             if !is_supported_file(&path) {
@@ -96,11 +97,18 @@ mod macos {
                 eprintln!("mekuri: ignoring non-UTF-8 path: {}", path.display());
                 continue;
             };
-            let label = viewer_label(path_str);
-            if let Some(existing) = app.get_webview_window(&label) {
-                let _ = existing.set_focus();
-                continue;
-            }
+            let claim = app
+                .state::<ViewerRegistry>()
+                .claim(path_str, |label| app.get_webview_window(label).is_some());
+            let label = match claim {
+                Claim::New(label) => label,
+                Claim::Existing(label) => {
+                    if let Some(existing) = app.get_webview_window(&label) {
+                        let _ = existing.set_focus();
+                    }
+                    continue;
+                }
+            };
             let (width, height) = viewer_window_size(app);
             let url = format!("viewer.html?archive={}", encode_uri_component(path_str));
             let title = format!("{} - mekuri", file_name_from_path(path_str));

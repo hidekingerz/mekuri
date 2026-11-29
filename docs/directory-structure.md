@@ -66,7 +66,7 @@ mekuri/
 │   │   ├── pdf.ts                 #     PDF 読み込み・レンダリング（pdfjs-dist）
 │   │   ├── fileType.ts            #     ファイル種別判定
 │   │   ├── fileType.test.ts       #     fileType テスト
-│   │   ├── windowLabel.ts         #     ウィンドウラベル生成
+│   │   ├── windowLabel.ts         #     ファイル名の抽出・ウィンドウタイトル
 │   │   ├── windowLabel.test.ts    #     windowLabel テスト
 │   │   ├── updateState.ts         #     アップデート UI の状態遷移 reducer
 │   │   ├── updateState.test.ts    #     updateState テスト
@@ -108,7 +108,10 @@ mekuri/
 │   │   ├── commands/              #     Tauri コマンド
 │   │   │   ├── mod.rs             #       モジュール定義
 │   │   │   ├── fs.rs              #       ファイルシステム操作コマンド (filesystem へ委譲)
-│   │   │   └── archive.rs         #       アーカイブ操作コマンド
+│   │   │   ├── archive.rs         #       アーカイブ操作コマンド
+│   │   │   └── viewer.rs          #       ビューワーウィンドウの割り当て・表示中のファイルの通知
+│   │   ├── viewer_registry.rs     #     ビューワーのラベルと表示中のファイルの対応 (Tauri 非依存)
+│   │   ├── window_label.rs        #     ビューワーのラベルとファイル名の計算
 │   │   ├── filesystem/            #     ファイルシステム操作ロジック (Tauri 非依存)
 │   │   │   └── mod.rs             #       走査・検索・移動・ゴミ箱
 │   │   └── archive/               #     アーカイブ処理ロジック

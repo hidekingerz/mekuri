@@ -1,27 +1,26 @@
+import { invoke } from "@tauri-apps/api/core";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { currentMonitor } from "@tauri-apps/api/window";
 import { VIEWER_MIN_HEIGHT, VIEWER_MIN_WIDTH } from "../utils/constants";
 import { cascadePositions } from "../utils/windowCascade";
-import { appTitle, fileNameFromPath, viewerLabel } from "../utils/windowLabel";
+import { appTitle, fileNameFromPath } from "../utils/windowLabel";
 import { getViewerSettings } from "./settings";
 
 type WindowPosition = { x: number; y: number };
 
 /**
- * アーカイブ/PDF のビューワーウィンドウを開く。同じファイルが既に開いていればフォーカスする。
+ * アーカイブ/PDF のビューワーウィンドウを開く。そのファイルを表示中のウィンドウがあれば、それを前に出す。
+ * 「表示中」は、開いたときのファイルではなく、いま表示しているファイルで決まる（ビューワーは同じ
+ * ウィンドウのまま前後のファイルへ移れる）。判定とラベルの割り当ては Rust 側が行う。
  * position を渡すとその位置（論理ピクセル）に開く。
  */
 export async function openViewerWindow(
   archivePath: string,
   position?: WindowPosition,
 ): Promise<void> {
-  const label = viewerLabel(archivePath);
-
-  const existing = await WebviewWindow.getByLabel(label);
-  if (existing) {
-    await existing.setFocus();
-    return;
-  }
+  const label = await invoke<string | null>("claim_viewer_label", { path: archivePath });
+  // 表示中のウィンドウがあり、それを前に出した
+  if (label === null) return;
 
   const viewerSettings = await getViewerSettings();
   const webview = new WebviewWindow(label, {
@@ -75,4 +74,9 @@ async function viewerCascade(count: number): Promise<WindowPosition[] | null> {
     console.error("Failed to read the current monitor:", err);
     return null;
   }
+}
+
+/** このビューワーウィンドウが、いま path を表示していることを知らせる（二重に開かないための控え）。 */
+export function reportViewerShowing(path: string): Promise<void> {
+  return invoke<void>("viewer_showing", { path });
 }

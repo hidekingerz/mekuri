@@ -8,6 +8,7 @@ import { errorToString } from "../../utils/errorToString";
 import {
   findNode,
   getAncestorPaths,
+  loadedPaths,
   mergeNodes,
   relativeParent,
   removeNode,
@@ -89,7 +90,7 @@ export function FolderTree({
     };
   }, [rootPath, rootLoadId]);
 
-  // Reload ボタン: 選択中フォルダ (未選択ならルート) の子フォルダを再取得し、展開状態を保ってマージする。
+  // Reload ボタン: ルートと、直下を読み込み済みのフォルダをすべて取り直し、展開の状態を保ってマージする。
   // ルートをまだ読めていなければ（失敗したあとなど）、ルートの読み込みからやり直す
   // biome-ignore lint/correctness/useExhaustiveDependencies: reloadTrigger is intentionally used to force re-fetch
   useEffect(() => {
@@ -100,13 +101,22 @@ export function FolderTree({
       setRootLoadId((n) => n + 1);
       return;
     }
-    const target = selectedPath ?? rootPath;
     let cancelled = false;
-    readDirectoryFolders(target)
-      .then((fresh) => {
+    const paths = loadedPaths(nodesRef.current);
+    // 外で消されたフォルダは読めない。そのフォルダは、親を取り直した結果からも消える
+    const readOrSkip = (path: string) => readDirectoryFolders(path).catch(() => null);
+    Promise.all([readDirectoryFolders(rootPath), ...paths.map(readOrSkip)])
+      .then(([rootEntries, ...children]) => {
         if (cancelled) return;
         setNodes((prev) =>
-          target === rootPath ? mergeNodes(prev, fresh) : replaceChildren(prev, target, fresh),
+          // 親から順に反映する。親の結果から消えたフォルダへの反映は、何も変えない
+          paths.reduce(
+            (next, path, i) => {
+              const fresh = children[i];
+              return fresh ? replaceChildren(next, path, fresh) : next;
+            },
+            mergeNodes(prev, rootEntries),
+          ),
         );
       })
       .catch((err) => {

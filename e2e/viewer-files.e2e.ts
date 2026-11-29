@@ -50,6 +50,30 @@ test.describe("前後のファイルへの移動", () => {
   });
 });
 
+test.describe("表示中のファイルの通知（二重に開かないための控え）", () => {
+  test("開いたとき、前後へ移ったとき、ゴミ箱のあとに移ったときに、表示中のファイルを知らせる", async ({
+    viewer,
+  }) => {
+    const reported = async () => (await viewer.calls("viewer_showing")).map((c) => c.path);
+    await expect.poll(reported).toEqual(["/lib/v2.zip"]);
+
+    await viewer.page.keyboard.press("Alt+ArrowDown");
+    await expect.poll(reported).toEqual(["/lib/v2.zip", "/lib/v3.zip"]);
+
+    await viewer.page.keyboard.press("Delete");
+    await viewer.confirmTrash();
+    await expect.poll(reported).toEqual(["/lib/v2.zip", "/lib/v3.zip", "/lib/v2.zip"]);
+  });
+
+  test("移動パネルでファイルを動かしたあとは、新しい場所を知らせる", async ({ viewer }) => {
+    await viewer.button("ファイルを移動").click();
+    await viewer.page.locator(".subfolder-panel__chip", { hasText: "sub" }).click();
+    await expect
+      .poll(async () => (await viewer.calls("viewer_showing")).map((c) => c.path))
+      .toEqual(["/lib/v2.zip", "/lib/sub/v2.zip"]);
+  });
+});
+
 test.describe("コンテキストメニュー", () => {
   test("項目がそろい、いまの表示モードにチェックが付く", async ({ viewer }) => {
     const menu = await viewer.openMenu();

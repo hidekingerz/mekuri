@@ -3,6 +3,7 @@ import type { DirectoryEntry, TreeNodeData } from "../types";
 import {
   findNode,
   getAncestorPaths,
+  loadedPaths,
   mergeNodes,
   relativeParent,
   removeNode,
@@ -150,6 +151,21 @@ describe("setNodeOpen", () => {
     const nodes = [node("/root/a", { isOpen: true, children: [] })];
     expect(setNodeOpen(nodes, "/root/a", true)).toBe(nodes);
     expect(setNodeOpen(nodes, "/root/missing", true)).toBe(nodes);
+  });
+});
+
+describe("loadedPaths", () => {
+  it("lists every node whose children were read, parents first", () => {
+    const deep = node("/root/a/x/deep");
+    const x = node("/root/a/x", { isOpen: false, children: [deep] });
+    const y = node("/root/a/y");
+    const a = node("/root/a", { isOpen: true, children: [x, y] });
+    const b = node("/root/b", { children: [] });
+    expect(loadedPaths([a, node("/root/c"), b])).toEqual(["/root/a", "/root/a/x", "/root/b"]);
+  });
+
+  it("is empty when nothing below the root was read", () => {
+    expect(loadedPaths([node("/root/a"), node("/root/b")])).toEqual([]);
   });
 });
 

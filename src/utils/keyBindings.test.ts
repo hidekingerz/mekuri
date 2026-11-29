@@ -39,6 +39,24 @@ describe("actionForEvent", () => {
     expect(actionForEvent(ev(" ", { metaKey: true }), DEFAULT_KEY_BINDINGS)).toBeNull();
   });
 
+  it("ignores unrelated keys", () => {
+    expect(actionForEvent(ev("a"), DEFAULT_KEY_BINDINGS)).toBeNull();
+    expect(actionForEvent(ev("Enter"), DEFAULT_KEY_BINDINGS)).toBeNull();
+    expect(actionForEvent(ev("ArrowDown"), DEFAULT_KEY_BINDINGS)).toBeNull();
+    expect(actionForEvent(ev("ArrowLeft", { altKey: true }), DEFAULT_KEY_BINDINGS)).toBeNull();
+  });
+
+  it.each([
+    "shiftKey",
+    "altKey",
+    "ctrlKey",
+    "metaKey",
+  ] as const)("does not match the default page keys while %s is held", (modifier) => {
+    for (const k of [" ", "ArrowLeft", "ArrowRight", "Home", "End"]) {
+      expect(actionForEvent(ev(k, { [modifier]: true }), DEFAULT_KEY_BINDINGS)).toBeNull();
+    }
+  });
+
   it("matches letters regardless of case", () => {
     const bindings = { ...DEFAULT_KEY_BINDINGS, nextPage: [plain("j")] };
     expect(actionForEvent(ev("J"), bindings)).toBe("nextPage");

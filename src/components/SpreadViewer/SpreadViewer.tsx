@@ -12,6 +12,7 @@ import { useViewerSettings } from "../../hooks/useViewerSettings";
 import type { SiblingNavigation } from "../../types";
 import { FILE_DRAG_MIME } from "../../utils/constants";
 import { errorToString } from "../../utils/errorToString";
+import { actionForEvent, type KeyBindings, pageMoveFor } from "../../utils/keyBindings";
 import type { PageGroup, ReadingDirection, ViewMode } from "../../utils/spreadLayout";
 import {
   buildPageGroups,
@@ -24,7 +25,6 @@ import {
   groupIndexFromRatio,
   type NavigationAction,
   navigationForClick,
-  navigationForKey,
   navigationForWheel,
   progressRatio,
 } from "../../utils/spreadNavigation";
@@ -66,6 +66,10 @@ type SpreadViewerProps = {
   };
   /** 同一フォルダ内の前後ファイルへの移動（指定時のみボタンを表示） */
   siblingNav?: SiblingNavigation;
+  /** ページ送りのキー割り当て（ファイルの移動は useSiblingNavigation が受け持つ） */
+  keyBindings: KeyBindings;
+  /** ホイールでページを送る最短の間隔 (ms)。0 なら間引かない */
+  wheelIntervalMs: number;
   ref?: Ref<SpreadViewerHandle>;
 };
 
@@ -89,6 +93,8 @@ export function SpreadViewer({
   initialPage,
   movePanel,
   siblingNav,
+  keyBindings,
+  wheelIntervalMs,
   ref,
 }: SpreadViewerProps) {
   const [currentPage, setCurrentPage] = useState(initialPage ?? 0);
@@ -205,40 +211,38 @@ export function SpreadViewer({
     function handleKeyDown(e: KeyboardEvent) {
       // 確認ダイアログが開いているあいだは、その中のキー操作に任せる
       if (document.querySelector("dialog[open]")) return;
-      const action = navigationForKey(e, isRtl);
-      if (!action) {
-        // 修飾キーつきの Space で、フォーカスのあるボタンが押されてしまわないようにする
+      const action = actionForEvent(e, keyBindings);
+      if (!action || action === "nextFile" || action === "prevFile") {
+        // ページ送りに当たらない Space（修飾キーつきなど）で、フォーカスのあるボタンが押されてしまわないようにする
         if (e.key === " ") e.preventDefault();
         return;
       }
       e.preventDefault();
-      navigate(action);
+      navigate(pageMoveFor(action, isRtl));
     }
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [navigate, isRtl]);
+  }, [navigate, isRtl, keyBindings]);
 
   // Mouse wheel navigation
   // 最後にホイールでページを送った時刻。ページを送るたびに effect が作り直されるので ref に持つ
   const lastWheelTimeRef = useRef(0);
   useEffect(() => {
-    const wheelThrottleMs = 200;
-
     function handleWheel(e: WheelEvent) {
       e.preventDefault();
       if (document.querySelector("dialog[open]")) return;
       const action = navigationForWheel(e);
       if (!action) return;
       const now = Date.now();
-      if (now - lastWheelTimeRef.current < wheelThrottleMs) return;
+      if (now - lastWheelTimeRef.current < wheelIntervalMs) return;
       // 端で送れなかったときは、次のホイールを待たせない
       if (navigate(action)) lastWheelTimeRef.current = now;
     }
 
     window.addEventListener("wheel", handleWheel, { passive: false });
     return () => window.removeEventListener("wheel", handleWheel);
-  }, [navigate]);
+  }, [navigate, wheelIntervalMs]);
 
   const isFirst = groupIndex === 0;
   const isLast = groupIndex >= groups.length - 1;

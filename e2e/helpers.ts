@@ -493,6 +493,19 @@ export class ViewerWindow {
     }, sort);
   }
 
+  /** 設定のウィンドウで入力の設定が保存されたことを再現する（store に置いて、変更を知らせる）。 */
+  async inputChangedElsewhere(input: { keyBindings?: unknown; wheelIntervalMs?: unknown }) {
+    await this.page.evaluate((i) => {
+      const w = window as unknown as {
+        __MOCK_STORE__: Record<string, unknown>;
+        __MOCK_EMIT__: (event: string) => void;
+      };
+      if (i.keyBindings !== undefined) w.__MOCK_STORE__.viewerKeyBindings = i.keyBindings;
+      if (i.wheelIntervalMs !== undefined) w.__MOCK_STORE__.wheelIntervalMs = i.wheelIntervalMs;
+      w.__MOCK_EMIT__("viewer-input-changed");
+    }, input);
+  }
+
   /** 短い間隔で wheel を続けて届ける（トラックパッドの慣性を模す）。 */
   async wheelBurst(count: number, intervalMs: number, deltaY = 120) {
     await this.page.evaluate(

@@ -2,39 +2,9 @@ import type { DirectoryEntry } from "../types";
 import { compareEntries, type FileSort } from "./fileSort";
 import { fileNameFromPath } from "./windowLabel";
 
-/** ビューワーのページ移動操作。入力 (キー・クリック・ホイール) を移動に変換する純粋関数。 */
+/** ビューワーのページ移動操作。入力 (クリック・ホイール) を移動に変換する純粋関数。キーは keyBindings.ts。 */
 
 export type NavigationAction = "next" | "prev" | "first" | "last";
-
-type KeyLike = {
-  key: string;
-  shiftKey?: boolean;
-  altKey?: boolean;
-  ctrlKey?: boolean;
-  metaKey?: boolean;
-};
-
-/**
- * キー入力を読み方向を考慮したページ移動に変換する。対象外のキーは null。
- * 修飾キー（Shift・Alt・Ctrl・Cmd）を押しながらの入力は、ページ送りとして扱わない。
- */
-export function navigationForKey(e: KeyLike, isRtl: boolean): NavigationAction | null {
-  if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return null;
-  switch (e.key) {
-    case " ":
-      return "next";
-    case "ArrowLeft":
-      return isRtl ? "next" : "prev";
-    case "ArrowRight":
-      return isRtl ? "prev" : "next";
-    case "Home":
-      return "first";
-    case "End":
-      return "last";
-    default:
-      return null;
-  }
-}
 
 /** ページ領域の左右どちらをクリックしたかを読み方向に沿った移動に変換する。 */
 export function navigationForClick(isLeftHalf: boolean, isRtl: boolean): "next" | "prev" {
@@ -127,16 +97,5 @@ export function siblingPath(
 export function siblingDirectionForMouseButton(button: number): "next" | "prev" | null {
   if (button === 3) return "prev";
   if (button === 4) return "next";
-  return null;
-}
-
-/** Alt+↓ を次のファイル、Alt+↑ を前のファイルに対応づける（ファイル一覧の上下と同じ向き）。 */
-export function siblingDirectionForKey(e: {
-  key: string;
-  altKey: boolean;
-}): "next" | "prev" | null {
-  if (!e.altKey) return null;
-  if (e.key === "ArrowDown") return "next";
-  if (e.key === "ArrowUp") return "prev";
   return null;
 }

@@ -4,7 +4,7 @@ import { currentMonitor } from "@tauri-apps/api/window";
 import { VIEWER_MIN_HEIGHT, VIEWER_MIN_WIDTH } from "../utils/constants";
 import { cascadePositions } from "../utils/windowCascade";
 import { appTitle, fileNameFromPath } from "../utils/windowLabel";
-import { getViewerSettings } from "./settings";
+import { getViewerWindowSize } from "./settings";
 
 type WindowPosition = { x: number; y: number };
 
@@ -22,12 +22,12 @@ export async function openViewerWindow(
   // 表示中のウィンドウがあり、それを前に出した
   if (label === null) return;
 
-  const viewerSettings = await getViewerSettings();
+  const viewerSize = await getViewerWindowSize();
   const webview = new WebviewWindow(label, {
     url: `viewer.html?archive=${encodeURIComponent(archivePath)}`,
     title: appTitle(fileNameFromPath(archivePath)),
-    width: viewerSettings.width,
-    height: viewerSettings.height,
+    width: viewerSize.width,
+    height: viewerSize.height,
     ...position,
     minWidth: VIEWER_MIN_WIDTH,
     minHeight: VIEWER_MIN_HEIGHT,
@@ -57,7 +57,7 @@ async function viewerCascade(count: number): Promise<WindowPosition[] | null> {
   try {
     const monitor = await currentMonitor();
     if (!monitor) return null;
-    const { width, height } = await getViewerSettings();
+    const { width, height } = await getViewerWindowSize();
     const { position, size } = monitor.workArea;
     const scale = monitor.scaleFactor;
     return cascadePositions(

@@ -4,7 +4,7 @@ import { getArchiveImage } from "./api/archive";
 import { getSiblingFiles, moveFile, trashFile } from "./api/directory";
 import { emitFileMoved, emitFileTrashed } from "./api/fileEvents";
 import { recordRecentFolder } from "./api/recentFolders";
-import { saveViewerSettings } from "./api/settings";
+import { saveViewerWindowSize } from "./api/settings";
 import { showViewerContextMenu } from "./api/viewerContextMenu";
 import { reportViewerShowing } from "./api/viewerWindow";
 import { SpreadViewer, type SpreadViewerHandle } from "./components/SpreadViewer/SpreadViewer";
@@ -62,7 +62,7 @@ function Viewer() {
   const isPdf = fileType === "pdf";
 
   const handleWindowResize = useCallback(async (size: { width: number; height: number }) => {
-    await saveViewerSettings(size);
+    await saveViewerWindowSize(size);
   }, []);
   useWindowResize(handleWindowResize);
 

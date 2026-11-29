@@ -80,6 +80,7 @@ mekuri/
 │   │   ├── naturalOrder.ts        #     自然順の比較（Rust と同じ結果）
 │   │   ├── recentFolders.ts       #     最近開いたフォルダの記録と解決
 │   │   ├── favorites.ts           #     フォルダの中にあるお気に入りの抽出
+│   │   ├── settingsValues.ts      #     settings.json から読んだ値の検証
 │   │   ├── columnLayout.ts        #     ツリー列の幅の制限
 │   │   ├── listKeyboard.ts        #     一覧・ツリーのキー操作での移動先
 │   │   ├── （上の各ファイルに、同名の *.test.ts がある）
@@ -94,7 +95,8 @@ mekuri/
 ├── e2e/                           # 画面の確認 (Playwright)
 │   ├── tauri-mock.js              #   Tauri の IPC を差し替えるモック（仮のファイルツリーと store）
 │   ├── helpers.ts                 #   メインウィンドウの操作とモックの読み取り
-│   └── *.e2e.ts                   #   テスト（お気に入り・ツリー・一覧・検索・選択・ゴミ箱・移動・最近開いたフォルダ・ビューワー・アクセシビリティ）
+│   ├── pdf-fixtures.ts            #   テストで使う PDF を作る（日本語の CMap、横長、ページなし、暗号化）
+│   └── *.e2e.ts                   #   テスト（お気に入り・ツリー・一覧・検索・選択・ゴミ箱・移動・最近開いたフォルダ・ビューワー・PDF・設定・アップデーター・アクセシビリティ）
 │
 ├── src-tauri/                     # バックエンド (Rust/Tauri)
 │   ├── Cargo.toml                 #   Rust 依存定義

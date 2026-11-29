@@ -1,0 +1,282 @@
+// 設定の保存と復元（settings.json）。ウィンドウのサイズは、tauri://resize のイベントをモックから届けて確かめる。
+// @tauri-apps/api の onResized は payload を物理ピクセルとして渡す。モックのウィンドウの倍率は 2。
+import type { Page } from "@playwright/test";
+import { expect, openWithMock, test } from "./helpers";
+
+type Call = { cmd: string; args: Record<string, unknown> };
+
+const store = (page: Page) =>
+  page.evaluate(
+    () => (window as unknown as { __MOCK_STORE__: Record<string, unknown> }).__MOCK_STORE__,
+  );
+const callsOf = (page: Page, cmd: string) =>
+  page.evaluate(
+    (c) =>
+      (window as unknown as { __MOCK_CALLS__: Call[] }).__MOCK_CALLS__
+        .filter((x) => x.cmd === c)
+        .map((x) => x.args),
+    cmd,
+  );
+/** 実機の tauri://resize と同じく、物理ピクセルの大きさを届ける */
+const resizeTo = (page: Page, physical: { width: number; height: number }) =>
+  page.evaluate((p) => {
+    (window as unknown as { __MOCK_EMIT__: (e: string, p: unknown) => void }).__MOCK_EMIT__(
+      "tauri://resize",
+      p,
+    );
+  }, physical);
+const createdViewer = async (page: Page) => {
+  await expect
+    .poll(async () => (await callsOf(page, "plugin:webview|create_webview_window")).length)
+    .toBe(1);
+  const [call] = await callsOf(page, "plugin:webview|create_webview_window");
+  return call.options as Record<string, unknown>;
+};
+
+test.describe("ウィンドウのサイズは論理ピクセルで保存し、そのまま復元する（倍率 2）", () => {
+  test("メイン: 物理 2400x1600 に変わったら、論理 1200x800 を保存する", async ({ main }) => {
+    await expect
+      .poll(async () => (await callsOf(main.page, "plugin:window|set_size")).length)
+      .toBe(1);
+    await resizeTo(main.page, { width: 2400, height: 1600 });
+    await expect
+      .poll(async () => (await store(main.page)).mainWindowSize)
+      .toEqual({
+        width: 1200,
+        height: 800,
+      });
+  });
+
+  test.describe("保存してあったメインのサイズ", () => {
+    test.use({ mockOptions: { rawStore: { mainWindowSize: { width: 1200, height: 800 } } } });
+
+    test("論理ピクセルのまま復元する", async ({ main }) => {
+      await expect
+        .poll(async () => (await callsOf(main.page, "plugin:window|set_size")).map((c) => c.value))
+        .toEqual([{ Logical: { width: 1200, height: 800 } }]);
+    });
+  });
+
+  test("ビューワー: 物理 2400x1800 に変わったら、論理 1200x900 を保存する", async ({ viewer }) => {
+    await resizeTo(viewer.page, { width: 2400, height: 1800 });
+    await expect.poll(() => viewer.savedSettings()).toMatchObject({ width: 1200, height: 900 });
+  });
+
+  test.describe("保存してあったビューワーのサイズ", () => {
+    test.use({ mockOptions: { viewerSettings: { width: 1400, height: 950 } } });
+
+    test("次に開くビューワーを、そのサイズ（論理ピクセル）で作る", async ({ main }) => {
+      await main.openAuthorA();
+      await main.file("a1.zip").dblclick();
+      expect(await createdViewer(main.page)).toMatchObject({ width: 1400, height: 950 });
+    });
+  });
+
+  test.describe("前の版が物理ピクセルで保存したサイズ", () => {
+    test.use({
+      mockOptions: {
+        rawStore: {
+          windowSettings: { width: 2400, height: 1600, treeColumnWidth: 420 },
+          viewerSettings: {
+            width: 2400,
+            height: 1800,
+            viewMode: "single",
+            readingDirection: "ltr",
+          },
+        },
+      },
+    });
+
+    test("単位が分からないサイズは使わずに既定に戻し、カラム幅は引き継ぐ", async ({ main }) => {
+      await expect
+        .poll(async () => (await callsOf(main.page, "plugin:window|set_size")).map((c) => c.value))
+        .toEqual([{ Logical: { width: 1000, height: 700 } }]);
+      await main.favorite("manga").click();
+      expect(await main.page.locator(".app__tree-column").evaluate((el) => el.clientWidth)).toBe(
+        420,
+      );
+      await main.openAuthorA();
+      await main.file("a1.zip").dblclick();
+      expect(await createdViewer(main.page)).toMatchObject({ width: 1200, height: 900 });
+    });
+  });
+});
+
+test.describe("書き込みすぎない", () => {
+  test("リサイズが続くあいだは保存せず、止まってから 1 回だけ保存する", async ({ main }) => {
+    await expect
+      .poll(async () => (await callsOf(main.page, "plugin:window|set_size")).length)
+      .toBe(1);
+    const before = (await callsOf(main.page, "plugin:store|set")).length;
+    for (let i = 0; i < 5; i++) {
+      await resizeTo(main.page, { width: 2000 + i * 10, height: 1500 });
+      await main.page.waitForTimeout(50);
+    }
+    await main.page.waitForTimeout(300);
+    expect((await callsOf(main.page, "plugin:store|set")).length).toBe(before);
+    await expect
+      .poll(async () =>
+        (await callsOf(main.page, "plugin:store|set")).slice(before).map((s) => s.key),
+      )
+      .toEqual(["mainWindowSize"]);
+  });
+
+  test("起動して保存値を読む前に届いたリサイズは、保存しない", async ({ page }) => {
+    await openWithMock(page, "/index.html", {
+      delay: { "plugin:store|get": 400 },
+      rawStore: { mainWindowSize: { width: 900, height: 650 } },
+    });
+    await page.waitForTimeout(100);
+    await resizeTo(page, { width: 2000, height: 1400 });
+    await expect.poll(async () => (await callsOf(page, "plugin:window|set_size")).length).toBe(1);
+    await page.waitForTimeout(900);
+    expect((await store(page)).mainWindowSize).toEqual({ width: 900, height: 650 });
+  });
+});
+
+test.describe("保存が重なっても、互いの設定を消さない", () => {
+  // 実際の IPC と同じく、store|get は値を読んでから 200ms 遅れて返す
+  test.use({ mockOptions: { latency: { "plugin:store|get": 200 } } });
+
+  test("表示モードと読み方向を続けて変える", async ({ viewer }) => {
+    await viewer.page.evaluate(() => {
+      (document.querySelector('button[aria-label="単ページ表示"]') as HTMLButtonElement).click();
+      (document.querySelector('button[aria-label^="読み方向"]') as HTMLButtonElement).click();
+    });
+    await expect
+      .poll(() => viewer.savedSettings())
+      .toMatchObject({ viewMode: "single", readingDirection: "ltr" });
+  });
+
+  test("リサイズの保存と、表示モードの保存が重なる（別のウィンドウからの保存も同じ）", async ({
+    viewer,
+  }) => {
+    await resizeTo(viewer.page, { width: 2800, height: 2000 });
+    await viewer.page.waitForTimeout(520);
+    await viewer.button("3ページ表示").click();
+    await expect
+      .poll(() => viewer.savedSettings())
+      .toMatchObject({ viewMode: "triple", width: 1400, height: 1000 });
+  });
+});
+
+test.describe("壊れた値・知らない値・型の違い", () => {
+  test.describe("知らない表示モードと読み方向", () => {
+    test.use({
+      mockOptions: { viewerSettings: { viewMode: "quad", readingDirection: "sideways" } },
+    });
+
+    test("アーカイブの既定（見開き・右綴じ）で開く", async ({ viewer }) => {
+      await expect(viewer.button("見開き表示")).toHaveAttribute("class", /active/);
+      await expect(viewer.directionButton()).toHaveAttribute("aria-label", /右から左。/);
+    });
+  });
+
+  for (const [name, value] of [
+    ["幅が文字列", { width: "wide", height: 900 }],
+    ["高さが無い", { width: 1400 }],
+    ["幅が 0", { width: 0, height: 900 }],
+    ["オブジェクトでない", "1400x900"],
+  ] as const) {
+    test.describe(`ビューワーのサイズの保存値: ${name}`, () => {
+      test.use({ mockOptions: { rawStore: { viewerWindowSize: value } } });
+
+      test("既定の 1200x900 でビューワーを作る", async ({ main }) => {
+        await main.openAuthorA();
+        await main.file("a1.zip").dblclick();
+        expect(await createdViewer(main.page)).toMatchObject({ width: 1200, height: 900 });
+      });
+    });
+  }
+
+  for (const [name, raw, expected] of [
+    ["メインのサイズが文字列", { mainWindowSize: "big" }, { width: 1000, height: 700 }],
+    [
+      "メインのサイズに高さが無い",
+      { mainWindowSize: { width: 1300 } },
+      { width: 1000, height: 700 },
+    ],
+  ] as const) {
+    test(`${name}なら、既定のサイズで開く`, async ({ page }) => {
+      await openWithMock(page, "/index.html", { rawStore: raw });
+      await expect
+        .poll(async () => (await callsOf(page, "plugin:window|set_size")).map((c) => c.value))
+        .toEqual([{ Logical: expected }]);
+    });
+  }
+
+  for (const [name, raw] of [
+    ["カラム幅が文字列", { treeColumnWidth: "wide" }],
+    ["カラム幅が負の数", { treeColumnWidth: -5 }],
+  ] as const) {
+    test.describe(name, () => {
+      test.use({ mockOptions: { rawStore: raw } });
+
+      test("既定の 300px で表示する", async ({ main }) => {
+        await main.favorite("manga").click();
+        expect(await main.page.locator(".app__tree-column").evaluate((el) => el.clientWidth)).toBe(
+          300,
+        );
+      });
+    });
+  }
+
+  for (const [name, favorites, expected] of [
+    ["お気に入りが文字列", "oops", []],
+    ["お気に入りに文字列でない要素", ["/m/manga", 3, null, ""], ["manga"]],
+  ] as const) {
+    test.describe(name, () => {
+      test.use({ mockOptions: { rawStore: { favorites } } });
+
+      test("使える項目だけを出し、画面は止まらない", async ({ page }) => {
+        await openWithMock(page, "/index.html", { rawStore: { favorites } });
+        await expect(page.getByRole("button", { name: "フォルダを追加" }).first()).toBeVisible();
+        await expect(page.locator(".favorites-sidebar__item")).toHaveText([...expected]);
+      });
+    });
+  }
+
+  test.describe("並び順と最近開いたフォルダが知らない形", () => {
+    test.use({
+      mockOptions: {
+        rawStore: { recentFolders: { a: 1 }, fileSort: { key: "color", direction: "up" } },
+      },
+    });
+
+    test("画面は止まらず、並び順は名前の昇順", async ({ main }) => {
+      await main.openAuthorA();
+      await expect(main.page.getByRole("button", { name: "昇順。クリックで降順" })).toBeVisible();
+    });
+  });
+});
+
+test.describe("設定の読み込み・保存の失敗", () => {
+  test.use({ expectedConsoleError: /store broken|disk full/ });
+
+  test("読み込みが失敗しても、メインウィンドウを表示して操作できる", async ({ page }) => {
+    await openWithMock(page, "/index.html", { fail: { "plugin:store|get": "store broken" } });
+    await expect.poll(async () => (await callsOf(page, "plugin:window|show")).length).toBe(1);
+    await expect(page.getByRole("button", { name: "フォルダを追加" }).first()).toBeVisible();
+  });
+
+  test("ビューワー: 保存が失敗しても、表示モードは切り替わる", async ({ viewer }) => {
+    await viewer.page.evaluate(() => {
+      const o = (window as unknown as { __MOCK_OPTS__: { fail?: Record<string, string> } })
+        .__MOCK_OPTS__;
+      o.fail = { ...o.fail, "plugin:store|set": "disk full" };
+    });
+    await viewer.button("単ページ表示").click();
+    await expect(viewer.position()).toHaveText("1 / 10");
+  });
+});
+
+test.describe("Finder から開いて起動", () => {
+  test.use({ mockOptions: { openedViaFile: true } });
+
+  test("メインウィンドウを表示しない", async ({ page }) => {
+    await openWithMock(page, "/index.html", { openedViaFile: true });
+    await expect.poll(async () => (await callsOf(page, "plugin:window|set_size")).length).toBe(1);
+    await page.waitForTimeout(300);
+    expect((await callsOf(page, "plugin:window|show")).length).toBe(0);
+  });
+});

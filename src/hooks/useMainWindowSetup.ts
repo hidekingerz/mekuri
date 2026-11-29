@@ -1,7 +1,7 @@
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useState } from "react";
 import { wasOpenedViaFile } from "../api/launch";
-import { getWindowSettings, saveWindowSettings } from "../api/settings";
+import { getMainWindowSize, getTreeColumnWidth, saveMainWindowSize } from "../api/settings";
 import { useWindowResize } from "./useWindowResize";
 
 /**
@@ -22,9 +22,12 @@ export function useMainWindowSetup(onTreeColumnWidth: (width: number) => void) {
         console.error("Failed to query launch state:", err);
       }
       try {
-        const settings = await getWindowSettings();
-        onTreeColumnWidth(settings.treeColumnWidth);
-        await win.setSize(new LogicalSize(settings.width, settings.height));
+        const [size, treeColumnWidth] = await Promise.all([
+          getMainWindowSize(),
+          getTreeColumnWidth(),
+        ]);
+        onTreeColumnWidth(treeColumnWidth);
+        await win.setSize(new LogicalSize(size.width, size.height));
       } catch (err) {
         console.error("Failed to load settings:", err);
       } finally {
@@ -38,7 +41,7 @@ export function useMainWindowSetup(onTreeColumnWidth: (width: number) => void) {
   }, [onTreeColumnWidth]);
 
   const handleWindowResize = useCallback(async (size: { width: number; height: number }) => {
-    await saveWindowSettings(size);
+    await saveMainWindowSize(size);
   }, []);
   useWindowResize(handleWindowResize, settingsLoaded);
 }

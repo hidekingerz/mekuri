@@ -6,7 +6,7 @@
 // ページから読めるもの:
 //   window.__MOCK_CALLS__    すべての invoke 呼び出し（{ cmd, args }）
 //   window.__MOCK_FS__       現在のファイルツリー（フォルダ → 子の名前。末尾 "/" がフォルダ）
-//   window.__MOCK_STORE__    settings.json の中身（favorites, recentFolders, fileSort など）
+//   window.__MOCK_STORE__    settings.json の中身（favorites, recentFolders, fileSort, viewMode など。src/api/settings.ts のキー）
 //   window.__MOCK_DRAGGED__  read_dragged_paths が返すパス（Finder からのドロップの再現用）
 //   window.__MOCK_EMIT__     アプリ内イベントを届ける（別ウィンドウからの通知の再現用）
 //   window.__MOCK_MENU__     最後に出たネイティブのコンテキストメニューの項目（text, enabled, checked, separator）
@@ -50,8 +50,22 @@
   const store = {
     favorites: opts.favorites || ["/m/manga", "/m/mag"],
     recentFolders: opts.recentFolders || [],
-    ...(opts.viewerSettings ? { viewerSettings: opts.viewerSettings } : {}),
+    // opts.viewerSettings = { width, height, viewMode, readingDirection } は、項目ごとのキーに分けて置く
+    ...(opts.viewerSettings?.width && opts.viewerSettings?.height
+      ? {
+          viewerWindowSize: {
+            width: opts.viewerSettings.width,
+            height: opts.viewerSettings.height,
+          },
+        }
+      : {}),
+    ...(opts.viewerSettings?.viewMode ? { viewMode: opts.viewerSettings.viewMode } : {}),
+    ...(opts.viewerSettings?.readingDirection
+      ? { readingDirection: opts.viewerSettings.readingDirection }
+      : {}),
     ...(opts.fileSort ? { fileSort: opts.fileSort } : {}),
+    // 任意のキーをそのまま置く（壊れた値・型の違いの再現用）
+    ...(opts.rawStore || {}),
   };
   // archive/mod.rs の ARCHIVE_EXTENSIONS と PDF_EXTENSIONS
   const ARCHIVE = /\.(zip|cbz|rar|cbr)$/i;
@@ -188,6 +202,15 @@
     convertFileSrc: (p) => p,
     async invoke(cmd, args = {}) {
       calls.push({ cmd, args: JSON.parse(JSON.stringify(args ?? {})) });
+      // 実際の IPC と同じく、値を読んでから応答が遅れる（store|get だけ）
+      if (cmd === "plugin:store|get" && opts.latency?.[cmd]) {
+        const snapshot = [
+          args.key in store ? JSON.parse(JSON.stringify(store[args.key])) : undefined,
+          args.key in store,
+        ];
+        await new Promise((resolve) => setTimeout(resolve, opts.latency[cmd]));
+        return snapshot;
+      }
       if (opts.delay?.[cmd]) await new Promise((resolve) => setTimeout(resolve, opts.delay[cmd]));
       if (opts.fail && cmd in opts.fail) throw opts.fail[cmd];
       switch (cmd) {
@@ -411,9 +434,46 @@
         case "plugin:webview|get_all_webviews":
           return windows.map((w) => ({ windowLabel: w, label: w }));
         case "was_opened_via_file":
-          return false;
+          return opts.openedViaFile === true;
+        // ---- PDF: opts.pdfs = { "<パス>": base64 }。broken にあれば、その文で失敗する ----
+        case "read_file_base64": {
+          if (opts.broken?.[args.path]) throw opts.broken[args.path];
+          if (opts.pdfs?.[args.path]) return opts.pdfs[args.path];
+          throw `Failed to read file: No such file or directory (os error 2)`;
+        }
+        // ---- ウィンドウの倍率（既定 2） ----
+        case "plugin:window|scale_factor":
+          return opts.scaleFactor ?? 2;
+        // ---- アップデーター（plugin-updater 2.x の IPC の形） ----
+        // opts.update = { version, body } なら更新あり。opts.updateEvents = DownloadEvent の配列。
+        // opts.holdDownload が true なら window.__MOCK_UPDATE_RELEASE__() を呼ぶまで終わらない
         case "plugin:updater|check":
+          if (!opts.update) return null;
+          return {
+            rid: nextId++,
+            currentVersion: "1.14.3",
+            version: opts.update.version,
+            date: null,
+            body: opts.update.body ?? null,
+            rawJson: {},
+          };
+        case "plugin:updater|download_and_install": {
+          const channelId = args.onEvent?.id;
+          const send = (index, message) => callbacks.get(channelId)?.({ index, message });
+          const events = opts.updateEvents || [
+            { event: "Started", data: { contentLength: 100 } },
+            { event: "Progress", data: { chunkLength: 45 } },
+          ];
+          for (const [i, m] of events.entries()) send(i, m);
+          if (opts.holdDownload) {
+            await new Promise((resolve) => {
+              window.__MOCK_UPDATE_RELEASE__ = resolve;
+            });
+          }
+          if (opts.fail?.["download_and_install:after"])
+            throw opts.fail["download_and_install:after"];
           return null;
+        }
         default:
           return null;
       }

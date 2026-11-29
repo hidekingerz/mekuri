@@ -1,9 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
-import { getViewerSettings, saveViewerSettings } from "../api/settings";
-import { isViewMode, type ReadingDirection, type ViewMode } from "../utils/spreadLayout";
+import {
+  getReadingDirection,
+  getViewMode,
+  saveReadingDirection,
+  saveViewMode,
+} from "../api/settings";
+import type { ReadingDirection, ViewMode } from "../utils/spreadLayout";
+
+const logSaveError = (err: unknown) => {
+  console.error("Failed to save viewer settings:", err);
+};
 
 /**
  * ビューワーの表示モードと読み方向。マウント時に保存値を復元し、変更時に永続化する。
+ * 保存値が無いか知らない値なら、既定（見開き、defaultReadingDirection）のまま。
  * @param defaultReadingDirection 保存値が無いときの読み方向
  */
 export function useViewerSettings(defaultReadingDirection: ReadingDirection) {
@@ -12,26 +22,25 @@ export function useViewerSettings(defaultReadingDirection: ReadingDirection) {
     useState<ReadingDirection>(defaultReadingDirection);
 
   useEffect(() => {
-    getViewerSettings().then((settings) => {
-      // 知らない値（別の版が保存したものなど）は使わず、既定の見開きのままにする
-      if (isViewMode(settings.viewMode)) {
-        setViewModeState(settings.viewMode);
-      }
-      if (settings.readingDirection) {
-        setReadingDirection(settings.readingDirection);
-      }
-    });
+    Promise.all([getViewMode(), getReadingDirection()])
+      .then(([savedMode, savedDirection]) => {
+        if (savedMode) setViewModeState(savedMode);
+        if (savedDirection) setReadingDirection(savedDirection);
+      })
+      .catch((err) => {
+        console.error("Failed to load viewer settings:", err);
+      });
   }, []);
 
   const setViewMode = useCallback((mode: ViewMode) => {
     setViewModeState(mode);
-    saveViewerSettings({ viewMode: mode });
+    saveViewMode(mode).catch(logSaveError);
   }, []);
 
   const toggleReadingDirection = useCallback(() => {
     setReadingDirection((prev) => {
       const next: ReadingDirection = prev === "rtl" ? "ltr" : "rtl";
-      saveViewerSettings({ readingDirection: next });
+      saveReadingDirection(next).catch(logSaveError);
       return next;
     });
   }, []);

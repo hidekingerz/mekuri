@@ -1,5 +1,5 @@
 import { type RefObject, useCallback, useEffect, useState } from "react";
-import { saveWindowSettings } from "../api/settings";
+import { saveTreeColumnWidth } from "../api/settings";
 import { clampTreeColumnWidth } from "../utils/columnLayout";
 import { FAVORITES_SIDEBAR_WIDTH, MIN_COLUMN_WIDTH } from "../utils/constants";
 
@@ -60,7 +60,9 @@ export function useColumnResize(
 
     const handleMouseUp = () => {
       setIsResizing(false);
-      saveWindowSettings({ treeColumnWidth: currentWidth });
+      saveTreeColumnWidth(currentWidth).catch((err) => {
+        console.error("Failed to save the column width:", err);
+      });
     };
 
     document.addEventListener("mousemove", handleMouseMove);

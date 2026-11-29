@@ -126,6 +126,22 @@ describe("parseKeyBindings", () => {
     expect(parsed.firstPage).toEqual(DEFAULT_KEY_BINDINGS.firstPage);
     expect("unknownAction" in parsed).toBe(false);
   });
+
+  it("lowercases stored single-character keys before checking reserved and duplicates", () => {
+    const parsed = parseKeyBindings({
+      nextPage: [plain("J"), { ...plain("W"), meta: true }],
+      lastPage: [plain("j")],
+    });
+    expect(parsed.nextPage).toEqual([plain("j")]);
+    expect(parsed.lastPage).toEqual([]);
+    expect(actionForEvent(ev("j"), parsed)).toBe("nextPage");
+  });
+
+  it("lets the earlier action win when a custom binding takes another action's default", () => {
+    const parsed = parseKeyBindings({ nextPage: [plain("Home")] });
+    expect(parsed.nextPage).toEqual([plain("Home")]);
+    expect(parsed.firstPage).toEqual([]);
+  });
 });
 
 describe("formatBinding", () => {

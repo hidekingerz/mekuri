@@ -123,7 +123,8 @@ export function parseKeyBindings(value: unknown): KeyBindings {
     result[action] = [];
     for (const c of candidates) {
       if (!isBinding(c)) continue;
-      const b = binding(c.key, { meta: c.meta, alt: c.alt, ctrl: c.ctrl, shift: c.shift });
+      const key = c.key.length === 1 ? c.key.toLowerCase() : c.key;
+      const b = binding(key, { meta: c.meta, alt: c.alt, ctrl: c.ctrl, shift: c.shift });
       if (isReservedBinding(b) || taken.some((t) => sameBinding(t, b))) continue;
       taken.push(b);
       result[action].push(b);

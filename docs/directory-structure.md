@@ -13,8 +13,10 @@ mekuri/
 ├── src/                           # フロントエンド (React/TypeScript)
 │   ├── main.tsx                   #   メインウィンドウ エントリポイント
 │   ├── viewer.tsx                 #   ビューワーウィンドウ エントリポイント
+│   ├── settings.tsx               #   設定ウィンドウ エントリポイント
 │   ├── App.tsx                    #   メインウィンドウ ルートコンポーネント
 │   ├── ViewerApp.tsx              #   ビューワーウィンドウ ルートコンポーネント
+│   ├── SettingsApp.tsx            #   設定ウィンドウ ルートコンポーネント
 │   ├── components/                #   コンポーネント
 │   │   ├── FavoritesSidebar/      #     お気に入りサイドバー
 │   │   │   └── FavoritesSidebar.tsx
@@ -34,6 +36,10 @@ mekuri/
 │   │   │   ├── SpreadViewer.tsx   #       ビューワー本体
 │   │   │   ├── ViewerNotice.tsx   #       開けない・空のときの画面
 │   │   │   └── PageImage.tsx      #       画像表示コンポーネント
+│   │   ├── Settings/              #     設定ウィンドウの部品
+│   │   │   ├── KeyBindingRow.tsx  #       操作ごとのキーの一覧・追加・削除
+│   │   │   ├── KeyBindingRow.test.tsx #   KeyBindingRow のコンポーネントテスト
+│   │   │   └── WheelIntervalField.tsx #   ホイールの間隔の入力
 │   │   ├── UpdateBanner/          #     アップデート状態バナー
 │   │   │   └── UpdateBanner.tsx
 │   │   └── Icons/                 #     カスタム SVG アイコン
@@ -54,12 +60,15 @@ mekuri/
 │   │   ├── useFolderSearch.ts     #     お気に入り配下のデバウンス付き検索
 │   │   ├── useMainWindowSetup.ts  #     メインウィンドウの設定復元・表示・リサイズ保存
 │   │   ├── useUpdater.ts          #     アプリ内アップデートの状態と操作
+│   │   ├── useViewerInputSettings.ts #  ビューワーのキー割り当て・ホイールの間隔の読み込みと追従
 │   │   ├── useViewerSettings.ts   #     表示モード・読み方向の復元と永続化
 │   │   └── useWindowResize.ts     #     ウィンドウリサイズ検知
 │   ├── utils/                     #   ユーティリティ
 │   │   ├── spreadLayout.ts        #     見開きレイアウト計算（RTL/LTR 対応）
 │   │   ├── spreadLayout.test.ts   #     spreadLayout テスト
-│   │   ├── spreadNavigation.ts    #     ページ移動の入力判定 (キー・クリック・ホイール・進捗バー)
+│   │   ├── spreadNavigation.ts    #     ページ移動の入力判定 (クリック・ホイール・進捗バー)
+│   │   ├── keyBindings.ts         #     ビューワーのキー割り当て (既定・判定・予約キー・保存値の検証)
+│   │   ├── keyBindings.test.ts    #     keyBindings テスト
 │   │   ├── spreadNavigation.test.ts #   spreadNavigation テスト
 │   │   ├── trashConfirm.ts        #     ゴミ箱移動の確認メッセージ
 │   │   ├── trashConfirm.test.ts   #     trashConfirm テスト
@@ -90,13 +99,14 @@ mekuri/
 │   │   └── index.ts               #     共通型（DirectoryEntry）
 │   └── styles/                    #   スタイル
 │       ├── global.css             #     グローバルスタイル（メインウィンドウ）
-│       └── viewer.css             #     ビューワー用スタイル
+│       ├── viewer.css             #     ビューワー用スタイル
+│       └── settings.css           #     設定ウィンドウ用スタイル
 │
 ├── e2e/                           # 画面の確認 (Playwright)
 │   ├── tauri-mock.js              #   Tauri の IPC を差し替えるモック（仮のファイルツリーと store）
 │   ├── helpers.ts                 #   メインウィンドウの操作とモックの読み取り
 │   ├── pdf-fixtures.ts            #   テストで使う PDF を作る（日本語の CMap、横長、ページなし、暗号化）
-│   └── *.e2e.ts                   #   テスト（お気に入り・ツリー・一覧・検索・選択・ゴミ箱・移動・最近開いたフォルダ・ビューワー・PDF・設定・アップデーター・アクセシビリティ）
+│   └── *.e2e.ts                   #   テスト（お気に入り・ツリー・一覧・検索・選択・ゴミ箱・移動・最近開いたフォルダ・ビューワー・PDF・設定・アップデーター・アクセシビリティ・ビューワーの入力設定・設定ウィンドウ）
 │
 ├── src-tauri/                     # バックエンド (Rust/Tauri)
 │   ├── Cargo.toml                 #   Rust 依存定義
@@ -112,6 +122,7 @@ mekuri/
 │   │   │   ├── fs.rs              #       ファイルシステム操作コマンド (filesystem へ委譲)
 │   │   │   ├── archive.rs         #       アーカイブ操作コマンド
 │   │   │   └── viewer.rs          #       ビューワーウィンドウの割り当て・表示中のファイルの通知
+│   │   ├── settings_window.rs     #     設定ウィンドウを開く・アプリメニューの「設定…」
 │   │   ├── viewer_registry.rs     #     ビューワーのラベルと表示中のファイルの対応 (Tauri 非依存)
 │   │   ├── window_label.rs        #     ビューワーのラベルとファイル名の計算
 │   │   ├── filesystem/            #     ファイルシステム操作ロジック (Tauri 非依存)
@@ -124,6 +135,7 @@ mekuri/
 │
 ├── index.html                     #   メインウィンドウ HTML
 ├── viewer.html                    #   ビューワーウィンドウ HTML
+├── settings.html                  #   設定ウィンドウ HTML
 ├── vite.config.ts                 #   Vite 設定
 ├── playwright.config.ts           #   Playwright 設定（e2e）
 ├── tsconfig.json                  #   TypeScript 設定
@@ -140,10 +152,11 @@ mekuri/
 
 ### マルチウィンドウ対応
 
-Tauri v2 のマルチウィンドウ機能を使うため、フロントエンドのエントリポイントを2つ用意する。
+Tauri v2 のマルチウィンドウ機能を使うため、フロントエンドのエントリポイントを3つ用意する。
 
 - `index.html` + `src/main.tsx` → メインウィンドウ
 - `viewer.html` + `src/viewer.tsx` → ビューワーウィンドウ
+- `settings.html` + `src/settings.tsx` → 設定ウィンドウ（macOS のアプリメニューの「設定…」から開く）
 
 Vite の `build.rollupOptions.input` で複数エントリを指定する。
 

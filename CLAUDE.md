@@ -58,9 +58,10 @@ src/                    # フロントエンド (React/TypeScript)
     FileList/           #   アーカイブファイル一覧
     RecentFolders/      #   最近開いたフォルダの一覧
     SpreadViewer/       #   見開きビューワーUI
+    Settings/           #   設定ウィンドウ（ビューワーのキー割り当て・ホイールの間隔）
     UpdateBanner/       #   アップデート状態バナー
     Icons/              #   カスタム SVG アイコン
-  api/                  #   Tauri IPC ラッパー (archive, directory, favorites, fileDrop, fileEvents, launch, recentFolders, settings, store, updater, viewerContextMenu, viewerWindow)
+  api/                  #   Tauri IPC ラッパー (archive, directory, favorites, fileDrop, fileEvents, launch, recentFolders, settings, store, updater, viewerContextMenu, viewerInputSettings, viewerWindow)
   hooks/                #   React カスタムフック (useFolderSearch, useMainWindowSetup, useViewerSettings, useUpdater など)
   utils/                #   ユーティリティ (spreadLayout, spreadNavigation, folderTree, paths, windowLabel など)
   types/                #   型定義
@@ -151,6 +152,7 @@ npx tsc --noEmit              # TypeScript 型チェック
 ## 重要な設計判断
 
 - **マルチウィンドウ**: Vite の multi-input + Tauri の `WebviewWindow` で実現。同じファイルの二重オープンを防止する（判定は、ウィンドウを開いたときのファイルではなく、いま表示中のファイル。Rust の `viewer_registry` が持つ）
+- **設定ウィンドウ**: 3 つ目のウィンドウ（`settings.html` + `src/settings.tsx`）。macOS のアプリメニュー「設定…」（⌘,）で開き、1 つだけ。ビューワーのキー割り当てとホイールの間隔を変える。保存後に `viewer-input-changed` イベントで開いているビューワーへ反映する。ゴミ箱へ移すキー（Delete・⌘+Backspace）は固定で、割り当てられない
 - **3カラムレイアウト**: メインウィンドウはお気に入り | フォルダツリー | ファイルリストの3カラム構成
 - **遅延読み込み**: フォルダツリーは展開時にそのフォルダ直下のみ取得する
 - **見開き表示**: 右綴じ（RTL）と左綴じ（LTR）を切替可能。アーカイブはデフォルト RTL、PDF はデフォルト LTR。先頭ページは単ページ表示。単ページ表示モードにも切替可能
@@ -159,4 +161,4 @@ npx tsc --noEmit              # TypeScript 型チェック
 - **自然順ソート**: ファイル名とアーカイブ内のページは `natural_order::compare`（`src-tauri/src/natural_order.rs`）で並べる。数字は数値として比べ（ゼロ埋めの有無は問わない）、大文字と小文字は区別しない
 - **ネストアーカイブ**: 一時ディレクトリに展開し、アプリ終了まで保持する（親が変わっていなければ、同じ展開先を使い回す）。中のアーカイブが 1 つだけなら選択 UI を出さずに開く
 - **兄弟ファイルの順**: ビューワーの前後のファイルへの移動は、メインウィンドウのファイル一覧の並び順（保存値）に合わせる
-- **設定永続化**: `tauri-plugin-store` でウィンドウサイズ（論理ピクセル）・カラム幅・お気に入り・表示モード・読み方向・ファイル一覧の並び順・最近開いたフォルダを自動保存。項目ごとに別のキーにする（まとめて読み書きすると、同時の保存で片方が消える）
+- **設定永続化**: `tauri-plugin-store` でウィンドウサイズ（論理ピクセル）・カラム幅・お気に入り・表示モード・読み方向・ファイル一覧の並び順・最近開いたフォルダ・ビューワーのキー割り当て（`viewerKeyBindings`）・ホイールの間隔（`wheelIntervalMs`）を自動保存。項目ごとに別のキーにする（まとめて読み書きすると、同時の保存で片方が消える）

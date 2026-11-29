@@ -1,0 +1,166 @@
+import type { NavigationAction } from "./spreadNavigation";
+
+export type ViewerAction =
+  | "nextPage"
+  | "pageLeft"
+  | "pageRight"
+  | "firstPage"
+  | "lastPage"
+  | "nextFile"
+  | "prevFile";
+
+// 画面の並びと、重複判定の優先順
+export const VIEWER_ACTIONS: readonly ViewerAction[] = [
+  "nextPage",
+  "pageLeft",
+  "pageRight",
+  "firstPage",
+  "lastPage",
+  "nextFile",
+  "prevFile",
+];
+
+export type KeyBinding = {
+  key: string;
+  meta: boolean;
+  alt: boolean;
+  ctrl: boolean;
+  shift: boolean;
+};
+
+export type KeyBindings = Record<ViewerAction, KeyBinding[]>;
+
+type KeyEventLike = {
+  key: string;
+  metaKey: boolean;
+  altKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+};
+
+const binding = (key: string, mods: Partial<Omit<KeyBinding, "key">> = {}): KeyBinding => ({
+  key,
+  meta: false,
+  alt: false,
+  ctrl: false,
+  shift: false,
+  ...mods,
+});
+
+export const DEFAULT_KEY_BINDINGS: KeyBindings = {
+  nextPage: [binding(" ")],
+  pageLeft: [binding("ArrowLeft")],
+  pageRight: [binding("ArrowRight")],
+  firstPage: [binding("Home")],
+  lastPage: [binding("End")],
+  nextFile: [binding("ArrowDown", { alt: true })],
+  prevFile: [binding("ArrowUp", { alt: true })],
+};
+
+const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta"]);
+
+export function bindingFromEvent(e: KeyEventLike): KeyBinding | null {
+  if (MODIFIER_KEYS.has(e.key)) return null;
+  return {
+    key: e.key.length === 1 ? e.key.toLowerCase() : e.key,
+    meta: e.metaKey,
+    alt: e.altKey,
+    ctrl: e.ctrlKey,
+    shift: e.shiftKey,
+  };
+}
+
+const RESERVED_META_KEYS = new Set(["w", "q", ",", "h", "m", "Backspace"]);
+
+// アプリや OS が使うので割り当てられないキー
+export function isReservedBinding(b: KeyBinding): boolean {
+  const noMods = !b.meta && !b.alt && !b.ctrl && !b.shift;
+  if (b.meta && !b.alt && !b.ctrl && !b.shift && RESERVED_META_KEYS.has(b.key)) return true;
+  if (noMods) return b.key === "Delete" || b.key === "Escape" || b.key === "Tab";
+  return b.key === "Tab" && b.shift && !b.meta && !b.alt && !b.ctrl;
+}
+
+export function sameBinding(a: KeyBinding, b: KeyBinding): boolean {
+  return (
+    a.key === b.key &&
+    a.meta === b.meta &&
+    a.alt === b.alt &&
+    a.ctrl === b.ctrl &&
+    a.shift === b.shift
+  );
+}
+
+export function actionUsing(b: KeyBinding, bindings: KeyBindings): ViewerAction | null {
+  return VIEWER_ACTIONS.find((action) => bindings[action].some((x) => sameBinding(x, b))) ?? null;
+}
+
+export function actionForEvent(e: KeyEventLike, bindings: KeyBindings): ViewerAction | null {
+  const b = bindingFromEvent(e);
+  return b ? actionUsing(b, bindings) : null;
+}
+
+function isBinding(value: unknown): value is KeyBinding {
+  if (typeof value !== "object" || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.key === "string" &&
+    v.key !== "" &&
+    typeof v.meta === "boolean" &&
+    typeof v.alt === "boolean" &&
+    typeof v.ctrl === "boolean" &&
+    typeof v.shift === "boolean"
+  );
+}
+
+// 保存値を検証する。不正・予約済み・先の操作と重なる割り当ては捨てる
+export function parseKeyBindings(value: unknown): KeyBindings {
+  const raw = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+  const result = {} as KeyBindings;
+  const taken: KeyBinding[] = [];
+  for (const action of VIEWER_ACTIONS) {
+    const stored = raw[action];
+    const candidates = Array.isArray(stored) ? stored : DEFAULT_KEY_BINDINGS[action];
+    result[action] = [];
+    for (const c of candidates) {
+      if (!isBinding(c)) continue;
+      const b = binding(c.key, { meta: c.meta, alt: c.alt, ctrl: c.ctrl, shift: c.shift });
+      if (isReservedBinding(b) || taken.some((t) => sameBinding(t, b))) continue;
+      taken.push(b);
+      result[action].push(b);
+    }
+  }
+  return result;
+}
+
+const KEY_LABELS: Record<string, string> = {
+  " ": "Space",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+};
+
+// 例: ⌥↓ / Space / ⇧⌘K
+export function formatBinding(b: KeyBinding): string {
+  const mods = `${b.ctrl ? "⌃" : ""}${b.alt ? "⌥" : ""}${b.shift ? "⇧" : ""}${b.meta ? "⌘" : ""}`;
+  const key = KEY_LABELS[b.key] ?? (b.key.length === 1 ? b.key.toUpperCase() : b.key);
+  return mods + key;
+}
+
+export function pageMoveFor(
+  action: "nextPage" | "pageLeft" | "pageRight" | "firstPage" | "lastPage",
+  isRtl: boolean,
+): NavigationAction {
+  switch (action) {
+    case "nextPage":
+      return "next";
+    case "firstPage":
+      return "first";
+    case "lastPage":
+      return "last";
+    case "pageLeft":
+      return isRtl ? "next" : "prev";
+    case "pageRight":
+      return isRtl ? "prev" : "next";
+  }
+}

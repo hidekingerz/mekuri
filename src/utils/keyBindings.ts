@@ -20,6 +20,17 @@ export const VIEWER_ACTIONS: readonly ViewerAction[] = [
   "prevFile",
 ];
 
+// 設定画面に出す操作の名前
+export const VIEWER_ACTION_LABELS: Record<ViewerAction, string> = {
+  nextPage: "次のページ",
+  pageLeft: "左のページへ",
+  pageRight: "右のページへ",
+  firstPage: "最初のページ",
+  lastPage: "最後のページ",
+  nextFile: "次のファイル",
+  prevFile: "前のファイル",
+};
+
 export type KeyBinding = {
   key: string;
   meta: boolean;
@@ -92,6 +103,29 @@ export function sameBinding(a: KeyBinding, b: KeyBinding): boolean {
 
 export function actionUsing(b: KeyBinding, bindings: KeyBindings): ViewerAction | null {
   return VIEWER_ACTIONS.find((action) => bindings[action].some((x) => sameBinding(x, b))) ?? null;
+}
+
+// 並びは問わず、既定と同じキーだけが割り当てられているか
+export function isDefaultFor(bindings: KeyBindings, action: ViewerAction): boolean {
+  const current = bindings[action];
+  const defaults = DEFAULT_KEY_BINDINGS[action];
+  return (
+    current.length === defaults.length &&
+    defaults.every((d) => current.some((c) => sameBinding(c, d)))
+  );
+}
+
+// その操作を既定に戻す。既定のキーをほかの操作が使っていれば、そちらから外す
+export function resetToDefault(bindings: KeyBindings, action: ViewerAction): KeyBindings {
+  const defaults = DEFAULT_KEY_BINDINGS[action];
+  const result = {} as KeyBindings;
+  for (const a of VIEWER_ACTIONS) {
+    result[a] =
+      a === action
+        ? defaults.map((d) => ({ ...d }))
+        : bindings[a].filter((b) => !defaults.some((d) => sameBinding(b, d)));
+  }
+  return result;
 }
 
 export function actionForEvent(e: KeyEventLike, bindings: KeyBindings): ViewerAction | null {

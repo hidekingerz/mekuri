@@ -5,9 +5,11 @@ import {
   bindingFromEvent,
   DEFAULT_KEY_BINDINGS,
   formatBinding,
+  isDefaultFor,
   isReservedBinding,
   pageMoveFor,
   parseKeyBindings,
+  resetToDefault,
   sameBinding,
 } from "./keyBindings";
 
@@ -169,5 +171,24 @@ describe("formatBinding", () => {
     expect(formatBinding({ ...plain("k"), meta: true, shift: true })).toBe("⇧⌘K");
     expect(formatBinding({ ...plain("ArrowLeft"), ctrl: true, alt: true })).toBe("⌃⌥←");
     expect(formatBinding(plain("Home"))).toBe("Home");
+  });
+});
+
+describe("isDefaultFor", () => {
+  it("is true only while the action has exactly its default keys", () => {
+    expect(isDefaultFor(DEFAULT_KEY_BINDINGS, "nextPage")).toBe(true);
+    const added = { ...DEFAULT_KEY_BINDINGS, nextPage: [plain(" "), plain("j")] };
+    expect(isDefaultFor(added, "nextPage")).toBe(false);
+    expect(isDefaultFor({ ...DEFAULT_KEY_BINDINGS, nextPage: [] }, "nextPage")).toBe(false);
+  });
+});
+
+describe("resetToDefault", () => {
+  it("restores one action and takes its default keys back from other actions", () => {
+    const custom = { ...DEFAULT_KEY_BINDINGS, nextPage: [plain("j")], lastPage: [plain(" ")] };
+    const reset = resetToDefault(custom, "nextPage");
+    expect(reset.nextPage).toEqual([plain(" ")]);
+    expect(reset.lastPage).toEqual([]);
+    expect(reset.firstPage).toEqual(DEFAULT_KEY_BINDINGS.firstPage);
   });
 });

@@ -4,6 +4,7 @@ mod drag_pasteboard;
 mod filesystem;
 pub mod launch;
 mod natural_order;
+mod viewer_registry;
 pub mod window_label;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -14,6 +15,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(launch::LaunchState::default())
+        .manage(viewer_registry::ViewerRegistry::default())
         .invoke_handler(tauri::generate_handler![
             commands::fs::read_directory,
             commands::fs::read_file_base64,
@@ -30,6 +32,8 @@ pub fn run() {
             commands::archive::analyze_archive_contents,
             commands::archive::extract_nested_archive,
             commands::launch::was_opened_via_file,
+            commands::viewer::claim_viewer_label,
+            commands::viewer::viewer_showing,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

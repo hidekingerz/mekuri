@@ -49,6 +49,16 @@ export function findNode(nodes: TreeNodeData[], path: string): TreeNodeData | nu
   return null;
 }
 
+/**
+ * 直下を読み込み済みのノードのパス。親が先、子があとの順。
+ * 「再読み込み」で、ツリーに出ている・出たことのあるフォルダをすべて取り直すのに使う。
+ */
+export function loadedPaths(nodes: TreeNodeData[]): string[] {
+  return nodes.flatMap((node) =>
+    node.children === null ? [] : [node.entry.path, ...loadedPaths(node.children)],
+  );
+}
+
 /** path のノードを update の結果に置き換える。変わらなければ入力配列をそのまま返す。 */
 function updateNode(
   nodes: TreeNodeData[],

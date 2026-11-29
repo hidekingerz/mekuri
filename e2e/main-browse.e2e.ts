@@ -325,6 +325,57 @@ test.describe("フォルダツリー", () => {
     await expect(main.chevron("作者A")).toHaveCount(0);
   });
 
+  test("再読み込みは、選んでいるフォルダに関係なく、ツリー全体を取り直す", async ({ main }) => {
+    await main.favorite("manga").click();
+    await main.chevron("作者A").click();
+    await main.chevron("完結").click();
+    await main.treeNode("連載中").click();
+    await expect(main.treeNode("シリーズX")).toBeVisible();
+
+    // 選んでいるフォルダ（連載中）とは別の場所で、フォルダが増えたり消えたりする
+    await main.addFolder("/m/manga", ["作者A/", "作者C/", "空フォルダ/"]);
+    await main.addFolder("/m/manga/作者C", []);
+    await main.addFolder("/m/manga/作者A", ["完結/", "連載中/", "休載中/", "a1.zip"]);
+    await main.addFolder("/m/manga/作者A/休載中", []);
+    await main.addFolder("/m/manga/作者A/完結", ["シリーズX/", "シリーズY/", "k1.zip"]);
+    await main.addFolder("/m/manga/作者A/完結/シリーズY", []);
+    await main.toolbarButton("再読み込み").click();
+
+    await expect(main.treeNode("作者C")).toBeVisible();
+    expect(await main.treeNames()).toEqual([
+      "作者A",
+      "休載中",
+      "完結",
+      "シリーズX",
+      "シリーズY",
+      "連載中",
+      "作者C",
+      "空フォルダ",
+    ]);
+    // 選択と、一覧の中身はそのまま
+    expect(await main.selectedTreeNodes().allTextContents()).toEqual(["連載中"]);
+    await expect(main.fileNames()).toHaveText(["a1.zip", "r2.zip"]);
+  });
+
+  test("再読み込みのとき、外で消されたフォルダは、開いていた中身ごとツリーから消える", async ({
+    main,
+  }) => {
+    await main.favorite("manga").click();
+    await main.chevron("作者A").click();
+    await main.chevron("完結").click();
+    await expect(main.treeNode("シリーズX")).toBeVisible();
+    // 完結 が、中身ごと外で消された
+    await main.page.evaluate(() => {
+      const fs = (window as unknown as { __MOCK_FS__: Record<string, string[]> }).__MOCK_FS__;
+      fs["/m/manga/作者A"] = fs["/m/manga/作者A"].filter((c) => c !== "完結/");
+      delete fs["/m/manga/作者A/完結"];
+      delete fs["/m/manga/作者A/完結/シリーズX"];
+    });
+    await main.toolbarButton("再読み込み").click();
+    await expect(main.treeNode("完結")).toHaveCount(0);
+    expect(await main.treeNames()).toEqual(["作者A", "連載中", "作者B", "空フォルダ"]);
+  });
+
   test("開いているフォルダのサブフォルダが外で全部消えたら、お気に入りの再読み込みで子も消える", async ({
     main,
   }) => {
@@ -611,7 +662,7 @@ test.describe("ファイルを開く", () => {
     await main.file("a1.zip").dblclick();
     await expect.poll(async () => (await main.openedViewers()).length).toBe(1);
     await main.file("a1.zip").dblclick();
-    await expect.poll(async () => (await main.calls("plugin:window|set_focus")).length).toBe(1);
+    await expect.poll(() => main.focusedViewers()).toEqual(["a1.zip"]);
     expect((await main.openedViewers()).map((v) => v.name)).toEqual(["a1.zip"]);
 
     // 別のフォルダの同じ名前のファイルは、別のウィンドウ
@@ -619,6 +670,68 @@ test.describe("ファイルを開く", () => {
     await main.treeNode("連載中").click();
     await main.file("a1.zip").dblclick();
     await expect.poll(async () => (await main.openedViewers()).length).toBe(2);
+  });
+});
+
+test.describe("ビューワーが前後のファイルへ移ったあとに開く", () => {
+  test("いま表示中のファイルで判定する。移った先は前に出し、元のファイルは新しく開く", async ({
+    main,
+  }) => {
+    await main.openAuthorA();
+    await main.file("a1.zip").dblclick();
+    await expect.poll(async () => (await main.openedViewers()).length).toBe(1);
+    // a1.zip のウィンドウで、次の a2.zip へ移った
+    await main.viewerMoved("/m/manga/作者A/a1.zip", "/m/manga/作者A/a2.zip");
+
+    // a2.zip は、そのウィンドウを前に出す（2 枚目を作らない）
+    await main.file("a2.zip").dblclick();
+    await expect.poll(() => main.focusedViewers()).toEqual(["a2.zip"]);
+    expect((await main.openedViewers()).map((v) => v.name)).toEqual(["a1.zip"]);
+
+    // a1.zip はどこにも出ていないので、新しいウィンドウで開く
+    await main.file("a1.zip").dblclick();
+    await expect
+      .poll(async () => (await main.openedViewers()).map((v) => v.name))
+      .toEqual(["a1.zip", "a1.zip"]);
+    const labels = (await main.calls("plugin:webview|create_webview_window")).map(
+      (c) => (c.options as { label: string }).label,
+    );
+    expect(new Set(labels).size).toBe(2);
+
+    // どちらも、もう一度開こうとすると前に出るだけ
+    await main.file("a1.zip").dblclick();
+    await main.file("a2.zip").dblclick();
+    await expect.poll(() => main.focusedViewers()).toEqual(["a2.zip", "a1.zip", "a2.zip"]);
+    expect((await main.openedViewers()).length).toBe(2);
+  });
+
+  test("Enter でまとめて開くときも、表示中のファイルは前に出すだけ", async ({ main }) => {
+    await main.openAuthorA();
+    await main.file("a2.zip").dblclick();
+    await expect.poll(async () => (await main.openedViewers()).length).toBe(1);
+    await main.file("a1.zip").click();
+    await main.file("a3.zip").click({ modifiers: ["Shift"] });
+    await main.page.keyboard.press("Enter");
+    await expect
+      .poll(async () => (await main.openedViewers()).map((v) => v.name))
+      .toEqual(["a2.zip", "a1.zip", "a3.zip"]);
+    expect(await main.focusedViewers()).toEqual(["a2.zip"]);
+  });
+});
+
+test.describe("7z のファイル", () => {
+  test.use({
+    mockOptions: {
+      tree: { "/r": ["a.7z", "b.zip", "sub/"], "/r/sub": ["c.7z"] },
+      favorites: ["/r"],
+    },
+  });
+
+  test("開けないので、一覧にも検索にも出さない", async ({ main }) => {
+    await main.favorite("r").click();
+    await expect(main.fileNames()).toHaveText(["b.zip"]);
+    await main.searchBox().fill("7z");
+    await expect(main.page.locator(".file-list__message")).toHaveText("一致するものがありません");
   });
 });
 

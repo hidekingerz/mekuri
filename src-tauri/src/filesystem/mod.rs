@@ -708,4 +708,20 @@ mod tests {
             .collect();
         assert_eq!(names, ["secret-folder", "secret3.zip"]);
     }
+
+    #[test]
+    fn seven_zip_files_are_neither_listed_nor_found() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.7z"), b"x").unwrap();
+        std::fs::write(dir.path().join("b.zip"), b"x").unwrap();
+
+        let listed: Vec<String> = read_directory(dir.path())
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        assert_eq!(listed, ["b.zip"]);
+        assert!(search_directory(dir.path(), "7z").unwrap().is_empty());
+        assert_eq!(count_files(dir.path()).unwrap(), 1);
+    }
 }

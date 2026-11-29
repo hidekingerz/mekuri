@@ -6,6 +6,7 @@ import { emitFileMoved, emitFileTrashed } from "./api/fileEvents";
 import { recordRecentFolder } from "./api/recentFolders";
 import { saveViewerSettings } from "./api/settings";
 import { showViewerContextMenu } from "./api/viewerContextMenu";
+import { reportViewerShowing } from "./api/viewerWindow";
 import { SpreadViewer, type SpreadViewerHandle } from "./components/SpreadViewer/SpreadViewer";
 import { ViewerNotice } from "./components/SpreadViewer/ViewerNotice";
 import { SubfolderPanel } from "./components/SubfolderPanel/SubfolderPanel";
@@ -45,6 +46,15 @@ function Viewer() {
     if (!archivePath) return;
     recordRecentFolder(archivePath).catch((err) => {
       console.error("Failed to record recent folder:", err);
+    });
+  }, [archivePath]);
+
+  // いま表示しているファイルを知らせる。メインウィンドウから同じファイルを開こうとしたときに、
+  // このウィンドウが前に出る（前後のファイルへ移ったあとは、移った先のファイルで判定される）
+  useEffect(() => {
+    if (!archivePath) return;
+    reportViewerShowing(archivePath).catch((err) => {
+      console.error("Failed to report the file on display:", err);
     });
   }, [archivePath]);
 

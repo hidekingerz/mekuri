@@ -13,6 +13,8 @@
 //   window.__MOCK_MENU_CLICK__("文言")  その項目を選んだことにする
 //   window.__MOCK_CLOSED__   ウィンドウを閉じる呼び出しがあったか
 //   window.__MOCK_WINDOWS__  開いているウィンドウのラベル（"main" と、作られたビューワー）
+//   window.__MOCK_VIEWERS__  ビューワーのラベル → 表示中のファイル（viewer_registry.rs の代わり）
+//   window.__MOCK_FOCUSED__  新しく作らずに前に出したビューワーのラベル
 // 先に window.__MOCK_OPTS__ = { tree, favorites, recentFolders, viewerSettings, archives, dragged,
 //   fileSort: { key, direction }, fileMeta: { "<パス>": { modified_ms, size } },
 //   dialog: フォルダ選択ダイアログが返すパス（無ければ、キャンセルしたことになる）,
@@ -52,7 +54,7 @@
     ...(opts.fileSort ? { fileSort: opts.fileSort } : {}),
   };
   // archive/mod.rs の ARCHIVE_EXTENSIONS と PDF_EXTENSIONS
-  const ARCHIVE = /\.(zip|cbz|rar|cbr|7z)$/i;
+  const ARCHIVE = /\.(zip|cbz|rar|cbr)$/i;
   const PDF = /\.pdf$/i;
   const hidden = (name) => name.startsWith(".");
   // natural_order.rs（と src/utils/naturalOrder.ts）と同じ規則の比較。数字は数値として比べ、
@@ -152,6 +154,16 @@
   window.__MOCK_STORE__ = store;
   const windows = ["main"];
   window.__MOCK_WINDOWS__ = windows;
+  const viewers = {};
+  window.__MOCK_VIEWERS__ = viewers;
+  const focused = [];
+  window.__MOCK_FOCUSED__ = focused;
+  // window_label.rs の viewer_label と同じ計算
+  const viewerLabel = (path) => {
+    let hash = 0;
+    for (let i = 0; i < path.length; i++) hash = ((hash << 5) - hash + path.charCodeAt(i)) | 0;
+    return `viewer-${Math.abs(hash).toString(36)}`;
+  };
   window.__MOCK_DRAGGED__ = opts.dragged || []; // read_dragged_paths が返すパス（Finder ドロップの再現用）
   const dispatch = (event, payload) => {
     for (const h of listeners.get(event) || []) callbacks.get(h)?.({ event, id: 0, payload });
@@ -348,6 +360,25 @@
           return windows;
         case "plugin:webview|create_webview_window":
           windows.push(args.options.label);
+          return null;
+        // ---- 二重に開かないための控え（viewer_registry.rs の claim / set_showing） ----
+        case "claim_viewer_label": {
+          for (const l of Object.keys(viewers)) if (!windows.includes(l)) delete viewers[l];
+          const shown = Object.keys(viewers)
+            .sort()
+            .find((l) => viewers[l] === args.path);
+          if (shown) {
+            focused.push(shown);
+            return null;
+          }
+          const base = viewerLabel(args.path);
+          let claimed = base;
+          for (let n = 2; windows.includes(claimed); n++) claimed = `${base}-${n}`;
+          viewers[claimed] = args.path;
+          return claimed;
+        }
+        case "viewer_showing":
+          viewers[label] = args.path;
           return null;
         case "plugin:dialog|open":
           return opts.dialog ?? null;

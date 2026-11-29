@@ -7,7 +7,6 @@ describe("detectFileType", () => {
     expect(detectFileType("test.cbz")).toBe("archive");
     expect(detectFileType("test.rar")).toBe("archive");
     expect(detectFileType("test.cbr")).toBe("archive");
-    expect(detectFileType("test.7z")).toBe("archive");
     expect(detectFileType("/path/to/file.ZIP")).toBe("archive");
   });
 
@@ -17,6 +16,7 @@ describe("detectFileType", () => {
   });
 
   it("returns unknown for other files", () => {
+    expect(detectFileType("test.7z")).toBe("unknown");
     expect(detectFileType("readme.txt")).toBe("unknown");
     expect(detectFileType("image.png")).toBe("unknown");
     expect(detectFileType("noext")).toBe("unknown");

@@ -124,6 +124,31 @@ export class MainWindow {
     return (await this.calls("plugin:event|emit")).map((args) => args.event as string);
   }
 
+  /** 新しく作らずに前に出したビューワーが、そのとき表示していたファイルの名前。 */
+  async focusedViewers(): Promise<string[]> {
+    return this.page.evaluate(() => {
+      const w = window as unknown as {
+        __MOCK_FOCUSED__: string[];
+        __MOCK_VIEWERS__: Record<string, string>;
+      };
+      return w.__MOCK_FOCUSED__.map((label) => w.__MOCK_VIEWERS__[label]?.split("/").pop() ?? "");
+    });
+  }
+
+  /** from を表示していたビューワーが、同じウィンドウのまま to へ移ったことを再現する。 */
+  async viewerMoved(from: string, to: string) {
+    await this.page.evaluate(
+      ([f, t]) => {
+        const viewers = (window as unknown as { __MOCK_VIEWERS__: Record<string, string> })
+          .__MOCK_VIEWERS__;
+        const label = Object.keys(viewers).find((l) => viewers[l] === f);
+        if (!label) throw new Error(`no viewer shows ${f}`);
+        viewers[label] = t;
+      },
+      [from, to] as const,
+    );
+  }
+
   /** ビューワーを開く呼び出し。開いたファイル名と、指定された位置。 */
   async openedViewers(): Promise<{ name: string; x?: number; y?: number }[]> {
     const created = await this.calls("plugin:webview|create_webview_window");

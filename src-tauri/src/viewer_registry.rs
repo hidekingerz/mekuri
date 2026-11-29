@@ -220,6 +220,21 @@ mod tests {
     }
 
     #[test]
+    fn a_window_that_reported_its_file_is_no_longer_waiting_to_be_created() {
+        let registry = ViewerRegistry::default();
+        let Claim::New(label) = registry.claim(A1, open(&[])) else {
+            panic!("expected a new window");
+        };
+        // ウィンドウができて a1.zip を知らせ、a2.zip へ移ってから閉じられた。
+        // そのあいだ、ほかのファイルは開かれていない（台帳はウィンドウの存在を一度も見ていない）
+        registry.set_showing(&label, A1);
+        registry.set_showing(&label, A2);
+
+        // 閉じたウィンドウなので、a2.zip は自分のラベルで新しく開く
+        assert_eq!(registry.claim(A2, open(&[])), Claim::New(viewer_label(A2)));
+    }
+
+    #[test]
     fn a_label_handed_out_for_one_file_is_not_handed_out_for_another() {
         let registry = ViewerRegistry::default();
         // ハッシュが同じになる 2 つのパス

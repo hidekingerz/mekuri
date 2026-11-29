@@ -84,7 +84,11 @@ export function bindingFromEvent(e: KeyEventLike): KeyBinding | null {
 const RESERVED_META_KEYS = new Set(["w", "q", ",", "h", "m", "Backspace"]);
 
 // アプリや OS が使うので割り当てられないキー
+// 実際のキーを表さない値（デッドキー、IME の変換中、不明なキー）
+const NON_KEY_VALUES = new Set(["Dead", "Unidentified", "Process"]);
+
 export function isReservedBinding(b: KeyBinding): boolean {
+  if (NON_KEY_VALUES.has(b.key)) return true;
   const noMods = !b.meta && !b.alt && !b.ctrl && !b.shift;
   if (b.meta && !b.alt && !b.ctrl && !b.shift && RESERVED_META_KEYS.has(b.key)) return true;
   if (noMods) return b.key === "Delete" || b.key === "Escape" || b.key === "Tab";

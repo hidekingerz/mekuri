@@ -8,9 +8,11 @@ type Props = {
   onChange: (ms: number) => void;
 };
 
+// 全角の数字も受け付ける（NFKC で半角にそろえてから調べる）
 function parseField(text: string): number | null {
-  if (!/^\d+$/.test(text.trim())) return null;
-  const ms = Number(text.trim());
+  const normalized = text.normalize("NFKC").trim();
+  if (!/^\d+$/.test(normalized)) return null;
+  const ms = Number(normalized);
   return ms <= MAX_WHEEL_INTERVAL_MS ? ms : null;
 }
 

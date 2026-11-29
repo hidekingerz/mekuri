@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   getKeyBindings,
   getWheelIntervalMs,
@@ -7,6 +7,7 @@ import {
 } from "./api/viewerInputSettings";
 import { KeyBindingRow } from "./components/Settings/KeyBindingRow";
 import { WheelIntervalField } from "./components/Settings/WheelIntervalField";
+import { DEFAULT_WHEEL_INTERVAL_MS } from "./utils/constants";
 import {
   DEFAULT_KEY_BINDINGS,
   isDefaultFor,
@@ -19,11 +20,20 @@ type Loaded = { bindings: KeyBindings; wheelIntervalMs: number };
 
 function SettingsApp() {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
-    Promise.all([getKeyBindings(), getWheelIntervalMs()])
-      .then(([bindings, wheelIntervalMs]) => setLoaded({ bindings, wheelIntervalMs }))
-      .catch((e) => console.error("Failed to load viewer input settings:", e));
+    // 読めなかった項目は既定で開く（画面を使えないままにしない）
+    Promise.all([
+      getKeyBindings().catch((e) => {
+        console.error("Failed to load key bindings:", e);
+        return structuredClone(DEFAULT_KEY_BINDINGS);
+      }),
+      getWheelIntervalMs().catch((e) => {
+        console.error("Failed to load wheel interval:", e);
+        return DEFAULT_WHEEL_INTERVAL_MS;
+      }),
+    ]).then(([bindings, wheelIntervalMs]) => setLoaded({ bindings, wheelIntervalMs }));
   }, []);
 
   if (!loaded) return null;
@@ -45,7 +55,7 @@ function SettingsApp() {
           キーの割り当て
         </h2>
         <p className="settings__help">右綴じでは「左のページへ」が次のページです。</p>
-        <ul className="key-list">
+        <ul ref={listRef} className="key-list">
           {VIEWER_ACTIONS.map((action) => (
             <KeyBindingRow
               key={action}
@@ -61,7 +71,11 @@ function SettingsApp() {
             type="button"
             className="settings-btn"
             disabled={allDefault}
-            onClick={() => update(structuredClone(DEFAULT_KEY_BINDINGS))}
+            onClick={() => {
+              update(structuredClone(DEFAULT_KEY_BINDINGS));
+              // このボタンは押せなくなるので、先頭の行の「追加」へフォーカスを移す
+              listRef.current?.querySelector<HTMLButtonElement>(".key-row__add")?.focus();
+            }}
           >
             すべて既定に戻す
           </button>

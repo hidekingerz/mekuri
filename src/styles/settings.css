@@ -82,6 +82,10 @@ body {
   font-size: 12px;
 }
 
+.key-row__prompt-hint {
+  white-space: nowrap;
+}
+
 .key-row__prompt:focus {
   outline: none;
 }
@@ -135,10 +139,10 @@ body {
   color: var(--color-text);
 }
 
-/* ボタンは静かに: 枠も面も無く、触れたときだけ面を出す */
+/* ボタンは静かに: 薄い枠だけ。押せないときは枠を消して字を薄くする */
 .settings-btn {
-  padding: 4px 8px;
-  border: 1px solid transparent;
+  padding: 3px 8px;
+  border: 1px solid var(--color-border);
   border-radius: 6px;
   background: none;
   color: var(--color-text-secondary);
@@ -150,10 +154,13 @@ body {
 
 .settings-btn:hover:not(:disabled) {
   background: var(--color-bg-hover);
+  border-color: var(--color-border-input);
 }
 
 .settings-btn:disabled {
+  border-color: transparent;
   color: var(--color-text-muted);
+  font-weight: 400;
   cursor: default;
 }
 

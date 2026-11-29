@@ -89,9 +89,12 @@ test.describe("設定ウィンドウ", () => {
     await page.getByRole("button", { name: "次のページを既定に戻す" }).click();
     await expect(row(page, "次のページ").locator("kbd")).toHaveText(["Space"]);
     await expect(page.getByRole("button", { name: "次のページを既定に戻す" })).toBeDisabled();
+    // 押したボタンが押せなくなるので、その行の「追加」へフォーカスを移す
+    await expect(page.getByRole("button", { name: "次のページにキーを追加" })).toBeFocused();
 
     await page.getByRole("button", { name: "すべて既定に戻す" }).click();
     await expect(row(page, "最後のページ").locator("kbd")).toHaveText(["End"]);
+    await expect(page.getByRole("button", { name: "次のページにキーを追加" })).toBeFocused();
     await expect
       .poll(async () => (await store(page)).viewerKeyBindings)
       .toEqual({
@@ -116,6 +119,34 @@ test.describe("設定ウィンドウ", () => {
     await expect(page.getByText("0 から 1000 の整数で入れてください")).toBeVisible();
     await expect(intervalField(page)).toHaveAttribute("aria-invalid", "true");
     expect((await store(page)).wheelIntervalMs).toBe(350);
+  });
+
+  test("間隔の欄: 全角の数字も受け付ける", async ({ page }) => {
+    await openSettings(page);
+    await intervalField(page).fill("３５０");
+    await expect.poll(async () => (await store(page)).wheelIntervalMs).toBe(350);
+    await expect(intervalField(page)).toHaveAttribute("aria-invalid", "false");
+  });
+
+  test("記録中の Tab / Shift+Tab は取りやめて、その行の「追加」にフォーカスを置く", async ({
+    page,
+  }) => {
+    await openSettings(page);
+    const add = page.getByRole("button", { name: "左のページへにキーを追加" });
+    for (const key of ["Tab", "Shift+Tab"]) {
+      await add.click();
+      await expect(row(page, "左のページへ")).toContainText("キーを押してください");
+      await page.keyboard.press(key);
+      await expect(row(page, "左のページへ")).not.toContainText("キーを押してください");
+      await expect(add).toBeFocused();
+    }
+    expect((await store(page)).viewerKeyBindings).toBeUndefined();
+  });
+
+  test("× で外すと、その行の「追加」にフォーカスを置く", async ({ page }) => {
+    await openSettings(page);
+    await page.getByRole("button", { name: "End の割り当てを外す" }).click();
+    await expect(page.getByRole("button", { name: "最後のページにキーを追加" })).toBeFocused();
   });
 
   test("記録していないとき、間隔の欄では ← → と数字がそのまま入力になる", async ({ page }) => {
@@ -154,5 +185,18 @@ test.describe("設定ウィンドウ", () => {
     await intervalField(page).fill("abc");
     await expect(page.getByText("0 から 1000 の整数で入れてください")).toBeVisible();
     expect(await serious()).toEqual([]);
+  });
+
+  test.describe("設定を読めなかったとき", () => {
+    test.use({
+      mockOptions: { fail: { "plugin:store|get": "store unavailable" } },
+      expectedConsoleError: /Failed to load/,
+    });
+
+    test("既定の値で開き、操作できる", async ({ page, mockOptions }) => {
+      await openSettings(page, mockOptions);
+      await expect(row(page, "次のページ").locator("kbd")).toHaveText(["Space"]);
+      await expect(intervalField(page)).toHaveValue("200");
+    });
   });
 });

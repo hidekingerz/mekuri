@@ -20,8 +20,6 @@ type Props = {
   onReset: () => void;
 };
 
-const PROMPT = "キーを押してください（Esc で取りやめ）";
-
 export function KeyBindingRow({ action, bindings, onChange, onReset }: Props) {
   const name = VIEWER_ACTION_LABELS[action];
   const current = bindings[action];
@@ -41,14 +39,14 @@ export function KeyBindingRow({ action, bindings, onChange, onReset }: Props) {
     if (refocus) addRef.current?.focus();
   };
 
+  // 押したボタンが消える・押せなくなるときは、その行の「追加」へフォーカスを移す
+  const focusAdd = () => addRef.current?.focus();
+
   // 記録中は、案内の文にフォーカスを置いてキーを受ける（ほかの欄の入力は横取りしない）
   const handleKeyDown = (e: KeyboardEvent<HTMLOutputElement>) => {
-    if (e.key === "Tab") {
-      stop(false);
-      return;
-    }
     e.preventDefault();
-    if (e.key === "Escape") {
+    // Tab はブラウザのフォーカス移動に任せない（案内の文が消えると移動先が定まらない）
+    if (e.key === "Escape" || e.key === "Tab") {
       stop(true);
       return;
     }
@@ -81,7 +79,8 @@ export function KeyBindingRow({ action, bindings, onChange, onReset }: Props) {
               onKeyDown={handleKeyDown}
               onBlur={() => stop(false)}
             >
-              {PROMPT}
+              キーを押してください
+              <span className="key-row__prompt-hint">（Esc で取りやめ）</span>
             </output>
           ) : current.length === 0 ? (
             <span className="key-row__none">なし</span>
@@ -95,7 +94,10 @@ export function KeyBindingRow({ action, bindings, onChange, onReset }: Props) {
                     type="button"
                     className="keycap__remove"
                     aria-label={`${label} の割り当てを外す`}
-                    onClick={() => onChange(current.filter((c) => !sameBinding(c, b)))}
+                    onClick={() => {
+                      onChange(current.filter((c) => !sameBinding(c, b)));
+                      focusAdd();
+                    }}
                   >
                     ×
                   </button>
@@ -107,7 +109,7 @@ export function KeyBindingRow({ action, bindings, onChange, onReset }: Props) {
         <button
           ref={addRef}
           type="button"
-          className="settings-btn"
+          className="settings-btn key-row__add"
           aria-label={`${name}にキーを追加`}
           onClick={() => {
             setError(null);
@@ -121,7 +123,10 @@ export function KeyBindingRow({ action, bindings, onChange, onReset }: Props) {
           className="settings-btn"
           aria-label={`${name}を既定に戻す`}
           disabled={isDefaultFor(bindings, action)}
-          onClick={onReset}
+          onClick={() => {
+            onReset();
+            focusAdd();
+          }}
         >
           既定
         </button>

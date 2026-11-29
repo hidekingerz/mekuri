@@ -125,6 +125,19 @@ describe("isReservedBinding", () => {
     expect(isReservedBinding(plain("Backspace"))).toBe(false);
     expect(isReservedBinding(plain("w"))).toBe(false);
   });
+
+  it("reserves keys that do not name a real key (dead keys, IME, unknown)", () => {
+    for (const key of ["Dead", "Unidentified", "Process"]) {
+      expect(isReservedBinding(plain(key))).toBe(true);
+      expect(isReservedBinding({ ...plain(key), alt: true })).toBe(true);
+    }
+  });
+
+  it("drops stored bindings with such keys", () => {
+    expect(parseKeyBindings({ nextPage: [plain("Dead"), plain("j")] }).nextPage).toEqual([
+      plain("j"),
+    ]);
+  });
 });
 
 describe("parseKeyBindings", () => {

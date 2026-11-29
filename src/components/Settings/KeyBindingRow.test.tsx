@@ -30,9 +30,13 @@ function renderRow() {
   return user;
 }
 
+const PROMPT = "キーを押してください（Esc で取りやめ）";
+const prompt = () => screen.queryByRole("status");
+const addButton = () => screen.getByRole("button", { name: "次のページにキーを追加" });
+
 const startRecording = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.click(screen.getByRole("button", { name: "次のページにキーを追加" }));
-  expect(screen.getByText("キーを押してください（Esc で取りやめ）")).toBeTruthy();
+  await user.click(addButton());
+  expect(prompt()?.textContent).toBe(PROMPT);
 };
 
 afterEach(() => {
@@ -53,7 +57,7 @@ describe("KeyBindingRow", () => {
     await startRecording(user);
     await user.keyboard("k");
     expect(onChange).toHaveBeenCalledWith([plain(" "), plain("k")]);
-    expect(screen.queryByText("キーを押してください（Esc で取りやめ）")).toBeNull();
+    expect(prompt()).toBeNull();
   });
 
   it("waits through a lone modifier and records the combination", async () => {
@@ -61,7 +65,7 @@ describe("KeyBindingRow", () => {
     await startRecording(user);
     await user.keyboard("{Meta>}");
     expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByText("キーを押してください（Esc で取りやめ）")).toBeTruthy();
+    expect(prompt()?.textContent).toBe(PROMPT);
     await user.keyboard("k{/Meta}");
     expect(onChange).toHaveBeenCalledWith([plain(" "), plain("k", { meta: true })]);
   });
@@ -71,7 +75,7 @@ describe("KeyBindingRow", () => {
     await startRecording(user);
     await user.keyboard("{Escape}");
     expect(onChange).not.toHaveBeenCalled();
-    expect(screen.queryByText("キーを押してください（Esc で取りやめ）")).toBeNull();
+    expect(prompt()).toBeNull();
   });
 
   it("refuses a reserved key and keeps recording", async () => {
@@ -80,7 +84,7 @@ describe("KeyBindingRow", () => {
     await user.keyboard("{Delete}");
     expect(onChange).not.toHaveBeenCalled();
     expect(screen.getByText("このキーは使えません")).toBeTruthy();
-    expect(screen.getByText("キーを押してください（Esc で取りやめ）")).toBeTruthy();
+    expect(prompt()?.textContent).toBe(PROMPT);
   });
 
   it("refuses a key another action uses and names that action", async () => {
@@ -89,21 +93,33 @@ describe("KeyBindingRow", () => {
     await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
     expect(onChange).not.toHaveBeenCalled();
     expect(screen.getByText("『次のファイル』で使っています")).toBeTruthy();
-    expect(screen.getByText("キーを押してください（Esc で取りやめ）")).toBeTruthy();
+    expect(prompt()?.textContent).toBe(PROMPT);
   });
 
-  it("cancels when Tab moves focus away", async () => {
+  for (const tab of ["{Tab}", "{Shift>}{Tab}{/Shift}"]) {
+    it(`cancels on ${tab} and keeps focus on the row's 追加`, async () => {
+      const user = renderRow();
+      await startRecording(user);
+      await user.keyboard(tab);
+      expect(onChange).not.toHaveBeenCalled();
+      expect(prompt()).toBeNull();
+      expect(document.activeElement).toBe(addButton());
+    });
+  }
+
+  it("dead keys are refused", async () => {
     const user = renderRow();
     await startRecording(user);
-    await user.keyboard("{Tab}");
+    await user.keyboard("{Dead}");
     expect(onChange).not.toHaveBeenCalled();
-    expect(screen.queryByText("キーを押してください（Esc で取りやめ）")).toBeNull();
+    expect(screen.getByText("このキーは使えません")).toBeTruthy();
   });
 
-  it("removes a key with its × button", async () => {
+  it("removes a key with its × button and moves focus to 追加", async () => {
     const user = renderRow();
     await user.click(screen.getByRole("button", { name: "Space の割り当てを外す" }));
     expect(onChange).toHaveBeenCalledWith([]);
+    expect(document.activeElement).toBe(addButton());
   });
 
   it("disables 既定 while the row is the default", () => {
@@ -125,5 +141,6 @@ describe("KeyBindingRow", () => {
     expect(screen.getByText("なし")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "次のページを既定に戻す" }));
     expect(onReset).toHaveBeenCalled();
+    expect(document.activeElement).toBe(addButton());
   });
 });

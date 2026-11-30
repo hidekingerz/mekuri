@@ -4,9 +4,9 @@ import { getSiblingFiles } from "../api/directory";
 import { onFileChanged, onFileSortChanged } from "../api/fileEvents";
 import type { DirectoryEntry, SiblingNavigation } from "../types";
 import { DEFAULT_FILE_SORT, type FileSort } from "../utils/fileSort";
+import { actionForEvent, type KeyBindings } from "../utils/keyBindings";
 import {
   currentEntry,
-  siblingDirectionForKey,
   siblingDirectionForMouseButton,
   siblingPath,
 } from "../utils/spreadNavigation";
@@ -27,12 +27,13 @@ const dialogOpen = () => document.querySelector("dialog[open]") !== null;
 
 /**
  * 同一フォルダ内の前後のファイルへ移動する。順序は、メインウィンドウのファイル一覧の並び順に合わせる。
- * Alt+↓/↑ のキー操作とマウスの戻る/進むボタンを登録し、ボタンやメニューから呼ぶための移動関数と端判定を返す。
+ * 割り当てたキー（既定は Alt+↓/↑）とマウスの戻る/進むボタンを登録し、ボタンやメニューから呼ぶための移動関数と端判定を返す。
  */
 
 export function useSiblingNavigation(
   archivePath: string | null,
   onNavigate: (newPath: string) => void,
+  keyBindings: KeyBindings,
 ): SiblingNavigation {
   const [siblings, setSiblings] = useState<Siblings>(NO_SIBLINGS);
   const { lastSeen } = siblings;
@@ -107,10 +108,10 @@ export function useSiblingNavigation(
     if (!archivePath) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      const direction = siblingDirectionForKey(e);
-      if (!direction || dialogOpen()) return;
+      const action = actionForEvent(e, keyBindings);
+      if ((action !== "nextFile" && action !== "prevFile") || dialogOpen()) return;
       e.preventDefault();
-      if (direction === "next") goNext();
+      if (action === "nextFile") goNext();
       else goPrev();
     };
 
@@ -135,7 +136,7 @@ export function useSiblingNavigation(
       window.removeEventListener("mouseup", handleMouseUp);
       window.removeEventListener("mousedown", suppressHistoryNavigation);
     };
-  }, [archivePath, goNext, goPrev]);
+  }, [archivePath, goNext, goPrev, keyBindings]);
 
   return useMemo(() => {
     const has = (direction: "next" | "prev") => {

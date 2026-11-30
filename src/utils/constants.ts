@@ -13,3 +13,7 @@ export const DEFAULT_VIEWER_HEIGHT = 900;
 
 /** D&D でファイルパスを受け渡すための独自 MIME タイプ */
 export const FILE_DRAG_MIME = "application/x-mekuri-file";
+
+// ホイールでページを送る間隔 (ms)
+export const DEFAULT_WHEEL_INTERVAL_MS = 200;
+export const MAX_WHEEL_INTERVAL_MS = 1000;

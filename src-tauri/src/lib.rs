@@ -4,12 +4,26 @@ mod drag_pasteboard;
 mod filesystem;
 pub mod launch;
 mod natural_order;
+#[cfg(target_os = "macos")]
+mod settings_window;
 mod viewer_registry;
 pub mod window_label;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // 設定ウィンドウの入口は macOS のアプリメニューだけ
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .menu(settings_window::app_menu)
+        .on_menu_event(|app, event| {
+            if event.id() == settings_window::OPEN_SETTINGS_MENU_ID {
+                if let Err(err) = settings_window::open_or_focus(app) {
+                    eprintln!("mekuri: failed to open the settings window: {err}");
+                }
+            }
+        });
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_updater::Builder::new().build())

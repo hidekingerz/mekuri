@@ -42,6 +42,7 @@ UI の描画とユーザー操作を担当する。Tauri の IPC（`invoke`）�
 | `RecentFolderList` | 最近開いたフォルダの一覧 |
 | `SpreadViewer` | 見開き/単ページ画像表示・ページ送り・プログレスバー・読み方向切替。`SpreadViewerHandle` を `useImperativeHandle` で公開し、外部からモード切替が可能 |
 | `PageImage` | 個別の画像表示 |
+| `Settings`（`KeyBindingRow`・`WheelIntervalField`） | 設定ウィンドウの部品。操作ごとのキーの一覧・追加・削除・既定に戻す、ホイールの間隔の入力 |
 | `Icons` | カスタム SVG アイコン（ChevronRight, FolderIcon, ArchiveIcon, PdfIcon, RtlIcon, LtrIcon 等） |
 
 ### 2. バックエンド（Rust）
@@ -55,6 +56,7 @@ UI の描画とユーザー操作を担当する。Tauri の IPC（`invoke`）�
 | `commands/viewer` | Tauri IPC コマンドの定義（ビューワーウィンドウの割り当て `claim_viewer_label`、表示中のファイルの通知 `viewer_showing`） |
 | `viewer_registry` | ビューワーウィンドウのラベルと、いま表示中のファイルの対応（Tauri 非依存）。開こうとしたファイルを表示中のウィンドウがあるかを判定し、新しいウィンドウのラベルを決める |
 | `window_label` | ビューワーウィンドウのラベル（パスのハッシュ）とファイル名の計算 |
+| `settings_window` | 設定ウィンドウを開く（開いていれば前に出す）。アプリメニューの「設定…」（⌘,）を組み立てる |
 | `filesystem` | ディレクトリ走査・検索・移動・ゴミ箱の実装ロジック（Tauri 非依存） |
 | `archive` | アーカイブ処理の実装ロジック（Tauri 非依存） |
 | `archive/zip` | ZIP/CBZ ファイル処理 |
@@ -195,6 +197,7 @@ Tauri のマルチウィンドウ機能を使用する。
   - ラベルは開くファイルのパスのハッシュ（`viewer-{hash}`）。そのラベルのウィンドウが別のファイルへ移って残っているときは、`viewer-{hash}-2` のように番号を付ける
   - ビューワーは、表示するファイルが変わるたびに `viewer_showing` コマンドで知らせる（開いたとき、前後のファイルへ移ったとき、ファイルを移動したとき）。二重に開かない判定は、この「いま表示中のファイル」で行う
   - 最小サイズ: 600 x 400
+- 設定ウィンドウ: ラベル `settings`（`settings.html` + `src/settings.tsx`）。macOS のアプリメニュー（既定のメニューの About の次に「設定…」⌘, を足したもの）から開く。Rust の `settings_window::open_or_focus` が、開いていれば最小化を戻して前に出し、無ければ作る（常に 1 つ）。メインウィンドウとビューワーのどちらからでも ⌘, で開ける。サイズは 560 x 600（中身がスクロールせずに収まる高さ）、最小 420 x 400
 - ウィンドウタイトル:
   - メインウィンドウ: `{お気に入りフォルダ名} - mekuri`（未選択時は `mekuri`）
   - ビューワーウィンドウ: `{ファイル名} [{現在位置}/{総数}] - mekuri`
@@ -264,7 +267,7 @@ Tauri のマルチウィンドウ機能を使用する。
   → Rust: archive::get_image_base64 → data URL 返却
   → React (ビューワー): <img src={dataUrl}> で表示
 
-ユーザー操作: Alt+矢印・マウスの戻る/進むボタンで兄弟ファイル移動
+ユーザー操作: 次のファイル／前のファイルのキー（既定は Alt+↓／Alt+↑）・マウスの戻る/進むボタンで兄弟ファイル移動
   → React: invoke("read_directory", { path: 親フォルダ })
   → React: 兄弟ファイルリストから次/前のファイルを特定
   → React: 新しいファイルで閲覧を再開
@@ -305,6 +308,11 @@ Tauri のマルチウィンドウ機能を使用する。
   → React (ビューワー): fileSort を読み直し、前後のファイルの順と端判定を更新
 ```
 
+ビューワーのキー・ホイールの設定の変更（設定ウィンドウ）
+  → React: api/viewerInputSettings の saveKeyBindings() / saveWheelIntervalMs() で settings.json に保存
+  → React: viewer-input-changed イベントを emit
+  → React (ビューワー): useViewerInputSettings が設定を読み直し、開いているビューワーのキー判定とホイールの間隔に反映
+
 settings.json のキー。項目ごとに別のキーにしてある（`recentFolders` だけは、記録のたびに読んで書き戻すので、別々のビューワーが同時に記録すると片方が残らないことがある）。1 つのオブジェクトにまとめて「読んで、1 項目だけ変えて、書き戻す」と、2 つの保存が重なったとき（同じウィンドウで続けて、または別のウィンドウから）に、先に書いたほうの項目が消えるため。読んだ値は形と型を確かめ、使えない値は既定値に置き換える（`utils/settingsValues`）。
 
 | キー | 中身 | 既定 |
@@ -317,6 +325,12 @@ settings.json のキー。項目ごとに別のキーにしてある（`recentFo
 | `fileSort` | ファイル一覧の並び順 | 名前の昇順 |
 | `favorites` | お気に入りのパス | 空 |
 | `recentFolders` | 最近開いたフォルダ | 空 |
+| `viewerKeyBindings` | ビューワーのキー割り当て。操作名（`nextPage`・`pageLeft`・`pageRight`・`firstPage`・`lastPage`・`nextFile`・`prevFile`）ごとの `{ key, meta, alt, ctrl, shift }` の配列 | Space・←・→・Home・End・Alt+↓・Alt+↑ |
+| `wheelIntervalMs` | ホイールでページを送る間隔（ミリ秒） | 200 |
+
+`viewerKeyBindings` の `key` は、キー入力の `KeyboardEvent.key` の値で、1 文字のキーは小文字にそろえる（キーボードの配列が変わっても、入力した文字に対応する。`code` は使わない）。修飾キーは `meta`・`alt`・`ctrl`・`shift` の真偽値で持ち、判定では完全に一致したときだけ反応する。読むときは操作ごとに検証し、次を捨てる。知らない操作名、形の合わないキー（`key` が空・32 文字を超える・文字列でない、修飾キーが真偽値でない）、予約済みのキー（macOS の既定メニューと「設定…」のキー ⌘W・⌘Q・⌘,・⌘H・⌥⌘H・⌘M・⌘Z・⇧⌘Z・⌘X・⌘C・⌘V・⌘A・⌃⌘F、ゴミ箱へ移すキー＝修飾キーの有無を問わない Delete と、⌘ を含む Backspace、修飾キーの有無を問わない Esc・Tab、修飾キーやロックキーだけ（Shift・Control・Alt・Meta・AltGraph・CapsLock・Fn・FnLock・NumLock・ScrollLock・Symbol・SymbolLock・Hyper・Super）、デッドキー・IME 変換中などの実際のキーを表さない値）、先の操作（上の表の並び順）と重なるキー。操作の値が配列でなければ、その操作は既定の割り当てにする（`[]` はキーなしのまま使う）。保存されていた要素がすべて捨てられた操作も既定に戻す（既定のキーが先の操作と重なれば、それも捨てる）。`wheelIntervalMs` は有限の数で 0〜1000 のときだけ四捨五入して使い、それ以外は 200 にする。設定ウィンドウは、読んだときに値を捨てたり既定に戻したりした項目（値が無いものは除く）を先頭の 1 行で知らせる（`readKeyBindingsSetting`・`readWheelIntervalSetting`。ビューワーは `getKeyBindings`・`getWheelIntervalMs` で値だけを使い、知らせない）。どちらも `settings.json` へ変更を保存したあと、アプリ内イベント `viewer-input-changed` を emit し、開いているビューワーが読み直す。
+
+ビューワーの「ゴミ箱へ移す」（Delete と macOS の ⌘+Backspace）は設定できる操作に入れず、ファイル一覧と同じキーのまま固定する。上の予約済みのキーにゴミ箱へ移すキーを入れているのは、そのため（押されたときの判定 `isTrashShortcut` を、予約の判定でもそのまま使う）。
 
 前の版は `windowSettings` と `viewerSettings` に項目をまとめ、ウィンドウのサイズを物理ピクセルで保存していた。単位が分からないので、そのサイズは引き継がない（次にリサイズするまでは既定のサイズで開く）。カラム幅・表示モード・読み方向は、新しいキーに値が無ければ、古いキーから読む。
 
@@ -357,8 +371,10 @@ settings.json のキー。項目ごとに別のキーにしてある（`recentFo
 | `useContextMenu` | コンテキストメニューの開閉（外側のクリック・別の場所の右クリック・Esc・フォーカス喪失で閉じる） |
 | `useArchiveLoader` | アーカイブの読み込み・内容分析・ネストアーカイブ展開 |
 | `usePdfLoader` | PDF ファイルの読み込み・ページレンダリング（pdfjs-dist 経由） |
-| `useSiblingNavigation` | 兄弟ファイル間のナビゲーション（Alt+矢印キーとマウスの戻る/進むボタンの登録、ボタン・メニュー向けの移動関数と端判定の提供）。順序は、保存されているファイル一覧の並び順に合わせ、`file-sort-changed` イベントで追従する |
+| `useSiblingNavigation` | 兄弟ファイル間のナビゲーション（次のファイル／前のファイルのキー（既定は Alt+矢印）とマウスの戻る/進むボタンの登録、ボタン・メニュー向けの移動関数と端判定の提供）。順序は、保存されているファイル一覧の並び順に合わせ、`file-sort-changed` イベントで追従する |
 | `useFileSort` | ファイル一覧の並び順の復元と保存。変更時に `file-sort-changed` イベントを emit する（メインウィンドウのみ） |
+| `api/viewerInputSettings`（フックではない） | キー割り当てとホイールの間隔の読み書き（`tauri-plugin-store`）と、変更を知らせる `viewer-input-changed` イベントの送受信 |
+| `useViewerInputSettings` | ビューワーのキー割り当てとホイールの間隔。読み込むまでは既定で、`viewer-input-changed` で読み直す |
 | `useUpdater` | アプリ内アップデートの状態管理・自動確認・ダウンロード/インストール・再起動（メインウィンドウのみ） |
 
 ## ユーティリティ
@@ -373,9 +389,10 @@ settings.json のキー。項目ごとに別のキーにしてある（`recentFo
 | `naturalOrder` | 自然順の比較（Rust の `natural_order::compare` と同じ結果） |
 | `recentFolders` | 最近開いたフォルダの記録と、表示用の解決 |
 | `favorites` | フォルダの中にあるお気に入りの抽出 |
-| `settingsValues` | settings.json から読んだ値の検証（サイズ・幅・読み方向・お気に入り） |
+| `settingsValues` | settings.json から読んだ値の検証（サイズ・幅・読み方向・お気に入り・ホイールの間隔） |
 | `columnLayout` | ツリー列の幅の制限 |
 | `listKeyboard` | 一覧・ツリーのキー操作での移動先の計算 |
+| `keyBindings` | ビューワーのキー割り当て（操作・既定・キー入力から操作の判定・予約キーと重複の判定・保存値の検証・表示用の文字列）。Tauri 非依存 |
 | `pdf` | PDF ファイルの読み込みとページレンダリング（pdfjs-dist 使用、CMap/標準フォント対応） |
 | `fileType` | ファイルパスの拡張子からファイル種別（archive/pdf/unknown）を判定 |
 | `updateState` | アップデート UI の状態遷移（副作用なし。`useUpdater` から利用） |

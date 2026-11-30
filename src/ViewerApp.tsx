@@ -14,6 +14,7 @@ import { useArchiveLoader } from "./hooks/useArchiveLoader";
 import { usePdfLoader } from "./hooks/usePdfLoader";
 import { useSiblingNavigation } from "./hooks/useSiblingNavigation";
 import { useTrashConfirm } from "./hooks/useTrashConfirm";
+import { useViewerInputSettings } from "./hooks/useViewerInputSettings";
 import { useWindowResize } from "./hooks/useWindowResize";
 import { errorToString } from "./utils/errorToString";
 import { detectFileType } from "./utils/fileType";
@@ -31,6 +32,7 @@ function Viewer() {
   const [resumePage, setResumePage] = useState(0);
   const spreadViewerRef = useRef<SpreadViewerHandle>(null);
   const { confirm: confirmTrash, dialog: trashDialog } = useTrashConfirm();
+  const { keyBindings, wheelIntervalMs } = useViewerInputSettings();
 
   // Read archive path from URL query parameter
   useEffect(() => {
@@ -74,7 +76,7 @@ function Viewer() {
     setArchivePath(path);
   }, []);
 
-  const siblingNav = useSiblingNavigation(archivePath, navigateToArchive);
+  const siblingNav = useSiblingNavigation(archivePath, navigateToArchive, keyBindings);
 
   // Native OS context menu with "Move to Trash"
   const archivePathRef = useRef(archivePath);
@@ -331,6 +333,8 @@ function Viewer() {
         defaultReadingDirection={defaultReadingDirection}
         initialPage={resumePage}
         siblingNav={siblingNav}
+        keyBindings={keyBindings}
+        wheelIntervalMs={wheelIntervalMs}
         movePanel={
           canMoveFile
             ? {

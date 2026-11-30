@@ -1,7 +1,9 @@
+/// <reference types="vitest/config" />
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { type Plugin, defineConfig } from "vite";
+import { configDefaults } from "vitest/config";
 
 const host = process.env.TAURI_DEV_HOST;
 
@@ -60,8 +62,13 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, "index.html"),
         viewer: resolve(__dirname, "viewer.html"),
+        settings: resolve(__dirname, "settings.html"),
       },
     },
+  },
+  test: {
+    // 検証（.dokumi）とミューテーションテスト（.mutator）の作業ファイルにあるテストは対象にしない
+    exclude: [...configDefaults.exclude, "**/.dokumi/**", "**/.mutator/**"],
   },
   clearScreen: false,
   server: {

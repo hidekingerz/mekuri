@@ -3,8 +3,10 @@ import {
   fieldOf,
   isReadingDirection,
   parseFavorites,
+  parseWheelInterval,
   parseWidth,
   parseWindowSize,
+  readWheelInterval,
 } from "./settingsValues";
 
 describe("parseWindowSize", () => {
@@ -72,5 +74,37 @@ describe("fieldOf", () => {
     expect(fieldOf({ viewMode: "single" }, "viewMode")).toBe("single");
     expect(fieldOf("garbage", "viewMode")).toBeUndefined();
     expect(fieldOf(null, "viewMode")).toBeUndefined();
+  });
+});
+
+describe("parseWheelInterval", () => {
+  it("accepts finite numbers from 0 to 1000 and rounds them", () => {
+    expect(parseWheelInterval(0)).toBe(0);
+    expect(parseWheelInterval(200)).toBe(200);
+    expect(parseWheelInterval(1000)).toBe(1000);
+    expect(parseWheelInterval(150.4)).toBe(150);
+  });
+
+  it("rejects out-of-range and non-numeric values", () => {
+    for (const v of [-1, 1001, Number.NaN, "200", undefined]) {
+      expect(parseWheelInterval(v)).toBeNull();
+    }
+  });
+});
+
+describe("readWheelInterval", () => {
+  it("uses the default without reporting when nothing is saved", () => {
+    expect(readWheelInterval(undefined)).toEqual({ ms: 200, repaired: false });
+  });
+
+  it("keeps a valid value", () => {
+    expect(readWheelInterval(350)).toEqual({ ms: 350, repaired: false });
+    expect(readWheelInterval(0)).toEqual({ ms: 0, repaired: false });
+  });
+
+  it("restores the default and reports it for non-numeric or out-of-range values", () => {
+    for (const v of ["fast", null, -1, 1001, Number.NaN]) {
+      expect(readWheelInterval(v)).toEqual({ ms: 200, repaired: true });
+    }
   });
 });

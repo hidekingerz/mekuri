@@ -1,0 +1,242 @@
+/* 設定ウィンドウ。色は global.css のトークンだけを使う。目立たせるのはキーキャップだけ */
+
+body {
+  overflow-y: auto;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.settings {
+  max-width: 640px;
+  padding: 20px 24px 28px;
+}
+
+/* 保存値を修復したことの知らせ。目立たせすぎない */
+.settings__notice {
+  display: block;
+  margin-bottom: 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-bg-muted);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.settings__section + .settings__section {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--color-border);
+}
+
+.settings__heading {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.settings__help {
+  margin-top: 4px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* キーの割り当て */
+
+.key-list {
+  list-style: none;
+  margin-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.key-row {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.key-row__line {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 4px;
+  min-height: 40px;
+  padding: 6px 8px;
+}
+
+.key-row--recording .key-row__line {
+  background-color: var(--color-bg-selected);
+}
+
+.key-row__name {
+  color: var(--color-text);
+}
+
+.key-row__keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.key-row__none {
+  color: var(--color-text-muted);
+}
+
+.key-row__prompt {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.key-row__prompt-hint {
+  white-space: nowrap;
+}
+
+.key-row__prompt:focus {
+  outline: none;
+}
+
+/* 記録中の色の外に置く（赤い字の読みやすさを保つ） */
+.key-row__message {
+  padding: 4px 8px 6px calc(8px + 100px + 4px);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.key-row__message--error {
+  color: var(--color-text-error);
+}
+
+.key-row__message:empty {
+  display: none;
+}
+
+/* 物理キーのような見た目: 薄い面、下だけ少し濃い枠 */
+.keycap {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--color-border-input);
+  border-bottom: 2px solid var(--color-border-hover);
+  border-radius: 4px;
+  background: var(--color-bg-surface);
+}
+
+.keycap kbd {
+  min-width: 1.6em;
+  padding: 2px 2px 2px 8px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+  color: var(--color-text);
+}
+
+.keycap__remove {
+  width: 20px;
+  height: 20px;
+  margin-right: 1px;
+  border: none;
+  border-radius: 3px;
+  background: none;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.keycap__remove:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text);
+}
+
+/* ボタンは静かに: 薄い枠だけ。押せないときは枠を消して字を薄くする */
+.settings-btn {
+  padding: 3px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: none;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.settings-btn:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+  border-color: var(--color-border-input);
+}
+
+.settings-btn:disabled {
+  border-color: transparent;
+  color: var(--color-text-muted);
+  font-weight: 400;
+  cursor: default;
+}
+
+.settings-btn:focus-visible,
+.interval-field__input:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* キーキャップの枠に重ならないよう、内側に描く */
+.keycap__remove:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.settings__footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+/* ホイール */
+
+.interval-field {
+  margin-top: 12px;
+}
+
+.interval-field__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.interval-field__input {
+  width: 72px;
+  padding: 4px 8px;
+  border: 1px solid var(--color-border-input);
+  border-radius: 6px;
+  background: var(--color-bg-surface);
+  color: var(--color-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.interval-field__input[aria-invalid="true"] {
+  border-color: var(--color-text-error);
+}
+
+.interval-field__unit {
+  color: var(--color-text-muted);
+}
+
+.interval-field__error {
+  margin-top: 4px;
+  color: var(--color-text-error);
+  font-size: 12px;
+}
+
+.interval-field__error:empty {
+  display: none;
+}

@@ -18,7 +18,8 @@ pub fn open_or_focus<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     }
     WebviewWindowBuilder::new(app, SETTINGS_LABEL, WebviewUrl::App("settings.html".into()))
         .title("設定")
-        .inner_size(560.0, 520.0)
+        // 中身（約 546px）と、保存値を直したときの知らせの行が、スクロールせずに収まる高さ
+        .inner_size(560.0, 600.0)
         .min_inner_size(420.0, 400.0)
         .resizable(true)
         .build()?;

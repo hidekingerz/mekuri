@@ -6,6 +6,7 @@ import {
   parseWheelInterval,
   parseWidth,
   parseWindowSize,
+  readWheelInterval,
 } from "./settingsValues";
 
 describe("parseWindowSize", () => {
@@ -87,6 +88,23 @@ describe("parseWheelInterval", () => {
   it("rejects out-of-range and non-numeric values", () => {
     for (const v of [-1, 1001, Number.NaN, "200", undefined]) {
       expect(parseWheelInterval(v)).toBeNull();
+    }
+  });
+});
+
+describe("readWheelInterval", () => {
+  it("uses the default without reporting when nothing is saved", () => {
+    expect(readWheelInterval(undefined)).toEqual({ ms: 200, repaired: false });
+  });
+
+  it("keeps a valid value", () => {
+    expect(readWheelInterval(350)).toEqual({ ms: 350, repaired: false });
+    expect(readWheelInterval(0)).toEqual({ ms: 0, repaired: false });
+  });
+
+  it("restores the default and reports it for non-numeric or out-of-range values", () => {
+    for (const v of ["fast", null, -1, 1001, Number.NaN]) {
+      expect(readWheelInterval(v)).toEqual({ ms: 200, repaired: true });
     }
   });
 });

@@ -7,6 +7,8 @@ import {
   isReservedBinding,
   type KeyBinding,
   type KeyBindings,
+  removedMessage,
+  resetToDefault,
   sameBinding,
   VIEWER_ACTION_LABELS,
   type ViewerAction,
@@ -17,17 +19,22 @@ type Props = {
   /** すべての操作の割り当て（重なりの判定に使う） */
   bindings: KeyBindings;
   onChange: (next: KeyBinding[]) => void;
-  onReset: () => void;
+  /** 「既定」を押したとき。ほかの操作から外したキーも反映した、すべての操作の割り当て */
+  onReset: (next: KeyBindings) => void;
 };
+
+// エラー（キーを受け付けなかった）と、知らせ（既定に戻してほかの操作から外した）は同じ欄に出す
+type Message = { text: string; isError: boolean };
 
 export function KeyBindingRow({ action, bindings, onChange, onReset }: Props) {
   const name = VIEWER_ACTION_LABELS[action];
   const current = bindings[action];
   const [recording, setRecording] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
   const promptRef = useRef<HTMLOutputElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
-  const errorId = useId();
+  const messageId = useId();
+  const setError = (text: string) => setMessage({ text, isError: true });
 
   useEffect(() => {
     if (recording) promptRef.current?.focus();
@@ -35,7 +42,7 @@ export function KeyBindingRow({ action, bindings, onChange, onReset }: Props) {
 
   const stop = (refocus: boolean) => {
     setRecording(false);
-    setError(null);
+    setMessage(null);
     if (refocus) addRef.current?.focus();
   };
 
@@ -75,7 +82,7 @@ export function KeyBindingRow({ action, bindings, onChange, onReset }: Props) {
               ref={promptRef}
               className="key-row__prompt"
               tabIndex={-1}
-              aria-describedby={error ? errorId : undefined}
+              aria-describedby={message?.isError ? messageId : undefined}
               onKeyDown={handleKeyDown}
               onBlur={() => stop(false)}
             >
@@ -95,6 +102,7 @@ export function KeyBindingRow({ action, bindings, onChange, onReset }: Props) {
                     className="keycap__remove"
                     aria-label={`${label} の割り当てを外す`}
                     onClick={() => {
+                      setMessage(null);
                       onChange(current.filter((c) => !sameBinding(c, b)));
                       focusAdd();
                     }}
@@ -112,7 +120,7 @@ export function KeyBindingRow({ action, bindings, onChange, onReset }: Props) {
           className="settings-btn key-row__add"
           aria-label={`${name}にキーを追加`}
           onClick={() => {
-            setError(null);
+            setMessage(null);
             setRecording(true);
           }}
         >
@@ -124,15 +132,22 @@ export function KeyBindingRow({ action, bindings, onChange, onReset }: Props) {
           aria-label={`${name}を既定に戻す`}
           disabled={isDefaultFor(bindings, action)}
           onClick={() => {
-            onReset();
+            const { bindings: next, removed } = resetToDefault(bindings, action);
+            const text = removedMessage(removed);
+            setMessage(text === null ? null : { text, isError: false });
+            onReset(next);
             focusAdd();
           }}
         >
           既定
         </button>
       </div>
-      <p id={errorId} className="key-row__error" aria-live="polite">
-        {error}
+      <p
+        id={messageId}
+        className={`key-row__message${message?.isError ? " key-row__message--error" : ""}`}
+        aria-live="polite"
+      >
+        {message?.text}
       </p>
     </li>
   );

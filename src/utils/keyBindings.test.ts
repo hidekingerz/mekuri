@@ -9,6 +9,8 @@ import {
   isReservedBinding,
   pageMoveFor,
   parseKeyBindings,
+  readKeyBindings,
+  removedMessage,
   resetToDefault,
   sameBinding,
 } from "./keyBindings";
@@ -59,6 +61,12 @@ describe("actionForEvent", () => {
     }
   });
 
+  it("matches the second key of an action that has several", () => {
+    const bindings = { ...DEFAULT_KEY_BINDINGS, nextPage: [plain(" "), plain("j")] };
+    expect(actionForEvent(ev("j"), bindings)).toBe("nextPage");
+    expect(actionForEvent(ev(" "), bindings)).toBe("nextPage");
+  });
+
   it("matches letters regardless of case", () => {
     const bindings = { ...DEFAULT_KEY_BINDINGS, nextPage: [plain("j")] };
     expect(actionForEvent(ev("J"), bindings)).toBe("nextPage");
@@ -104,6 +112,21 @@ describe("bindingFromEvent", () => {
       ctrl: false,
       shift: true,
     });
+  });
+
+  it.each([
+    "CapsLock",
+    "Fn",
+    "FnLock",
+    "AltGraph",
+    "NumLock",
+    "ScrollLock",
+    "Symbol",
+    "SymbolLock",
+    "Hyper",
+    "Super",
+  ])("ignores %s pressed alone", (key) => {
+    expect(bindingFromEvent(ev(key))).toBeNull();
   });
 });
 
@@ -155,6 +178,28 @@ describe("isReservedBinding", () => {
     expect(isReservedBinding(plain("a"))).toBe(false);
   });
 
+  it("reserves Esc and Tab with any modifiers", () => {
+    for (const b of [
+      { key: "Tab", ctrl: true },
+      { key: "Tab", alt: true },
+      { key: "Tab", meta: true },
+      { key: "Escape", shift: true },
+      { key: "Escape", alt: true },
+      { key: "Escape", ctrl: true },
+      { key: "Escape", meta: true },
+    ])
+      expect(isReservedBinding({ ...plain(""), ...b })).toBe(true);
+  });
+
+  it("reserves lone modifier and lock keys (stored values)", () => {
+    for (const key of ["Shift", "CapsLock", "Fn", "AltGraph", "NumLock", "Super", "Hyper"]) {
+      expect(isReservedBinding(plain(key))).toBe(true);
+    }
+    expect(parseKeyBindings({ nextPage: [plain("CapsLock"), plain("j")] }).nextPage).toEqual([
+      plain("j"),
+    ]);
+  });
+
   it("reserves keys that do not name a real key (dead keys, IME, unknown)", () => {
     for (const key of ["Dead", "Unidentified", "Process"]) {
       expect(isReservedBinding(plain(key))).toBe(true);
@@ -184,7 +229,8 @@ describe("parseKeyBindings", () => {
     });
     expect(parsed.nextPage).toEqual([plain("j")]);
     expect(parsed.pageLeft).toEqual([]);
-    expect(parsed.lastPage).toEqual([]); // nextPage と重なるので捨てる
+    // nextPage と重なるので捨てる。保存されていたキーがすべて捨てられたので既定に戻す
+    expect(parsed.lastPage).toEqual(DEFAULT_KEY_BINDINGS.lastPage);
     expect(parsed.firstPage).toEqual(DEFAULT_KEY_BINDINGS.firstPage);
     expect("unknownAction" in parsed).toBe(false);
   });
@@ -195,7 +241,7 @@ describe("parseKeyBindings", () => {
       lastPage: [plain("j")],
     });
     expect(parsed.nextPage).toEqual([plain("j")]);
-    expect(parsed.lastPage).toEqual([]);
+    expect(parsed.lastPage).toEqual(DEFAULT_KEY_BINDINGS.lastPage);
     expect(actionForEvent(ev("j"), parsed)).toBe("nextPage");
   });
 
@@ -203,6 +249,90 @@ describe("parseKeyBindings", () => {
     const parsed = parseKeyBindings({ nextPage: [plain("Home")] });
     expect(parsed.nextPage).toEqual([plain("Home")]);
     expect(parsed.firstPage).toEqual([]);
+  });
+
+  it("drops stored bindings whose modifier fields are not booleans", () => {
+    for (const bad of [
+      { ...plain("j"), meta: 1 },
+      { ...plain("j"), alt: "false" },
+      { ...plain("j"), ctrl: null },
+      { key: "j", meta: false, alt: false, ctrl: false },
+    ]) {
+      expect(parseKeyBindings({ nextPage: [bad, plain("k")] }).nextPage).toEqual([plain("k")]);
+    }
+  });
+
+  it("drops keys longer than 32 characters", () => {
+    const long = "A".repeat(33);
+    expect(parseKeyBindings({ nextPage: [plain(long), plain("k")] }).nextPage).toEqual([
+      plain("k"),
+    ]);
+    const max = "A".repeat(32);
+    expect(parseKeyBindings({ nextPage: [plain(max)] }).nextPage).toEqual([plain(max)]);
+  });
+
+  it("restores the defaults of an action whose stored keys were all dropped", () => {
+    const parsed = parseKeyBindings({ nextPage: [plain("Delete"), { key: 3 }], pageLeft: [] });
+    expect(parsed.nextPage).toEqual(DEFAULT_KEY_BINDINGS.nextPage);
+    expect(parsed.pageLeft).toEqual([]);
+  });
+
+  it("drops a restored default that an earlier action already uses", () => {
+    const parsed = parseKeyBindings({ nextPage: [plain("Home")], firstPage: [plain("Delete")] });
+    expect(parsed.nextPage).toEqual([plain("Home")]);
+    expect(parsed.firstPage).toEqual([]);
+  });
+});
+
+describe("readKeyBindings", () => {
+  it("reports nothing when the value is missing, an action is missing, or empty", () => {
+    for (const value of [undefined, {}, { nextPage: [] }, { nextPage: [plain("j")] }]) {
+      const read = readKeyBindings(value);
+      expect(read.repaired).toBe(false);
+      expect(read.repairedActions).toEqual([]);
+    }
+  });
+
+  it("reports every action when the whole value is not an object", () => {
+    for (const value of ["x", 3, null, [plain("j")]]) {
+      const read = readKeyBindings(value);
+      expect(read.bindings).toEqual(DEFAULT_KEY_BINDINGS);
+      expect(read.repaired).toBe(true);
+      expect(read.repairedActions).toEqual([
+        "nextPage",
+        "pageLeft",
+        "pageRight",
+        "firstPage",
+        "lastPage",
+        "nextFile",
+        "prevFile",
+      ]);
+    }
+  });
+
+  it("reports an action whose value is not an array", () => {
+    const read = readKeyBindings({ pageLeft: "ArrowLeft" });
+    expect(read.bindings.pageLeft).toEqual(DEFAULT_KEY_BINDINGS.pageLeft);
+    expect(read.repaired).toBe(true);
+    expect(read.repairedActions).toEqual(["pageLeft"]);
+  });
+
+  it("reports actions with dropped elements (invalid, reserved, duplicate) in display order", () => {
+    const read = readKeyBindings({
+      lastPage: [plain("j")],
+      nextPage: [plain("j"), { key: 3 }],
+      firstPage: [{ ...plain("w"), meta: true }, plain("Home")],
+      pageRight: [plain("x")],
+    });
+    expect(read.repaired).toBe(true);
+    expect(read.repairedActions).toEqual(["nextPage", "firstPage", "lastPage"]);
+    expect(read.bindings.lastPage).toEqual(DEFAULT_KEY_BINDINGS.lastPage);
+  });
+
+  it("does not report a missing action whose default an earlier action took", () => {
+    const read = readKeyBindings({ nextPage: [plain("Home")] });
+    expect(read.bindings.firstPage).toEqual([]);
+    expect(read.repaired).toBe(false);
   });
 });
 
@@ -222,15 +352,55 @@ describe("isDefaultFor", () => {
     const added = { ...DEFAULT_KEY_BINDINGS, nextPage: [plain(" "), plain("j")] };
     expect(isDefaultFor(added, "nextPage")).toBe(false);
     expect(isDefaultFor({ ...DEFAULT_KEY_BINDINGS, nextPage: [] }, "nextPage")).toBe(false);
+    // 数は同じで中身が違う
+    expect(isDefaultFor({ ...DEFAULT_KEY_BINDINGS, nextPage: [plain("j")] }, "nextPage")).toBe(
+      false,
+    );
   });
 });
 
 describe("resetToDefault", () => {
   it("restores one action and takes its default keys back from other actions", () => {
     const custom = { ...DEFAULT_KEY_BINDINGS, nextPage: [plain("j")], lastPage: [plain(" ")] };
-    const reset = resetToDefault(custom, "nextPage");
+    const { bindings: reset, removed } = resetToDefault(custom, "nextPage");
     expect(reset.nextPage).toEqual([plain(" ")]);
     expect(reset.lastPage).toEqual([]);
     expect(reset.firstPage).toEqual(DEFAULT_KEY_BINDINGS.firstPage);
+    expect(removed).toEqual([{ action: "lastPage", binding: plain(" ") }]);
+  });
+
+  it("removes nothing when no other action uses the default keys", () => {
+    const custom = { ...DEFAULT_KEY_BINDINGS, nextPage: [plain("j")] };
+    const { bindings, removed } = resetToDefault(custom, "nextPage");
+    expect(bindings).toEqual(DEFAULT_KEY_BINDINGS);
+    expect(removed).toEqual([]);
+  });
+
+  it("keeps the other keys of the action it removes from", () => {
+    const custom = {
+      ...DEFAULT_KEY_BINDINGS,
+      nextFile: [plain("n")],
+      lastPage: [plain("End"), { ...plain("ArrowDown"), alt: true }],
+    };
+    const { bindings, removed } = resetToDefault(custom, "nextFile");
+    expect(bindings.lastPage).toEqual([plain("End")]);
+    expect(removed).toEqual([
+      { action: "lastPage", binding: { ...plain("ArrowDown"), alt: true } },
+    ]);
+  });
+});
+
+describe("removedMessage", () => {
+  it("names each removed key and the action it was removed from", () => {
+    expect(removedMessage([])).toBeNull();
+    expect(
+      removedMessage([{ action: "nextFile", binding: { ...plain("ArrowDown"), alt: true } }]),
+    ).toBe("「⌥↓」を『次のファイル』から外しました");
+    expect(
+      removedMessage([
+        { action: "lastPage", binding: plain(" ") },
+        { action: "prevFile", binding: plain(" ") },
+      ]),
+    ).toBe("「Space」を『最後のページ』から外しました、「Space」を『前のファイル』から外しました");
   });
 });

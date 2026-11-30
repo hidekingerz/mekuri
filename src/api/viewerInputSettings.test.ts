@@ -4,6 +4,8 @@ import {
   getKeyBindings,
   getWheelIntervalMs,
   onViewerInputChanged,
+  readKeyBindingsSetting,
+  readWheelIntervalSetting,
   saveKeyBindings,
   saveWheelIntervalMs,
 } from "./viewerInputSettings";
@@ -51,6 +53,24 @@ describe("getWheelIntervalMs", () => {
   it("returns the saved value", async () => {
     saved = { wheelIntervalMs: 350 };
     expect(await getWheelIntervalMs()).toBe(350);
+  });
+});
+
+describe("reading for the settings window", () => {
+  it("reports repaired values without changing what the viewer gets", async () => {
+    saved = { viewerKeyBindings: { pageLeft: "ArrowLeft" }, wheelIntervalMs: "fast" };
+    expect(await readKeyBindingsSetting()).toEqual({
+      bindings: DEFAULT_KEY_BINDINGS,
+      repaired: true,
+      repairedActions: ["pageLeft"],
+    });
+    expect(await getKeyBindings()).toEqual(DEFAULT_KEY_BINDINGS);
+    expect(await readWheelIntervalSetting()).toEqual({ ms: 200, repaired: true });
+  });
+
+  it("reports nothing when nothing is saved", async () => {
+    expect((await readKeyBindingsSetting()).repaired).toBe(false);
+    expect(await readWheelIntervalSetting()).toEqual({ ms: 200, repaired: false });
   });
 });
 

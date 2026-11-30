@@ -50,6 +50,36 @@ describe("useViewerInputSettings", () => {
     await waitFor(() => expect(result.current.wheelIntervalMs).toBe(350));
   });
 
+  it("keeps the second notification's value when the first load finishes later", async () => {
+    mockedKeys.mockResolvedValue(DEFAULT_KEY_BINDINGS);
+    // 読み込みごとに、終わらせる時を外から決める
+    const pending: ((ms: number) => void)[] = [];
+    mockedWheel.mockImplementation(() => new Promise<number>((r) => pending.push(r)));
+    let listener: () => void = () => {};
+    mockedListen.mockImplementation(async (fn) => {
+      listener = fn;
+      return () => {};
+    });
+
+    const { result } = renderHook(() => useViewerInputSettings());
+    await waitFor(() => expect(pending).toHaveLength(1));
+    await act(async () => pending[0](200));
+    await waitFor(() => expect(result.current.wheelIntervalMs).toBe(200));
+
+    // 通知が 2 回続く
+    act(() => listener());
+    act(() => listener());
+    await waitFor(() => expect(pending).toHaveLength(3));
+    // 2 回目の読み込みが先に終わり、1 回目があとで古い値を返す
+    await act(async () => pending[2](500));
+    await waitFor(() => expect(result.current.wheelIntervalMs).toBe(500));
+    await act(async () => pending[1](350));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.wheelIntervalMs).toBe(500);
+  });
+
   it("unregisters a listener that resolves after unmounting", async () => {
     mockedKeys.mockResolvedValue(DEFAULT_KEY_BINDINGS);
     mockedWheel.mockResolvedValue(200);

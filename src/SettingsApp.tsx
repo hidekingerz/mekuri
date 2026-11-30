@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  getKeyBindings,
-  getWheelIntervalMs,
+  readKeyBindingsSetting,
+  readWheelIntervalSetting,
   saveKeyBindings,
   saveWheelIntervalMs,
 } from "./api/viewerInputSettings";
@@ -12,11 +12,16 @@ import {
   DEFAULT_KEY_BINDINGS,
   isDefaultFor,
   type KeyBindings,
-  resetToDefault,
+  VIEWER_ACTION_LABELS,
   VIEWER_ACTIONS,
 } from "./utils/keyBindings";
 
-type Loaded = { bindings: KeyBindings; wheelIntervalMs: number };
+type Loaded = {
+  bindings: KeyBindings;
+  wheelIntervalMs: number;
+  /** 保存値を修復した項目の名前。何か保存したら消す */
+  repairedNames: string[];
+};
 
 function SettingsApp() {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -24,24 +29,34 @@ function SettingsApp() {
 
   useEffect(() => {
     // 読めなかった項目は既定で開く（画面を使えないままにしない）
+    // 読み込み自体の失敗は、修復とは別のこと（保存値は壊れていないかもしれない）なので知らせない
     Promise.all([
-      getKeyBindings().catch((e) => {
+      readKeyBindingsSetting().catch((e) => {
         console.error("Failed to load key bindings:", e);
-        return structuredClone(DEFAULT_KEY_BINDINGS);
+        return { bindings: structuredClone(DEFAULT_KEY_BINDINGS), repairedActions: [] };
       }),
-      getWheelIntervalMs().catch((e) => {
+      readWheelIntervalSetting().catch((e) => {
         console.error("Failed to load wheel interval:", e);
-        return DEFAULT_WHEEL_INTERVAL_MS;
+        return { ms: DEFAULT_WHEEL_INTERVAL_MS, repaired: false };
       }),
-    ]).then(([bindings, wheelIntervalMs]) => setLoaded({ bindings, wheelIntervalMs }));
+    ]).then(([keys, wheel]) =>
+      setLoaded({
+        bindings: keys.bindings,
+        wheelIntervalMs: wheel.ms,
+        repairedNames: [
+          ...keys.repairedActions.map((a) => VIEWER_ACTION_LABELS[a]),
+          ...(wheel.repaired ? ["ホイールの間隔"] : []),
+        ],
+      }),
+    );
   }, []);
 
   if (!loaded) return null;
-  const { bindings } = loaded;
+  const { bindings, repairedNames } = loaded;
 
   // 変更はその場で保存する（保存ボタンは置かない）
   const update = (next: KeyBindings) => {
-    setLoaded((prev) => prev && { ...prev, bindings: next });
+    setLoaded((prev) => prev && { ...prev, bindings: next, repairedNames: [] });
     saveKeyBindings(next).catch((e) => console.error("Failed to save key bindings:", e));
   };
 
@@ -50,6 +65,12 @@ function SettingsApp() {
   return (
     <main className="settings">
       <h1 className="visually-hidden">設定</h1>
+      {repairedNames.length > 0 && (
+        // output は role="status" を持つ
+        <output className="settings__notice">
+          {`保存されていた設定の一部が読めなかったため、既定に戻しました（${repairedNames.join("、")}）。`}
+        </output>
+      )}
       <section className="settings__section" aria-labelledby="settings-keys">
         <h2 id="settings-keys" className="settings__heading">
           キーの割り当て
@@ -62,7 +83,7 @@ function SettingsApp() {
               action={action}
               bindings={bindings}
               onChange={(keys) => update({ ...bindings, [action]: keys })}
-              onReset={() => update(resetToDefault(bindings, action))}
+              onReset={update}
             />
           ))}
         </ul>
@@ -87,9 +108,12 @@ function SettingsApp() {
         </h2>
         <WheelIntervalField
           initialMs={loaded.wheelIntervalMs}
-          onChange={(ms) =>
-            saveWheelIntervalMs(ms).catch((e) => console.error("Failed to save wheel interval:", e))
-          }
+          onChange={(ms) => {
+            setLoaded((prev) => prev && { ...prev, repairedNames: [] });
+            saveWheelIntervalMs(ms).catch((e) =>
+              console.error("Failed to save wheel interval:", e),
+            );
+          }}
         />
       </section>
     </main>

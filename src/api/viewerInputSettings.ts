@@ -1,7 +1,10 @@
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { DEFAULT_WHEEL_INTERVAL_MS } from "../utils/constants";
-import { type KeyBindings, parseKeyBindings } from "../utils/keyBindings";
-import { parseWheelInterval } from "../utils/settingsValues";
+import {
+  type KeyBindings,
+  type KeyBindingsReadResult,
+  readKeyBindings,
+} from "../utils/keyBindings";
+import { readWheelInterval } from "../utils/settingsValues";
 import { getStore } from "./store";
 
 /** 項目ごとに別のキーで保存する（settings.ts と同じ理由: 同時の保存で片方が消えないように） */
@@ -21,9 +24,14 @@ function enqueueSave(task: () => Promise<void>): Promise<void> {
   return run;
 }
 
-export async function getKeyBindings(): Promise<KeyBindings> {
+/** 設定ウィンドウ用。読んだ値と、保存値を修復したかどうか */
+export async function readKeyBindingsSetting(): Promise<KeyBindingsReadResult> {
   const store = await getStore();
-  return parseKeyBindings(await store.get<unknown>(KEY_BINDINGS_KEY));
+  return readKeyBindings(await store.get<unknown>(KEY_BINDINGS_KEY));
+}
+
+export async function getKeyBindings(): Promise<KeyBindings> {
+  return (await readKeyBindingsSetting()).bindings;
 }
 
 export function saveKeyBindings(bindings: KeyBindings): Promise<void> {
@@ -34,11 +42,14 @@ export function saveKeyBindings(bindings: KeyBindings): Promise<void> {
   });
 }
 
-export async function getWheelIntervalMs(): Promise<number> {
+/** 設定ウィンドウ用。読んだ値と、保存値を既定に戻したかどうか */
+export async function readWheelIntervalSetting(): Promise<{ ms: number; repaired: boolean }> {
   const store = await getStore();
-  return (
-    parseWheelInterval(await store.get<unknown>(WHEEL_INTERVAL_KEY)) ?? DEFAULT_WHEEL_INTERVAL_MS
-  );
+  return readWheelInterval(await store.get<unknown>(WHEEL_INTERVAL_KEY));
+}
+
+export async function getWheelIntervalMs(): Promise<number> {
+  return (await readWheelIntervalSetting()).ms;
 }
 
 export function saveWheelIntervalMs(ms: number): Promise<void> {

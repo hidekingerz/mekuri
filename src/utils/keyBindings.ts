@@ -69,7 +69,23 @@ export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   prevFile: [binding("ArrowUp", { alt: true })],
 };
 
-const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta"]);
+// 単独では割り当てない修飾キー・ロックキー
+const MODIFIER_KEYS = new Set([
+  "Shift",
+  "Control",
+  "Alt",
+  "Meta",
+  "AltGraph",
+  "CapsLock",
+  "Fn",
+  "FnLock",
+  "NumLock",
+  "ScrollLock",
+  "Symbol",
+  "SymbolLock",
+  "Hyper",
+  "Super",
+]);
 
 export function bindingFromEvent(e: KeyEventLike): KeyBinding | null {
   if (MODIFIER_KEYS.has(e.key)) return null;
@@ -104,13 +120,12 @@ const NON_KEY_VALUES = new Set(["Dead", "Unidentified", "Process"]);
 
 // アプリや OS が使うので割り当てられないキー
 export function isReservedBinding(b: KeyBinding): boolean {
-  if (NON_KEY_VALUES.has(b.key)) return true;
+  if (NON_KEY_VALUES.has(b.key) || MODIFIER_KEYS.has(b.key)) return true;
   // ゴミ箱へ移すキーは、押されたときの判定と同じ関数で決める（修飾キーが増えても反応するため）
   if (isTrashShortcut({ key: b.key, metaKey: b.meta, ctrlKey: b.ctrl }, true)) return true;
   if (RESERVED_MENU_SHORTCUTS.some((r) => sameBinding(r, b))) return true;
-  const noMods = !b.meta && !b.alt && !b.ctrl && !b.shift;
-  if (noMods) return b.key === "Escape" || b.key === "Tab";
-  return b.key === "Tab" && b.shift && !b.meta && !b.alt && !b.ctrl;
+  // Esc と Tab は、修飾キーがあってもなくても記録の取りやめとフォーカス移動に使う
+  return b.key === "Escape" || b.key === "Tab";
 }
 
 export function sameBinding(a: KeyBinding, b: KeyBinding): boolean {
@@ -137,17 +152,38 @@ export function isDefaultFor(bindings: KeyBindings, action: ViewerAction): boole
   );
 }
 
-// その操作を既定に戻す。既定のキーをほかの操作が使っていれば、そちらから外す
-export function resetToDefault(bindings: KeyBindings, action: ViewerAction): KeyBindings {
+export type RemovedBinding = { action: ViewerAction; binding: KeyBinding };
+
+// その操作を既定に戻す。既定のキーをほかの操作が使っていれば、そちらから外し、外したものを返す
+export function resetToDefault(
+  bindings: KeyBindings,
+  action: ViewerAction,
+): { bindings: KeyBindings; removed: RemovedBinding[] } {
   const defaults = DEFAULT_KEY_BINDINGS[action];
   const result = {} as KeyBindings;
+  const removed: RemovedBinding[] = [];
   for (const a of VIEWER_ACTIONS) {
-    result[a] =
-      a === action
-        ? defaults.map((d) => ({ ...d }))
-        : bindings[a].filter((b) => !defaults.some((d) => sameBinding(b, d)));
+    if (a === action) {
+      result[a] = defaults.map((d) => ({ ...d }));
+      continue;
+    }
+    result[a] = [];
+    for (const b of bindings[a]) {
+      if (defaults.some((d) => sameBinding(b, d))) removed.push({ action: a, binding: b });
+      else result[a].push(b);
+    }
   }
-  return result;
+  return { bindings: result, removed };
+}
+
+// 例: 「⌥↓」を『次のファイル』から外しました
+export function removedMessage(removed: readonly RemovedBinding[]): string | null {
+  if (removed.length === 0) return null;
+  return removed
+    .map(
+      (r) => `「${formatBinding(r.binding)}」を『${VIEWER_ACTION_LABELS[r.action]}』から外しました`,
+    )
+    .join("、");
 }
 
 export function actionForEvent(e: KeyEventLike, bindings: KeyBindings): ViewerAction | null {
@@ -155,12 +191,16 @@ export function actionForEvent(e: KeyEventLike, bindings: KeyBindings): ViewerAc
   return b ? actionUsing(b, bindings) : null;
 }
 
+// KeyboardEvent.key の値（"ArrowDown"、"AudioVolumeMute" など）に十分な長さ。これより長いものは不正として捨てる
+export const MAX_KEY_LENGTH = 32;
+
 function isBinding(value: unknown): value is KeyBinding {
   if (typeof value !== "object" || value === null) return false;
   const v = value as Record<string, unknown>;
   return (
     typeof v.key === "string" &&
     v.key !== "" &&
+    v.key.length <= MAX_KEY_LENGTH &&
     typeof v.meta === "boolean" &&
     typeof v.alt === "boolean" &&
     typeof v.ctrl === "boolean" &&
@@ -168,25 +208,66 @@ function isBinding(value: unknown): value is KeyBinding {
   );
 }
 
-// 保存値を検証する。不正・予約済み・先の操作と重なる割り当ては捨てる
-export function parseKeyBindings(value: unknown): KeyBindings {
-  const raw = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-  const result = {} as KeyBindings;
+export type KeyBindingsReadResult = {
+  bindings: KeyBindings;
+  /** 保存値の一部が使えず、捨てたり既定に戻したりしたか */
+  repaired: boolean;
+  /** そうした操作（VIEWER_ACTIONS の順） */
+  repairedActions: ViewerAction[];
+};
+
+/**
+ * 保存値を検証する。不正・予約済み・先の操作と重なる割り当ては捨てる。
+ * 保存されていた要素がすべて捨てられた操作は既定に戻す（[] はキーなしのまま）。
+ * 値が無い（undefined）操作は既定を使い、修復には数えない（新しい版で増えた操作など）。
+ */
+export function readKeyBindings(value: unknown): KeyBindingsReadResult {
+  const isObject = typeof value === "object" && value !== null && !Array.isArray(value);
+  // 全体が壊れていれば、すべての操作を既定に戻したことになる
+  const wholeBroken = value !== undefined && !isObject;
+  const raw = isObject ? (value as Record<string, unknown>) : {};
+  const bindings = {} as KeyBindings;
+  const repairedActions: ViewerAction[] = [];
   const taken: KeyBinding[] = [];
-  for (const action of VIEWER_ACTIONS) {
-    const stored = raw[action];
-    const candidates = Array.isArray(stored) ? stored : DEFAULT_KEY_BINDINGS[action];
-    result[action] = [];
+
+  // 使える要素だけを、先の操作と重ならないように取る。捨てたものがあれば true
+  const take = (candidates: readonly unknown[], into: KeyBinding[]): boolean => {
+    let dropped = false;
     for (const c of candidates) {
-      if (!isBinding(c)) continue;
+      if (!isBinding(c)) {
+        dropped = true;
+        continue;
+      }
       const key = c.key.length === 1 ? c.key.toLowerCase() : c.key;
       const b = binding(key, { meta: c.meta, alt: c.alt, ctrl: c.ctrl, shift: c.shift });
-      if (isReservedBinding(b) || taken.some((t) => sameBinding(t, b))) continue;
+      if (isReservedBinding(b) || taken.some((t) => sameBinding(t, b))) {
+        dropped = true;
+        continue;
+      }
       taken.push(b);
-      result[action].push(b);
+      into.push(b);
     }
+    return dropped;
+  };
+
+  for (const action of VIEWER_ACTIONS) {
+    const stored = raw[action];
+    const result: KeyBinding[] = [];
+    bindings[action] = result;
+    if (Array.isArray(stored)) {
+      const dropped = take(stored, result);
+      if (dropped) repairedActions.push(action);
+      if (stored.length > 0 && result.length === 0) take(DEFAULT_KEY_BINDINGS[action], result);
+      continue;
+    }
+    if (wholeBroken || stored !== undefined) repairedActions.push(action);
+    take(DEFAULT_KEY_BINDINGS[action], result);
   }
-  return result;
+  return { bindings, repaired: repairedActions.length > 0, repairedActions };
+}
+
+export function parseKeyBindings(value: unknown): KeyBindings {
+  return readKeyBindings(value).bindings;
 }
 
 const KEY_LABELS: Record<string, string> = {

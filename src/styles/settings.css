@@ -18,6 +18,19 @@ body {
   padding: 20px 24px 28px;
 }
 
+/* 保存値を修復したことの知らせ。目立たせすぎない */
+.settings__notice {
+  display: block;
+  margin-bottom: 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-bg-muted);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 .settings__section + .settings__section {
   margin-top: 20px;
   padding-top: 20px;
@@ -91,13 +104,17 @@ body {
 }
 
 /* 記録中の色の外に置く（赤い字の読みやすさを保つ） */
-.key-row__error {
+.key-row__message {
   padding: 4px 8px 6px calc(8px + 100px + 4px);
-  color: var(--color-text-error);
+  color: var(--color-text-secondary);
   font-size: 12px;
 }
 
-.key-row__error:empty {
+.key-row__message--error {
+  color: var(--color-text-error);
+}
+
+.key-row__message:empty {
   display: none;
 }
 

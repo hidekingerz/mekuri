@@ -44,7 +44,10 @@ function SettingsApp() {
         bindings: keys.bindings,
         wheelIntervalMs: wheel.ms,
         repairedNames: [
-          ...keys.repairedActions.map((a) => VIEWER_ACTION_LABELS[a]),
+          // 全部の操作なら名前を並べず、まとめて言う
+          ...(keys.repairedActions.length === VIEWER_ACTIONS.length
+            ? ["キーの割り当てすべて"]
+            : keys.repairedActions.map((a) => VIEWER_ACTION_LABELS[a])),
           ...(wheel.repaired ? ["ホイールの間隔"] : []),
         ],
       }),
@@ -68,7 +71,7 @@ function SettingsApp() {
       {repairedNames.length > 0 && (
         // output は role="status" を持つ
         <output className="settings__notice">
-          {`保存されていた設定の一部が読めなかったため、既定に戻しました（${repairedNames.join("、")}）。`}
+          {`保存されていた設定に読めない値があったため、その値を使わずに開きました（${repairedNames.join("、")}）。`}
         </output>
       )}
       <section className="settings__section" aria-labelledby="settings-keys">

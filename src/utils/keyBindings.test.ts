@@ -235,6 +235,12 @@ describe("parseKeyBindings", () => {
     expect("unknownAction" in parsed).toBe(false);
   });
 
+  it("drops empty keys, null elements and lone modifiers", () => {
+    expect(
+      parseKeyBindings({ nextPage: [plain(""), null, plain("Control"), plain("j")] }).nextPage,
+    ).toEqual([plain("j")]);
+  });
+
   it("lowercases stored single-character keys before checking reserved and duplicates", () => {
     const parsed = parseKeyBindings({
       nextPage: [plain("J"), { ...plain("W"), meta: true }],

@@ -155,7 +155,7 @@ test.describe("設定ウィンドウ", () => {
     });
     const notice = page.getByRole("status").filter({ hasText: "保存されていた設定" });
     await expect(notice).toHaveText(
-      "保存されていた設定の一部が読めなかったため、既定に戻しました（左のページへ、ホイールの間隔）。",
+      "保存されていた設定に読めない値があったため、その値を使わずに開きました（左のページへ、ホイールの間隔）。",
     );
     await expectKeys(row(page, "左のページへ"), ["←"]);
     await expect(intervalField(page)).toHaveValue("200");
@@ -247,6 +247,10 @@ test.describe("設定ウィンドウ", () => {
       await openSettings(page, mockOptions);
       await expectKeys(row(page, "次のページ"), ["Space"]);
       await expect(intervalField(page)).toHaveValue("200");
+      // 読み込みの失敗は保存値が壊れたとは限らないので、修復の知らせは出さない
+      await expect(page.getByRole("status").filter({ hasText: "保存されていた設定" })).toHaveCount(
+        0,
+      );
     });
   });
 });

@@ -9,7 +9,7 @@ import {
   saveWheelIntervalMs,
 } from "./api/viewerInputSettings";
 import SettingsApp from "./SettingsApp";
-import { DEFAULT_KEY_BINDINGS, type ViewerAction } from "./utils/keyBindings";
+import { DEFAULT_KEY_BINDINGS, VIEWER_ACTIONS, type ViewerAction } from "./utils/keyBindings";
 
 vi.mock("./api/viewerInputSettings", () => ({
   readKeyBindingsSetting: vi.fn(),
@@ -30,7 +30,7 @@ function loads(repairedActions: ViewerAction[], wheelRepaired: boolean) {
   mockedWheel.mockResolvedValue({ ms: 200, repaired: wheelRepaired });
 }
 
-const NOTICE_START = "保存されていた設定の一部が読めなかったため";
+const NOTICE_START = "保存されていた設定に読めない値があったため";
 const notice = () => screen.queryByText(new RegExp(NOTICE_START));
 
 beforeEach(() => loads([], false));
@@ -52,18 +52,26 @@ describe("SettingsApp: repaired saved values", () => {
     render(<SettingsApp />);
     const line = await screen.findByRole("status");
     expect(line.textContent).toBe(
-      "保存されていた設定の一部が読めなかったため、既定に戻しました（左のページへ、次のファイル、ホイールの間隔）。",
+      "保存されていた設定に読めない値があったため、その値を使わずに開きました（左のページへ、次のファイル、ホイールの間隔）。",
     );
     // main の先頭に置く
     expect(line.parentElement?.tagName).toBe("MAIN");
     expect(line.previousElementSibling?.tagName).toBe("H1");
   });
 
+  it("sums up every action instead of listing all seven names", async () => {
+    loads([...VIEWER_ACTIONS], false);
+    render(<SettingsApp />);
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "保存されていた設定に読めない値があったため、その値を使わずに開きました（キーの割り当てすべて）。",
+    );
+  });
+
   it("names only the wheel interval when only it was repaired", async () => {
     loads([], true);
     render(<SettingsApp />);
     expect((await screen.findByRole("status")).textContent).toBe(
-      "保存されていた設定の一部が読めなかったため、既定に戻しました（ホイールの間隔）。",
+      "保存されていた設定に読めない値があったため、その値を使わずに開きました（ホイールの間隔）。",
     );
   });
 

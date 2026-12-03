@@ -27,7 +27,8 @@ mekuri/
 │   │   │   ├── FileList.tsx
 │   │   │   └── FileList.test.tsx  #       選択・キー操作・ゴミ箱・並び順のコンポーネントテスト
 │   │   ├── Bookshelf/             #     お気に入りの本の本棚（表紙の格子）
-│   │   │   └── Bookshelf.tsx
+│   │   │   ├── Bookshelf.tsx
+│   │   │   └── Bookshelf.test.tsx #       状態の表示・表紙の代わり・右クリックメニューのコンポーネントテスト
 │   │   ├── RecentFolders/         #     最近開いたフォルダの一覧
 │   │   │   └── RecentFolderList.tsx
 │   │   ├── ConfirmDialog/         #     確認ダイアログ
@@ -38,6 +39,7 @@ mekuri/
 │   │   │   ├── SpreadViewer.tsx   #       ビューワー本体
 │   │   │   ├── ViewerNotice.tsx   #       開けない・空のときの画面
 │   │   │   ├── ResumeNotice.tsx   #       続きから開いたことの知らせと「最初から読む」
+│   │   │   ├── ResumeNotice.test.tsx #     ResumeNotice のコンポーネントテスト
 │   │   │   └── PageImage.tsx      #       画像表示コンポーネント
 │   │   ├── Settings/              #     設定ウィンドウの部品
 │   │   │   ├── KeyBindingRow.tsx  #       操作ごとのキーの一覧・追加・削除
@@ -56,7 +58,7 @@ mekuri/
 │   │   ├── useTrashConfirm.ts     #     ゴミ箱へ移す前の確認
 │   │   ├── useColumnResize.ts     #     ツリー列の幅のドラッグ変更と保存
 │   │   ├── useFolderDropTarget.ts #     フォルダの行をファイルの落とし先にする
-│   │   ├── useFavoriteBooks.ts    #     本棚の読み込みと、お気に入りの本の登録・解除
+│   │   ├── useFavoriteBooks.ts    #     本棚の読み込み（登録・位置・存在・表紙）
 │   │   ├── useBookProgress.ts     #     ビューワーでの本の位置の保存と読了
 │   │   ├── useRecentFolders.ts    #     最近開いたフォルダの読み込みと絞り込み
 │   │   ├── useElementSize.ts      #     要素サイズの追跡 (ResizeObserver)

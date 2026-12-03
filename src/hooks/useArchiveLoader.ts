@@ -151,27 +151,30 @@ export function useArchiveLoader(
   }, [cachedNestedArchives]);
 
   const stale = archivePath !== null && analyzedPath !== archivePath;
+  const empty = {
+    effectivePath: null,
+    imageNames: [],
+    nestedArchives: null,
+    error: null,
+    isEmpty: false,
+    hasNestedCache: false,
+    selectedEntry: null,
+  };
+  // path が無いあいだ（PDF のとき、開く位置を調べているとき）は、前のファイルの状態（失敗など）を見せない
   const state: ArchiveLoaderState = stale
-    ? {
-        effectivePath: null,
-        imageNames: [],
-        nestedArchives: null,
-        loading: true,
-        error: null,
-        isEmpty: false,
-        hasNestedCache: false,
-        selectedEntry: null,
-      }
-    : {
-        effectivePath,
-        imageNames,
-        nestedArchives,
-        loading,
-        error,
-        isEmpty,
-        hasNestedCache: cachedNestedArchives !== null,
-        selectedEntry,
-      };
+    ? { ...empty, loading: true }
+    : archivePath === null
+      ? { ...empty, loading: false }
+      : {
+          effectivePath,
+          imageNames,
+          nestedArchives,
+          loading,
+          error,
+          isEmpty,
+          hasNestedCache: cachedNestedArchives !== null,
+          selectedEntry,
+        };
 
   return { ...state, selectNestedArchive, backToNestedList };
 }

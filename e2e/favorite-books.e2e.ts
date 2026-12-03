@@ -93,6 +93,30 @@ test.describe("メインウィンドウの本棚", () => {
       expect(await seriousViolations(main.page)).toEqual([]);
     });
 
+    test("ビューワーで読み進めたあと、メインウィンドウに戻ると本棚の位置が新しくなる", async ({
+      main,
+    }) => {
+      const shelf = main.page.getByRole("list", { name: "お気に入りの本" });
+      await expect(shelf).toContainText("28 / 196");
+      // ビューワーでのページ送り（変更の知らせは送らない）の代わりに、保存した値だけを変える
+      await main.page.evaluate(
+        (p) => {
+          (window as unknown as { __MOCK_STORE__: Record<string, unknown> }).__MOCK_STORE__[
+            "bookProgress:b1"
+          ] = p;
+        },
+        progress(99, 196, Date.now()),
+      );
+      await expect(shelf).toContainText("28 / 196");
+      await main.page.evaluate(() =>
+        (window as unknown as { __MOCK_EMIT__: (e: string, p: unknown) => void }).__MOCK_EMIT__(
+          "tauri://focus",
+          null,
+        ),
+      );
+      await expect(shelf).toContainText("100 / 196");
+    });
+
     test("見つからない本は、メニューから外せる", async ({ main }) => {
       const shelf = main.page.getByRole("list", { name: "お気に入りの本" });
       await shelf.getByRole("listitem").filter({ hasText: "gone" }).click({ button: "right" });
@@ -270,7 +294,11 @@ test.describe("ビューワーで続きから読む", () => {
       await expect(viewer.page.getByText("ページから開きました")).toHaveCount(0);
 
       await viewer.button("お気に入りの本に登録").click();
-      await expect(viewer.button("お気に入りの本から外す")).toHaveAttribute("aria-pressed", "true");
+      // 押すと何が起きるかを名前で示す（押した状態の切り替えボタンにはしない）
+      const remove = viewer.button("お気に入りの本から外す");
+      await expect(remove).toBeVisible();
+      await expect(remove).not.toHaveAttribute("aria-pressed");
+      await expect(remove).toHaveAttribute("title", "お気に入りの本から外す");
       await expect.poll(() => bookKeys(viewer.page)).toHaveLength(1);
       const [key] = await bookKeys(viewer.page);
       const id = key.slice("favoriteBook:".length);
@@ -282,6 +310,24 @@ test.describe("ビューワーで続きから読む", () => {
       await viewer.button("お気に入りの本から外す").click();
       await expect.poll(() => bookKeys(viewer.page)).toHaveLength(0);
       expect(await stored(viewer.page, `bookProgress:${id}`)).toBeUndefined();
+    });
+
+    test.describe("登録を保存できないとき", () => {
+      test.use({
+        mockOptions: { ...base, fail: { "plugin:store|set": "disk full" } },
+        expectedConsoleError: /disk full/,
+      });
+
+      test("★ を押すと、失敗をバナーで知らせ、閉じられる", async ({ viewer }) => {
+        await viewer.button("お気に入りの本に登録").click();
+        const banner = viewer.page
+          .getByRole("alert")
+          .filter({ hasText: "お気に入りの本を更新できませんでした" });
+        await expect(banner).toContainText("お気に入りの本を更新できませんでした: disk full");
+        await expect(viewer.button("お気に入りの本に登録")).toBeVisible();
+        await banner.getByRole("button", { name: "閉じる" }).click();
+        await expect(banner).toHaveCount(0);
+      });
     });
 
     test("右クリックのメニューにも、登録と解除の項目が出る", async ({ viewer }) => {
@@ -313,6 +359,24 @@ test.describe("ビューワーで続きから読む", () => {
       expect(await stored(viewer.page, "bookProgress:b1")).toMatchObject({
         position: { page: 9, pageCount: 40 },
       });
+      // 移動を知らせる前に付け替える（知らせを受けた本棚が「見つかりません」を出さないように）
+      const order = await viewer.page.evaluate(() => {
+        const calls = (
+          window as unknown as {
+            __MOCK_CALLS__: { cmd: string; args: { key?: string; event?: string } }[];
+          }
+        ).__MOCK_CALLS__;
+        return {
+          relocated: calls.findIndex(
+            (c) => c.cmd === "plugin:store|set" && c.args.key === "favoriteBook:b1",
+          ),
+          notified: calls.findIndex(
+            (c) => c.cmd === "plugin:event|emit" && c.args.event === "file-moved",
+          ),
+        };
+      });
+      expect(order.relocated).toBeGreaterThanOrEqual(0);
+      expect(order.relocated).toBeLessThan(order.notified);
     });
 
     test("ゴミ箱へ移す確認に一文が出て、移すと登録が外れる", async ({ viewer }) => {

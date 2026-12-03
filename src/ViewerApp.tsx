@@ -33,6 +33,7 @@ function Viewer() {
   const [archivePath, setArchivePath] = useState<string | null>(null);
   const [trashError, setTrashError] = useState<string | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
+  const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const [movePanelOpen, setMovePanelOpen] = useState(false);
   // 開くページの指定。null なら、お気に入りの本の保存した位置（無ければ表紙）から開く
   const [pageOverride, setPageOverride] = useState<number | null>(null);
@@ -84,7 +85,11 @@ function Viewer() {
   } = useBookProgress(archivePath);
 
   const handleToggleFavorite = useCallback(() => {
-    toggleFavorite().catch((err) => console.error("Failed to toggle the favorite book:", err));
+    setFavoriteError(null);
+    toggleFavorite().catch((err) => {
+      console.error("Failed to toggle the favorite book:", err);
+      setFavoriteError(errorToString(err));
+    });
   }, [toggleFavorite]);
 
   const favorite: ViewerMenuFavorite | null = useMemo(
@@ -97,6 +102,7 @@ function Viewer() {
     // 前のファイルでの失敗の表示は持ち越さない
     setTrashError(null);
     setMoveError(null);
+    setFavoriteError(null);
     setArchivePath(path);
   }, []);
 
@@ -159,11 +165,12 @@ function Viewer() {
     setMoveError(null);
     try {
       const newPath = await moveFile(currentPath, destDir);
-      await emitFileMoved();
-      // 新しいパスで開き直す前に付け替える（開き直したときに、お気に入りの本として見つかるように）
+      // 移動を知らせる前・新しいパスで開き直す前に付け替える（本棚が「見つかりません」を出さず、
+      // 開き直したときにお気に入りの本として見つかるように）
       await relocateFavoriteBook(currentPath, newPath).catch((err) =>
         console.error("Failed to relocate the favorite book:", err),
       );
+      await emitFileMoved();
       // 新パスで再読込しても同じページ位置から再開する
       setPageOverride(spreadViewerRef.current?.currentPage ?? 0);
       setMovePanelOpen(false);
@@ -277,6 +284,14 @@ function Viewer() {
         <div className="viewer__banner" role="alert">
           <span>ファイルを移動できませんでした: {moveError}</span>
           <button type="button" aria-label="閉じる" onClick={() => setMoveError(null)}>
+            ×
+          </button>
+        </div>
+      )}
+      {favoriteError && (
+        <div className="viewer__banner" role="alert">
+          <span>お気に入りの本を更新できませんでした: {favoriteError}</span>
+          <button type="button" aria-label="閉じる" onClick={() => setFavoriteError(null)}>
             ×
           </button>
         </div>

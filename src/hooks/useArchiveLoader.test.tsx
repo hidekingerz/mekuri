@@ -68,4 +68,15 @@ describe("useArchiveLoader", () => {
     const images = await loaded(() => "x");
     expect(images.result.current.selectedEntry).toBeNull();
   });
+
+  it("drops the previous file's error while the path is null", async () => {
+    mockedAnalyze.mockRejectedValue(new Error("broken"));
+    const { result, rerender } = renderHook(({ path }) => useArchiveLoader(path), {
+      initialProps: { path: PATH as string | null },
+    });
+    await waitFor(() => expect(result.current.error).toBe("broken"));
+    rerender({ path: null });
+    expect(result.current.error).toBeNull();
+    expect(result.current.hasNestedCache).toBe(false);
+  });
 });

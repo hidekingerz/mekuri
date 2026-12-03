@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BookProgress } from "../utils/favoriteBooks";
+import { createCover } from "./coverSource";
 import { deleteCover } from "./covers";
 import {
   addFavoriteBook,
@@ -30,6 +31,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 vi.mock("./covers", () => ({ deleteCover: vi.fn(async () => {}) }));
+vi.mock("./coverSource", () => ({ createCover: vi.fn(async () => {}) }));
 
 const prog = (page: number): BookProgress => ({
   position: { page, pageCount: 20, entry: null },
@@ -41,6 +43,8 @@ beforeEach(() => {
   store.clear();
   emit.mockClear();
   vi.mocked(deleteCover).mockReset();
+  vi.mocked(createCover).mockReset();
+  vi.mocked(createCover).mockResolvedValue(undefined);
 });
 
 describe("favorite books store", () => {
@@ -111,6 +115,42 @@ describe("favorite books store", () => {
     await removeFavoriteBook(a.id);
     expect(await findFavoriteBook("/b/a.zip")).toBeNull();
     expect(err).toHaveBeenCalled();
+    err.mockRestore();
+  });
+
+  it("deletes the covers of books removed by path", async () => {
+    const a = await addFavoriteBook("/b/s/a.zip");
+    const b = await addFavoriteBook("/b/s/c.zip");
+    const other = await addFavoriteBook("/b/other.zip");
+    await removeFavoriteBooksAt(["/b/s"]);
+    expect(deleteCover).toHaveBeenCalledWith(a.id);
+    expect(deleteCover).toHaveBeenCalledWith(b.id);
+    expect(deleteCover).not.toHaveBeenCalledWith(other.id);
+  });
+
+  it("still removes books by path when deleting a cover fails", async () => {
+    await addFavoriteBook("/b/s/a.zip");
+    vi.mocked(deleteCover).mockRejectedValueOnce(new Error("boom"));
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await removeFavoriteBooksAt(["/b/s"])).toBe(1);
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
+  });
+
+  it("creates a cover only when a new book is registered", async () => {
+    const a = await addFavoriteBook("/b/a.zip");
+    await addFavoriteBook("/b/a.zip");
+    expect(createCover).toHaveBeenCalledTimes(1);
+    expect(createCover).toHaveBeenCalledWith(a.id, "/b/a.zip");
+  });
+
+  it("keeps the registration when creating the cover fails", async () => {
+    vi.mocked(createCover).mockRejectedValueOnce(new Error("boom"));
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const a = await addFavoriteBook("/b/a.zip");
+    await vi.waitFor(() => expect(err).toHaveBeenCalled());
+    expect(await findFavoriteBook("/b/a.zip")).not.toBeNull();
+    expect(a.path).toBe("/b/a.zip");
     err.mockRestore();
   });
 

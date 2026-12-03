@@ -6,6 +6,7 @@ import {
   parseFavoriteBook,
 } from "../utils/favoriteBooks";
 import { isSameOrInside } from "../utils/paths";
+import { createCover } from "./coverSource";
 import { deleteCover } from "./covers";
 import { getStore } from "./store";
 
@@ -51,6 +52,8 @@ export async function addFavoriteBook(path: string): Promise<FavoriteBook> {
   const book: FavoriteBook = { id: crypto.randomUUID(), path, addedAt: Date.now() };
   await store.set(BOOK_PREFIX + book.id, { path: book.path, addedAt: book.addedAt });
   await emitFavoriteBooksChanged();
+  // 表紙は待たずに作る。失敗しても登録は成功のまま
+  createCover(book.id, path).catch((e) => console.error("Failed to create cover:", e));
   return book;
 }
 
@@ -60,20 +63,27 @@ async function deleteBook(id: string): Promise<void> {
   await store.delete(PROGRESS_PREFIX + id);
 }
 
-export async function removeFavoriteBook(id: string): Promise<void> {
-  await deleteBook(id);
+async function deleteCoverQuietly(id: string): Promise<void> {
   try {
     await deleteCover(id);
   } catch (e) {
     console.error("Failed to delete cover:", e);
   }
+}
+
+export async function removeFavoriteBook(id: string): Promise<void> {
+  await deleteBook(id);
+  await deleteCoverQuietly(id);
   await emitFavoriteBooksChanged();
 }
 
 /** paths それぞれのパス自身か、その下にある登録を外し、外した数を返す。 */
 export async function removeFavoriteBooksAt(paths: string[]): Promise<number> {
   const targets = (await readBooks()).filter((b) => paths.some((p) => isSameOrInside(p, b.path)));
-  for (const book of targets) await deleteBook(book.id);
+  for (const book of targets) {
+    await deleteBook(book.id);
+    await deleteCoverQuietly(book.id);
+  }
   if (targets.length > 0) await emitFavoriteBooksChanged();
   return targets.length;
 }

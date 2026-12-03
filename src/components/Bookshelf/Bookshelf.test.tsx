@@ -8,7 +8,7 @@ import { Bookshelf } from "./Bookshelf";
 const COVER = "data:image/jpeg;base64,AAAA";
 
 const shelfItem = (name: string, overrides: Partial<ShelfItem> = {}): ShelfItem => ({
-  book: { id: `id-${name}`, path: `/m/${name}.zip`, addedAt: 1 },
+  book: { id: `id-${name}`, path: `/m/${name}.zip`, addedAt: 1, coverFailures: 0 },
   progress: null,
   exists: true,
   cover: COVER,

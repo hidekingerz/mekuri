@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readCover } from "../api/covers";
 import { existingFiles } from "../api/directory";
-import { listFavoriteBooks, onFavoriteBooksChanged } from "../api/favoriteBooks";
+import {
+  listFavoriteBooks,
+  onFavoriteBooksChanged,
+  regenerateMissingCovers,
+} from "../api/favoriteBooks";
 import { onFileChanged } from "../api/fileEvents";
 import { onWindowFocused } from "../api/windowFocus";
 import { type BookProgress, type FavoriteBook, sortShelf } from "../utils/favoriteBooks";
@@ -16,12 +20,14 @@ export type ShelfItem = {
 /** 続けて届いた読み直しのきっかけ（変更通知・ファイルの変化・前面に来た）を 1 回にまとめる待ち時間 */
 const RELOAD_DELAY_MS = 150;
 
-async function coverOrNull(id: string): Promise<string | null> {
+/** missing は表紙の画像が無いこと（読み込めなかっただけなら false。作り直さない） */
+async function loadCover(id: string): Promise<{ cover: string | null; missing: boolean }> {
   try {
-    return await readCover(id);
+    const cover = await readCover(id);
+    return { cover, missing: cover === null };
   } catch (err) {
     console.error("Failed to read cover:", err);
-    return null;
+    return { cover: null, missing: false };
   }
 }
 
@@ -52,17 +58,22 @@ export function useFavoriteBooks(reloadTrigger: number): {
         listed.map(async (entry) => {
           const { id, path } = entry.book;
           const cached = covers.get(id);
-          const cover = cached?.path === path ? cached.cover : await coverOrNull(id);
-          return { ...entry, exists: existing.has(path), cover };
+          const { cover, missing } =
+            cached?.path === path ? { cover: cached.cover, missing: false } : await loadCover(id);
+          return { ...entry, exists: existing.has(path), cover, missing };
         }),
       );
       if (requestId !== requestIdRef.current) return;
+      // 登録したときに表紙を作れなかった（作り終える前にアプリを閉じた、など）本は、ここで作り直す
+      regenerateMissingCovers(
+        resolved.filter((item) => item.missing && item.exists).map((item) => item.book),
+      );
       covers.clear();
       for (const item of resolved) {
         if (item.cover !== null)
           covers.set(item.book.id, { path: item.book.path, cover: item.cover });
       }
-      setItems(sortShelf(resolved));
+      setItems(sortShelf(resolved.map(({ missing: _, ...item }) => item)));
       setLoaded(true);
     } catch (err) {
       console.error("Failed to load favorite books:", err);

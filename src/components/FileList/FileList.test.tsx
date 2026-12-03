@@ -384,7 +384,7 @@ describe("bookshelf and recent folders", () => {
     location: ["m"],
   };
   const shelfBook: ShelfItem = {
-    book: { id: "id-1", path: "/m/海辺の工房.zip", addedAt: 1 },
+    book: { id: "id-1", path: "/m/海辺の工房.zip", addedAt: 1, coverFailures: 0 },
     progress: null,
     exists: true,
     cover: null,

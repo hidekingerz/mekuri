@@ -26,7 +26,7 @@ const mockedRemove = vi.mocked(removeFavoriteBook);
 const mockedListen = vi.mocked(onFavoriteBooksChanged);
 
 const PATH = "/books/a.zip";
-const BOOK: FavoriteBook = { id: "b1", path: PATH, addedAt: 1 };
+const BOOK: FavoriteBook = { id: "b1", path: PATH, addedAt: 1, coverFailures: 0 };
 const VIEW = { firstPage: 27, isLastSpread: false, pageCount: 196, entry: null };
 
 let notifyChanged: () => void = () => {};
@@ -195,7 +195,7 @@ describe("useBookProgress", () => {
       initialProps: { path: PATH },
     });
     await waitFor(() => expect(result.current.ready).toBe(true));
-    const other: FavoriteBook = { id: "b2", path: "/books/b.zip", addedAt: 2 };
+    const other: FavoriteBook = { id: "b2", path: "/books/b.zip", addedAt: 2, coverFailures: 0 };
     let resolve: (v: { book: FavoriteBook; progress: null }) => void = () => {};
     mockedFind.mockReturnValue(
       new Promise((r) => {

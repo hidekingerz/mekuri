@@ -3,7 +3,11 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readCover } from "../api/covers";
 import { existingFiles } from "../api/directory";
-import { listFavoriteBooks, onFavoriteBooksChanged } from "../api/favoriteBooks";
+import {
+  listFavoriteBooks,
+  onFavoriteBooksChanged,
+  regenerateMissingCovers,
+} from "../api/favoriteBooks";
 import { onFileChanged } from "../api/fileEvents";
 import { onWindowFocused } from "../api/windowFocus";
 import { useFavoriteBooks } from "./useFavoriteBooks";
@@ -11,6 +15,7 @@ import { useFavoriteBooks } from "./useFavoriteBooks";
 vi.mock("../api/favoriteBooks", () => ({
   listFavoriteBooks: vi.fn(),
   onFavoriteBooksChanged: vi.fn(),
+  regenerateMissingCovers: vi.fn(),
 }));
 vi.mock("../api/covers", () => ({ readCover: vi.fn() }));
 vi.mock("../api/directory", () => ({ existingFiles: vi.fn() }));
@@ -18,7 +23,7 @@ vi.mock("../api/fileEvents", () => ({ onFileChanged: vi.fn() }));
 vi.mock("../api/windowFocus", () => ({ onWindowFocused: vi.fn() }));
 
 const book = (id: string, path: string, addedAt: number) => ({
-  book: { id, path, addedAt },
+  book: { id, path, addedAt, coverFailures: 0 },
   progress: null,
 });
 
@@ -68,6 +73,27 @@ describe("useFavoriteBooks", () => {
     expect(result.current.items).toHaveLength(1);
     expect(result.current.items[0].exists).toBe(false);
     expect(result.current.paths.has("/m/a.zip")).toBe(true);
+  });
+
+  it("asks to create the covers that are missing, only for books whose file exists", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(listFavoriteBooks).mockResolvedValue([
+      book("has", "/m/has.zip", 1),
+      book("none", "/m/none.zip", 2),
+      book("gone", "/m/gone.zip", 3),
+      book("broken", "/m/broken.zip", 4),
+    ]);
+    vi.mocked(existingFiles).mockImplementation(async (paths) =>
+      paths.filter((p) => p !== "/m/gone.zip"),
+    );
+    vi.mocked(readCover).mockImplementation(async (id) => {
+      if (id === "broken") throw new Error("boom");
+      return id === "has" ? "data:cover-has" : null;
+    });
+    const { result } = renderHook(() => useFavoriteBooks(0));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(regenerateMissingCovers).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(regenerateMissingCovers).mock.calls[0][0].map((b) => b.id)).toEqual(["none"]);
   });
 
   it("falls back to no cover when reading it fails", async () => {
@@ -152,7 +178,7 @@ describe("useFavoriteBooks", () => {
       readAt: 5,
     };
     vi.mocked(listFavoriteBooks).mockResolvedValue([
-      { book: { id: "b1", path: "/m/a.zip", addedAt: 1 }, progress },
+      { book: { id: "b1", path: "/m/a.zip", addedAt: 1, coverFailures: 0 }, progress },
     ]);
     await act(async () => notifyFocused());
     await waitFor(() => expect(result.current.items[0].progress).toEqual(progress));

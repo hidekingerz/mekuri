@@ -134,6 +134,7 @@ describe("sortShelf", () => {
     id,
     path: `/${id}.zip`,
     addedAt,
+    coverFailures: 0,
   });
   it("orders by readAt, falling back to addedAt, newest first", () => {
     const items = [
@@ -200,15 +201,28 @@ describe("parseFavoriteBook", () => {
       id: "x",
       path: "/a.zip",
       addedAt: 3,
+      coverFailures: 0,
+    }));
+  it("reads the number of failed cover attempts", () =>
+    expect(parseFavoriteBook("x", { path: "/a.zip", addedAt: 3, coverFailures: 2 })).toEqual({
+      id: "x",
+      path: "/a.zip",
+      addedAt: 3,
+      coverFailures: 2,
     }));
   it("drops other values", () => {
     expect(parseFavoriteBook("x", { path: 1, addedAt: 3 })).toBeNull();
     expect(parseFavoriteBook("x", null)).toBeNull();
   });
+  it("drops a registration whose cover failure count is not a non-negative integer", () => {
+    for (const coverFailures of [-1, 1.5, "2", null, Number.NaN]) {
+      expect(parseFavoriteBook("x", { path: "/a.zip", addedAt: 3, coverFailures })).toBeNull();
+    }
+  });
 });
 
 describe("bookTitle", () => {
-  const b = (path: string): FavoriteBook => ({ id: "i", path, addedAt: 1 });
+  const b = (path: string): FavoriteBook => ({ id: "i", path, addedAt: 1, coverFailures: 0 });
   it("strips directory and the outer extension", () =>
     expect(bookTitle(b("/dir/海辺の工房 第3巻.CBZ"), null)).toBe("海辺の工房 第3巻"));
   it("appends the nested entry with its extension", () =>

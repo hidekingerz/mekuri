@@ -1,4 +1,5 @@
-export type FavoriteBook = { id: string; path: string; addedAt: number };
+/** coverFailures は表紙を作れなかった回数（保存値に無ければ 0） */
+export type FavoriteBook = { id: string; path: string; addedAt: number; coverFailures: number };
 
 /** page は 0 始まり。entry はネストの中のアーカイブ名で、ふつうの本は null */
 export type BookPosition = {
@@ -40,9 +41,10 @@ function baseName(path: string): string {
 
 export function parseFavoriteBook(id: string, value: unknown): FavoriteBook | null {
   if (!isRecord(value)) return null;
-  const { path, addedAt } = value;
+  const { path, addedAt, coverFailures = 0 } = value;
   if (typeof path !== "string" || typeof addedAt !== "number") return null;
-  return { id, path, addedAt };
+  if (!Number.isInteger(coverFailures) || (coverFailures as number) < 0) return null;
+  return { id, path, addedAt, coverFailures: coverFailures as number };
 }
 
 function parsePosition(value: unknown): BookPosition | null {

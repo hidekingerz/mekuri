@@ -7,6 +7,7 @@ import {
   addFavoriteBooks,
   findFavoriteBook,
   listFavoriteBooks,
+  regenerateMissingCovers,
   relocateFavoriteBook,
   removeFavoriteBook,
   removeFavoriteBooks,
@@ -383,5 +384,126 @@ describe("cover creation notifications", () => {
     await flush();
     expect(emit).not.toHaveBeenCalled();
     expect(deleteCover).toHaveBeenCalledWith(a.id);
+  });
+});
+
+describe("regenerating missing covers", () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const stored = (id: string) => store.get(`favoriteBook:${id}`) as Record<string, unknown>;
+  const booksOf = async () => (await listFavoriteBooks()).map((x) => x.book);
+
+  /** 表紙づくりを失敗させて登録し、失敗の数が書かれるまで待つ */
+  async function addWithFailedCover(path: string) {
+    vi.mocked(createCover).mockRejectedValueOnce(new Error("boom"));
+    const book = await addFavoriteBook(path);
+    await vi.waitFor(() => expect(stored(book.id).coverFailures).toBe(1));
+    return book;
+  }
+
+  // 失敗させる表紙づくりのエラーの記録は黙らせる
+  let quiet: { mockRestore: () => void };
+  beforeEach(() => {
+    quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => quiet.mockRestore());
+
+  it("counts a failed cover attempt in the registration, keeping its other fields", async () => {
+    const a = await addWithFailedCover("/b/a.zip");
+    expect(stored(a.id)).toEqual({ path: "/b/a.zip", addedAt: a.addedAt, coverFailures: 1 });
+    expect((await findFavoriteBook("/b/a.zip"))?.book.coverFailures).toBe(1);
+  });
+
+  it("creates covers for books without one and notifies after each", async () => {
+    store.set("favoriteBook:regen-1", { path: "/b/r1.zip", addedAt: 1 });
+    store.set("favoriteBook:regen-2", { path: "/b/r2.zip", addedAt: 2, coverFailures: 2 });
+    regenerateMissingCovers(await booksOf());
+    await vi.waitFor(() => expect(emit).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(createCover).mock.calls).toEqual([
+      ["regen-1", "/b/r1.zip"],
+      ["regen-2", "/b/r2.zip"],
+    ]);
+  });
+
+  it("does not try a book whose cover failed three times", async () => {
+    store.set("favoriteBook:capped-1", { path: "/b/c.zip", addedAt: 1, coverFailures: 3 });
+    regenerateMissingCovers(await booksOf());
+    await flush();
+    expect(createCover).not.toHaveBeenCalled();
+  });
+
+  it("stops at three failures across launches", async () => {
+    vi.mocked(createCover).mockRejectedValue(new Error("boom"));
+    store.set("favoriteBook:capped-2", { path: "/b/c.zip", addedAt: 1, coverFailures: 2 });
+    regenerateMissingCovers(await booksOf());
+    await vi.waitFor(() => expect(stored("capped-2").coverFailures).toBe(3));
+    expect(createCover).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not try again in the same run after a failure", async () => {
+    const a = await addWithFailedCover("/b/a.zip");
+    regenerateMissingCovers(await booksOf());
+    regenerateMissingCovers(await booksOf());
+    await flush();
+    expect(createCover).toHaveBeenCalledTimes(1);
+    expect(stored(a.id).coverFailures).toBe(1);
+  });
+
+  it("does not queue a book that is already queued or being created", async () => {
+    const finishes = holdCovers();
+    const [a, b] = await addFavoriteBooks(["/b/a.zip", "/b/b.zip"]);
+    await vi.waitFor(() => expect(createCover).toHaveBeenCalledTimes(1));
+    regenerateMissingCovers(await booksOf());
+    finishes[0]();
+    await vi.waitFor(() => expect(createCover).toHaveBeenCalledTimes(2));
+    finishes[1]();
+    await flush();
+    expect(vi.mocked(createCover).mock.calls.map(([id]) => id)).toEqual([a.id, b.id]);
+  });
+
+  it("resets the failure count when the book is relocated, and tries it again", async () => {
+    const a = await addWithFailedCover("/b/a.zip");
+    store.set(`favoriteBook:${a.id}`, { ...stored(a.id), coverFailures: 3 });
+    await relocateFavoriteBook("/b/a.zip", "/c/a.zip");
+    expect((await findFavoriteBook("/c/a.zip"))?.book.coverFailures).toBe(0);
+    regenerateMissingCovers(await booksOf());
+    await vi.waitFor(() => expect(createCover).toHaveBeenCalledTimes(2));
+    expect(createCover).toHaveBeenLastCalledWith(a.id, "/c/a.zip");
+  });
+
+  it("does not bring back a book removed while its cover was being created", async () => {
+    let fail: (e: Error) => void = () => {};
+    vi.mocked(createCover).mockImplementationOnce(
+      () =>
+        new Promise<void>((_, reject) => {
+          fail = reject;
+        }),
+    );
+    const a = await addFavoriteBook("/b/a.zip");
+    await vi.waitFor(() => expect(createCover).toHaveBeenCalled());
+    await removeFavoriteBook(a.id);
+    fail(new Error("boom"));
+    await flush();
+    await flush();
+    expect(store.has(`favoriteBook:${a.id}`)).toBe(false);
+  });
+
+  it("does not count a failure against a book relocated while its cover was being created", async () => {
+    let fail: (e: Error) => void = () => {};
+    vi.mocked(createCover).mockImplementationOnce(
+      () =>
+        new Promise<void>((_, reject) => {
+          fail = reject;
+        }),
+    );
+    const a = await addFavoriteBook("/b/a.zip");
+    await vi.waitFor(() => expect(createCover).toHaveBeenCalled());
+    await relocateFavoriteBook("/b/a.zip", "/c/a.zip");
+    fail(new Error("boom"));
+    await flush();
+    await flush();
+    expect(stored(a.id)).toEqual({ path: "/c/a.zip", addedAt: a.addedAt });
+    regenerateMissingCovers(await booksOf());
+    await vi.waitFor(() => expect(createCover).toHaveBeenCalledTimes(2));
+    expect(createCover).toHaveBeenLastCalledWith(a.id, "/c/a.zip");
   });
 });

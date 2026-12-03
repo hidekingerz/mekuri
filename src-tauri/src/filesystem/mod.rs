@@ -1,6 +1,8 @@
 //! ファイルシステム操作の純粋ロジック。Tauri に依存せず、単体テスト可能。
 //! Tauri コマンドからの呼び出しは `commands::fs` が担当する。
 
+pub mod covers;
+
 use crate::archive;
 use crate::natural_order;
 use base64::Engine;
@@ -329,10 +331,31 @@ pub fn existing_dirs(paths: &[PathBuf]) -> Vec<PathBuf> {
     paths.iter().filter(|p| p.is_dir()).cloned().collect()
 }
 
+/// 渡したパスのうち、いまファイルとして存在するものだけを順序を保って返す。
+pub fn existing_files(paths: &[PathBuf]) -> Vec<PathBuf> {
+    paths.iter().filter(|p| p.is_file()).cloned().collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn existing_files_keeps_only_present_files_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.zip");
+        let b = dir.path().join("b.pdf");
+        let folder = dir.path().join("d");
+        fs::write(&a, b"x").unwrap();
+        fs::write(&b, b"x").unwrap();
+        fs::create_dir(&folder).unwrap();
+        let missing = dir.path().join("gone.zip");
+        assert_eq!(
+            existing_files(&[b.clone(), missing, folder, a.clone()]),
+            vec![b, a]
+        );
+    }
 
     #[test]
     fn existing_dirs_keeps_only_present_folders_in_order() {

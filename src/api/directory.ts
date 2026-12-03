@@ -82,6 +82,12 @@ export async function countFiles(path: string): Promise<number> {
   return invoke<number>("count_files", { path });
 }
 
+/** 渡したパスのうち、いまファイルとして存在するものだけを返す。 */
+export async function existingFiles(paths: string[]): Promise<string[]> {
+  if (paths.length === 0) return [];
+  return invoke<string[]>("existing_files", { paths });
+}
+
 /** 渡したパスのうち、いまフォルダとして存在するものだけを返す。 */
 export async function existingDirs(paths: string[]): Promise<string[]> {
   if (paths.length === 0) return [];

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BookProgress } from "../utils/favoriteBooks";
+import { deleteCover } from "./covers";
 import {
   addFavoriteBook,
   findFavoriteBook,
@@ -28,6 +29,8 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: async () => () => {},
 }));
 
+vi.mock("./covers", () => ({ deleteCover: vi.fn(async () => {}) }));
+
 const prog = (page: number): BookProgress => ({
   position: { page, pageCount: 20, entry: null },
   finished: false,
@@ -37,6 +40,7 @@ const prog = (page: number): BookProgress => ({
 beforeEach(() => {
   store.clear();
   emit.mockClear();
+  vi.mocked(deleteCover).mockReset();
 });
 
 describe("favorite books store", () => {
@@ -74,6 +78,7 @@ describe("favorite books store", () => {
     await saveBookProgress(a.id, prog(5));
     await relocateFavoriteBook("/b/a.zip", "/c/a.zip");
     expect((await findFavoriteBook("/c/a.zip"))?.progress?.position?.page).toBe(5);
+    expect((await findFavoriteBook("/c/a.zip"))?.book.addedAt).toBe(a.addedAt);
     expect(await findFavoriteBook("/b/a.zip")).toBeNull();
   });
 
@@ -91,6 +96,22 @@ describe("favorite books store", () => {
     expect(await removeFavoriteBooksAt(["/b/s"])).toBe(2);
     const paths = (await listFavoriteBooks()).map((x) => x.book.path).sort();
     expect(paths).toEqual(["/b/other.zip", "/b/sx.zip"]);
+  });
+
+  it("deletes the cover when a book is removed", async () => {
+    const a = await addFavoriteBook("/b/a.zip");
+    await removeFavoriteBook(a.id);
+    expect(deleteCover).toHaveBeenCalledWith(a.id);
+  });
+
+  it("still removes the book when deleting the cover fails", async () => {
+    const a = await addFavoriteBook("/b/a.zip");
+    vi.mocked(deleteCover).mockRejectedValueOnce(new Error("boom"));
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    await removeFavoriteBook(a.id);
+    expect(await findFavoriteBook("/b/a.zip")).toBeNull();
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
   });
 
   it("notifies on add, remove and relocate but not on saving progress", async () => {

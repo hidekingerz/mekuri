@@ -116,6 +116,7 @@
     list.sort((a, b) =>
       a.is_dir !== b.is_dir ? (a.is_dir ? -1 : 1) : naturalCompare(a.name, b.name),
     );
+  const covers = new Map();
   const isDir = (p) => p in tree;
   const parent = (p) => p.slice(0, p.lastIndexOf("/"));
   const base = (p) => p.slice(p.lastIndexOf("/") + 1);
@@ -273,6 +274,16 @@
               .filter((e) => e.is_dir || e.is_archive || e.is_pdf),
           );
         }
+        case "existing_files":
+          return args.paths.filter(isFile);
+        case "save_cover":
+          covers.set(args.id, `data:image/jpeg;base64,${args.data}`);
+          return null;
+        case "read_cover":
+          return covers.get(args.id) ?? null;
+        case "delete_cover":
+          covers.delete(args.id);
+          return null;
         case "existing_dirs":
           return args.paths.filter(isDir);
         case "count_files":

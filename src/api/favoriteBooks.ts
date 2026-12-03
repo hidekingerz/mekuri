@@ -6,6 +6,7 @@ import {
   parseFavoriteBook,
 } from "../utils/favoriteBooks";
 import { isSameOrInside } from "../utils/paths";
+import { deleteCover } from "./covers";
 import { getStore } from "./store";
 
 const BOOK_PREFIX = "favoriteBook:";
@@ -61,6 +62,11 @@ async function deleteBook(id: string): Promise<void> {
 
 export async function removeFavoriteBook(id: string): Promise<void> {
   await deleteBook(id);
+  try {
+    await deleteCover(id);
+  } catch (e) {
+    console.error("Failed to delete cover:", e);
+  }
   await emitFavoriteBooksChanged();
 }
 

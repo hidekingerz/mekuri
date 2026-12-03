@@ -132,7 +132,7 @@ export function Bookshelf({ items, onOpen, onRemove, onRelocate }: BookshelfProp
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: keyboard shortcuts for the shelf
-    <div className="bookshelf" onKeyDown={handleKeyDown}>
+    <div className="bookshelf" tabIndex={-1} onKeyDown={handleKeyDown}>
       <ul className="bookshelf__grid" aria-label="お気に入りの本" ref={gridRef}>
         {items.map((item) => {
           const { book, progress, exists, cover } = item;

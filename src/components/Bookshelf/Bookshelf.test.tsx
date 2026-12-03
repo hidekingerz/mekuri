@@ -124,6 +124,19 @@ describe("Bookshelf", () => {
     expect(selectedNames()).toEqual([]);
   });
 
+  it("keeps keys working when the shelf container itself has focus (WebKit does not focus a clicked button)", async () => {
+    const user = renderShelf([inProgress, finished, missing]);
+    const container = screen.getByRole("list", { name: "お気に入りの本" })
+      .parentElement as HTMLElement;
+    expect(container.getAttribute("tabindex")).toBe("-1");
+    container.focus();
+    expect(document.activeElement).toBe(container);
+    await user.keyboard("{Meta>}a{/Meta}");
+    expect(selectedNames()).toEqual(["海辺の工房", "旅する植物図鑑", "古い設計メモ"]);
+    await user.keyboard("{Escape}");
+    expect(selectedNames()).toEqual([]);
+  });
+
   it("moves the selection with the arrow keys", async () => {
     const user = renderShelf([inProgress, finished, missing]);
     await user.click(book("海辺の工房"));

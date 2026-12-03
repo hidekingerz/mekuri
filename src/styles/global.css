@@ -476,7 +476,7 @@ body {
   justify-content: center;
   height: 100%;
   padding: 10px;
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-size: 12px;
   line-height: 1.4;
   text-align: center;

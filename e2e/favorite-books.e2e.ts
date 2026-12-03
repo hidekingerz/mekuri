@@ -1,0 +1,326 @@
+import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
+import { expect, PORTRAIT, pagesOf, test } from "./helpers";
+
+const DAY = 24 * 60 * 60 * 1000;
+const now = Date.now();
+
+/** settings.json のキーの値（モックの store から読む）。 */
+function stored(page: Page, key: string): Promise<unknown> {
+  return page.evaluate(
+    (k) => (window as unknown as { __MOCK_STORE__: Record<string, unknown> }).__MOCK_STORE__[k],
+    key,
+  );
+}
+
+/** settings.json にある、お気に入りの本のキー（`favoriteBook:<id>`）の数。 */
+function bookKeys(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    Object.keys(
+      (window as unknown as { __MOCK_STORE__: Record<string, unknown> }).__MOCK_STORE__,
+    ).filter((k) => k.startsWith("favoriteBook:")),
+  );
+}
+
+/** axe の違反のうち、重大度が serious 以上のもの。 */
+async function seriousViolations(page: Page) {
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"])
+    .analyze();
+  return results.violations
+    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
+}
+
+const book = (path: string, addedAt = now - DAY) => ({ path, addedAt });
+const progress = (page: number, pageCount: number, readAt = now - DAY) => ({
+  position: { page, pageCount, entry: null },
+  finished: false,
+  readAt,
+});
+
+test.describe("メインウィンドウの本棚", () => {
+  test("ファイル一覧から登録すると、本棚に書名と表紙が出る", async ({ main }) => {
+    await main.openAuthorA();
+    await main.file("a1.zip").click({ button: "right" });
+    await main.menuItem("お気に入りの本に登録").click();
+    await expect(main.file("a1.zip").getByRole("img", { name: "お気に入りの本" })).toBeVisible();
+
+    await main.page.getByRole("button", { name: "本", exact: true }).click();
+    const shelf = main.page.getByRole("list", { name: "お気に入りの本" });
+    await expect(shelf).toContainText("a1");
+    await expect(shelf.locator(".bookshelf__image")).toBeVisible();
+    expect(await bookKeys(main.page)).toHaveLength(1);
+
+    await main.page.getByRole("button", { name: "本", exact: true }).click();
+    await main.file("a1.zip").click({ button: "right" });
+    await expect(main.menuItem("お気に入りの本から外す")).toBeVisible();
+  });
+
+  test("本が 1 冊も登録されていないときは、最近開いたフォルダから始まる", async ({ main }) => {
+    await expect(main.page.getByRole("list", { name: "お気に入りの本" })).toHaveCount(0);
+    await expect(main.page.getByRole("button", { name: "本", exact: true })).toHaveCount(0);
+  });
+
+  test.describe("登録済みの本があるとき", () => {
+    test.use({
+      mockOptions: {
+        rawStore: {
+          "favoriteBook:b1": book("/m/manga/作者A/a1.zip", now - 3 * DAY),
+          "bookProgress:b1": progress(27, 196, now - 2 * DAY),
+          "favoriteBook:b2": book("/m/manga/作者A/gone.zip", now - 5 * DAY),
+          "bookProgress:b2": progress(0, 20, now - 4 * DAY),
+          "favoriteBook:b3": book("/m/manga/作者B/b1.zip", now - 6 * DAY),
+          "bookProgress:b3": { position: progress(9, 10).position, finished: true, readAt: now },
+        },
+      },
+    });
+
+    test("何も選んでいない最初の画面に本棚が出て、位置・読了・見つかりませんを示す", async ({
+      main,
+    }) => {
+      const shelf = main.page.getByRole("list", { name: "お気に入りの本" });
+      await expect(shelf).toBeVisible();
+      const items = shelf.getByRole("listitem");
+      await expect(items).toHaveCount(3);
+      // 最後に読んだ順
+      await expect(items.nth(0)).toContainText("b1");
+      await expect(items.nth(0)).toContainText("読了");
+      await expect(items.nth(1)).toContainText("a1");
+      await expect(items.nth(1)).toContainText("28 / 196");
+      await expect(items.nth(2)).toContainText("gone");
+      await expect(items.nth(2)).toContainText("見つかりません");
+      expect(await seriousViolations(main.page)).toEqual([]);
+    });
+
+    test("見つからない本は、メニューから外せる", async ({ main }) => {
+      const shelf = main.page.getByRole("list", { name: "お気に入りの本" });
+      await shelf.getByRole("listitem").filter({ hasText: "gone" }).click({ button: "right" });
+      await expect(main.menuItem("場所を選び直す")).toBeVisible();
+      await main.menuItem("お気に入りの本から外す").click();
+      await expect(shelf.getByRole("listitem")).toHaveCount(2);
+      await expect(shelf).not.toContainText("gone");
+      expect(await stored(main.page, "favoriteBook:b2")).toBeUndefined();
+      expect(await stored(main.page, "bookProgress:b2")).toBeUndefined();
+    });
+
+    test("見つかる本のメニューには「場所を選び直す」が出ない", async ({ main }) => {
+      const shelf = main.page.getByRole("list", { name: "お気に入りの本" });
+      await shelf.getByRole("listitem").filter({ hasText: "28 / 196" }).click({ button: "right" });
+      await expect(main.menuItem("お気に入りの本から外す")).toBeVisible();
+      await expect(main.menuItem("場所を選び直す")).toHaveCount(0);
+    });
+
+    test("表紙を押すと、ビューワーで開く", async ({ main }) => {
+      await main.page.getByRole("button", { name: /28 \/ 196/ }).click();
+      await expect.poll(() => main.openedViewers()).toHaveLength(1);
+      expect((await main.openedViewers())[0].name).toBe("a1.zip");
+    });
+
+    test("ファイルをドラッグで移すと、登録は新しい場所に付き替わり、位置も残る", async ({
+      main,
+    }) => {
+      await main.openAuthorA();
+      await main.file("a1.zip").dragTo(main.treeNode("作者B"));
+      await expect(main.file("a1.zip")).toHaveCount(0);
+      expect(await main.folderContents("/m/manga/作者B")).toContain("a1.zip");
+
+      await main.page.getByRole("button", { name: "本", exact: true }).click();
+      const moved = main.page
+        .getByRole("list", { name: "お気に入りの本" })
+        .getByRole("listitem")
+        .filter({ hasText: "28 / 196" });
+      await expect(moved).toBeVisible();
+      await expect(moved).not.toContainText("見つかりません");
+      expect(await stored(main.page, "favoriteBook:b1")).toMatchObject({
+        path: "/m/manga/作者B/a1.zip",
+      });
+      expect(await stored(main.page, "bookProgress:b1")).toMatchObject({
+        position: { page: 27, pageCount: 196 },
+      });
+    });
+
+    test("登録済みのファイルをゴミ箱へ移すと、確認に一文が出て、本棚から消える", async ({
+      main,
+    }) => {
+      await main.openAuthorA();
+      await main.file("a1.zip").click();
+      await main.page.keyboard.press("Delete");
+      await expect(main.dialog()).toContainText("お気に入りの本 1 冊の登録も外します");
+      await main.confirmTrash();
+      await expect(main.file("a1.zip")).toHaveCount(0);
+
+      await main.page.getByRole("button", { name: "本", exact: true }).click();
+      const shelf = main.page.getByRole("list", { name: "お気に入りの本" });
+      await expect(shelf.getByRole("listitem")).toHaveCount(2);
+      await expect(shelf).not.toContainText("28 / 196");
+      expect(await stored(main.page, "favoriteBook:b1")).toBeUndefined();
+      expect(await stored(main.page, "bookProgress:b1")).toBeUndefined();
+    });
+
+    test("登録していないファイルの確認には、その一文が出ない", async ({ main }) => {
+      await main.openAuthorA();
+      await main.file("a2.zip").click();
+      await main.page.keyboard.press("Delete");
+      await expect(main.dialog()).toBeVisible();
+      await expect(main.dialog()).not.toContainText("お気に入りの本");
+    });
+  });
+});
+
+test.describe("ビューワーで続きから読む", () => {
+  const FILE = "/lib/v2.zip";
+  const TREE = { "/lib": ["v1.zip", "v2.zip", "v3.zip", "sub/"], "/lib/sub": [] };
+  const pages40 = pagesOf(Array.from({ length: 40 }, () => PORTRAIT));
+  const base = {
+    tree: TREE,
+    viewerFile: FILE,
+    archives: { [FILE]: pages40, "/lib/sub/v2.zip": pages40 },
+  };
+
+  test.describe("位置が保存されているとき", () => {
+    test.use({
+      mockOptions: {
+        ...base,
+        rawStore: {
+          "favoriteBook:b1": book(FILE),
+          "bookProgress:b1": progress(27, 40),
+        },
+      },
+    });
+
+    test("保存したページから開き、知らせを出す。「最初から読む」で 1 ページ目へ", async ({
+      viewer,
+    }) => {
+      await expect(viewer.notice()).toHaveCount(0);
+      const resume = viewer.page.getByRole("status").filter({ hasText: "ページから開きました" });
+      await expect(resume).toContainText("28 ページから開きました");
+      await expect.poll(() => viewer.title()).toMatch(/^v2\.zip \[\d+\/21\] - mekuri$/);
+      expect(await viewer.settledPages()).toContain(28);
+      expect(await seriousViolations(viewer.page)).toEqual([]);
+
+      await resume.getByRole("button", { name: "最初から読む" }).click();
+      await expect(resume).toHaveCount(0);
+      await expect(viewer.position()).toHaveText("1 / 21");
+      expect(await viewer.settledPages()).toEqual([1]);
+      await expect.poll(() => viewer.title()).toBe("v2.zip [1/21] - mekuri");
+    });
+
+    test("ページを送ると、位置が保存される", async ({ viewer }) => {
+      await expect(viewer.page.getByText("28 ページから開きました")).toBeVisible();
+      await viewer.page.keyboard.press("Home");
+      await viewer.page.keyboard.press("Space");
+      await expect(viewer.position()).toHaveText("2 / 21");
+      await expect
+        .poll(async () => (await stored(viewer.page, "bookProgress:b1")) as { position: unknown })
+        .toMatchObject({ position: { page: 1, pageCount: 40, entry: null }, finished: false });
+    });
+  });
+
+  test.describe("読了の本", () => {
+    test.use({
+      mockOptions: {
+        ...base,
+        rawStore: {
+          "favoriteBook:b1": book(FILE),
+          "bookProgress:b1": { position: progress(39, 40).position, finished: true, readAt: now },
+        },
+      },
+    });
+
+    test("表紙から開き、知らせは出さない", async ({ viewer }) => {
+      await expect(viewer.position()).toHaveText("1 / 21");
+      await expect(viewer.page.getByText("ページから開きました")).toHaveCount(0);
+    });
+  });
+
+  test.describe("最後の見開きまで読む", () => {
+    test.use({
+      mockOptions: {
+        ...base,
+        rawStore: { "favoriteBook:b1": book(FILE), "bookProgress:b1": progress(10, 40) },
+      },
+    });
+
+    test("読了になり、次に開くときは表紙から始まる", async ({ viewer }) => {
+      await expect(viewer.page.getByText("11 ページから開きました")).toBeVisible();
+      await viewer.page.keyboard.press("End");
+      await expect(viewer.position()).toHaveText("21 / 21");
+      await expect
+        .poll(async () => (await stored(viewer.page, "bookProgress:b1")) as { finished: boolean })
+        .toMatchObject({ finished: true });
+
+      // 前後のファイルへ移って戻る。読了の本は表紙から開く
+      await viewer.page.keyboard.press("Alt+ArrowDown");
+      await expect.poll(() => viewer.currentFile()).toBe("v3.zip");
+      await viewer.page.keyboard.press("Alt+ArrowUp");
+      await expect.poll(() => viewer.currentFile()).toBe("v2.zip");
+      await expect(viewer.position()).toHaveText("1 / 21");
+      await expect(viewer.page.getByText("ページから開きました")).toHaveCount(0);
+    });
+  });
+
+  test.describe("登録していない本", () => {
+    test.use({ mockOptions: base });
+
+    test("★ で登録すると、そのページが保存される。もう一度押すと外れる", async ({ viewer }) => {
+      await viewer.page.keyboard.press("Space");
+      await viewer.page.keyboard.press("Space");
+      await expect(viewer.position()).toHaveText("3 / 21");
+      await expect(viewer.page.getByText("ページから開きました")).toHaveCount(0);
+
+      await viewer.button("お気に入りの本に登録").click();
+      await expect(viewer.button("お気に入りの本から外す")).toHaveAttribute("aria-pressed", "true");
+      await expect.poll(() => bookKeys(viewer.page)).toHaveLength(1);
+      const [key] = await bookKeys(viewer.page);
+      const id = key.slice("favoriteBook:".length);
+      expect(await stored(viewer.page, key)).toMatchObject({ path: FILE });
+      await expect
+        .poll(() => stored(viewer.page, `bookProgress:${id}`))
+        .toMatchObject({ position: { page: 3, pageCount: 40 }, finished: false });
+
+      await viewer.button("お気に入りの本から外す").click();
+      await expect.poll(() => bookKeys(viewer.page)).toHaveLength(0);
+      expect(await stored(viewer.page, `bookProgress:${id}`)).toBeUndefined();
+    });
+
+    test("右クリックのメニューにも、登録と解除の項目が出る", async ({ viewer }) => {
+      const menu = await viewer.openMenu();
+      expect(menu.some((item) => item.text === "お気に入りの本に登録")).toBe(true);
+      await viewer.chooseMenu("お気に入りの本に登録");
+      await expect.poll(() => bookKeys(viewer.page)).toHaveLength(1);
+      const after = await viewer.openMenu();
+      expect(after.some((item) => item.text === "お気に入りの本から外す")).toBe(true);
+    });
+  });
+
+  test.describe("登録済みの本をビューワーから動かす・消す", () => {
+    test.use({
+      mockOptions: {
+        ...base,
+        rawStore: { "favoriteBook:b1": book(FILE), "bookProgress:b1": progress(10, 40) },
+      },
+    });
+
+    test("移動パネルで動かすと、登録は新しい場所に付き替わる", async ({ viewer }) => {
+      await viewer.button("ファイルを移動").click();
+      await viewer.page.locator(".subfolder-panel__chip", { hasText: "sub" }).click();
+      await expect
+        .poll(() => stored(viewer.page, "favoriteBook:b1"))
+        .toMatchObject({
+          path: "/lib/sub/v2.zip",
+        });
+      expect(await stored(viewer.page, "bookProgress:b1")).toMatchObject({
+        position: { page: 9, pageCount: 40 },
+      });
+    });
+
+    test("ゴミ箱へ移す確認に一文が出て、移すと登録が外れる", async ({ viewer }) => {
+      await viewer.page.keyboard.press("Delete");
+      await expect(viewer.dialog()).toContainText("お気に入りの本 1 冊の登録も外します");
+      await viewer.confirmTrash();
+      await expect.poll(() => stored(viewer.page, "favoriteBook:b1")).toBeUndefined();
+      expect(await stored(viewer.page, "bookProgress:b1")).toBeUndefined();
+    });
+  });
+});

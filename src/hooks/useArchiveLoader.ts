@@ -16,9 +16,17 @@ type ArchiveLoaderState = {
   /** 解析できたが画像もネストしたアーカイブも無い */
   isEmpty: boolean;
   hasNestedCache: boolean;
+  /** 中のアーカイブを選んで開いているときの、その名前。中身が 1 つのときと画像のときは null */
+  selectedEntry: string | null;
 };
 
-export function useArchiveLoader(archivePath: string | null) {
+/**
+ * autoSelect は、中にアーカイブが複数あるときに呼ぶ。名前を返せば、選ぶ画面を出さずにそれを開く。
+ */
+export function useArchiveLoader(
+  archivePath: string | null,
+  autoSelect?: (names: string[]) => string | null,
+) {
   const [effectivePath, setEffectivePath] = useState<string | null>(null);
   const [imageNames, setImageNames] = useState<string[]>([]);
   const [nestedArchives, setNestedArchives] = useState<string[] | null>(null);
@@ -26,6 +34,10 @@ export function useArchiveLoader(archivePath: string | null) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isEmpty, setIsEmpty] = useState(false);
+  const [selectedEntry, setSelectedEntry] = useState<string | null>(null);
+  // ファイルを開いたときに使う。呼ぶ側が毎回作り直しても、読み込みはやり直さない
+  const autoSelectRef = useRef(autoSelect);
+  autoSelectRef.current = autoSelect;
   // 下の状態がどのファイルのものか。ファイルが変わった直後の描画では、まだ前のファイルの
   // 状態が残っているので、そのあいだは読み込み中として扱う
   const [analyzedPath, setAnalyzedPath] = useState<string | null>(null);
@@ -50,6 +62,7 @@ export function useArchiveLoader(archivePath: string | null) {
     setEffectivePath(null);
     setError(null);
     setIsEmpty(false);
+    setSelectedEntry(null);
 
     async function analyze() {
       try {
@@ -68,8 +81,18 @@ export function useArchiveLoader(archivePath: string | null) {
           setImageNames(names);
           setEffectivePath(extractedPath);
         } else if (contents.type === "NestedArchives") {
-          setNestedArchives(contents.names);
           setCachedNestedArchives(contents.names);
+          const picked = autoSelectRef.current?.(contents.names) ?? null;
+          if (picked === null) {
+            setNestedArchives(contents.names);
+            return;
+          }
+          const extractedPath = await extractNestedArchive(path, picked);
+          const names = await listArchiveImages(extractedPath);
+          if (cancelled) return;
+          setImageNames(names);
+          setEffectivePath(extractedPath);
+          setSelectedEntry(picked);
         } else {
           setIsEmpty(true);
         }
@@ -106,6 +129,7 @@ export function useArchiveLoader(archivePath: string | null) {
         setImageNames(names);
         setEffectivePath(extractedPath);
         setNestedArchives(null);
+        setSelectedEntry(nestedName);
       } catch (err) {
         if (stillCurrent()) setError(errorToString(err));
       } finally {
@@ -120,6 +144,7 @@ export function useArchiveLoader(archivePath: string | null) {
       setNestedArchives(cachedNestedArchives);
       setImageNames([]);
       setEffectivePath(null);
+      setSelectedEntry(null);
       // 展開に失敗したあとでも、一覧へ戻って別のものを選べるようにする
       setError(null);
     }
@@ -135,6 +160,7 @@ export function useArchiveLoader(archivePath: string | null) {
         error: null,
         isEmpty: false,
         hasNestedCache: false,
+        selectedEntry: null,
       }
     : {
         effectivePath,
@@ -144,6 +170,7 @@ export function useArchiveLoader(archivePath: string | null) {
         error,
         isEmpty,
         hasNestedCache: cachedNestedArchives !== null,
+        selectedEntry,
       };
 
   return { ...state, selectNestedArchive, backToNestedList };

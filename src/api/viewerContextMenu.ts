@@ -16,11 +16,19 @@ const VIEW_MODE_ITEMS: ReadonlyArray<readonly [ViewMode, string]> = [
   ["fit", "ウィンドウ追従表示"],
 ];
 
-/** ビューワーのネイティブコンテキストメニューを表示する (表示モード・前後ファイル・読み方向・ゴミ箱・閉じる)。 */
+/** お気に入りの本の登録の状態と、登録・解除の切り替え */
+export type ViewerMenuFavorite = { active: boolean; onToggle: () => void };
+
+/**
+ * ビューワーのネイティブコンテキストメニューを表示する
+ * (表示モード・前後ファイル・読み方向・お気に入りの本・ゴミ箱・閉じる)。
+ * favorite が null（登録を調べ終えていない）なら、お気に入りの本の項目は出さない。
+ */
 export async function showViewerContextMenu(
   state: ViewerMenuState | null,
   siblingNav: SiblingNavigation,
   onTrash: () => void,
+  favorite: ViewerMenuFavorite | null,
 ): Promise<void> {
   const { CheckMenuItem, Menu, MenuItem, PredefinedMenuItem } = await import(
     "@tauri-apps/api/menu"
@@ -57,6 +65,16 @@ export async function showViewerContextMenu(
 
   const separator = () => PredefinedMenuItem.new({ item: "Separator" });
 
+  const favoriteItems = favorite
+    ? [
+        await MenuItem.new({
+          text: favorite.active ? "お気に入りの本から外す" : "お気に入りの本に登録",
+          action: favorite.onToggle,
+        }),
+        await separator(),
+      ]
+    : [];
+
   const trashItem = await MenuItem.new({ text: "ゴミ箱に移動", action: onTrash });
   const closeItem = await MenuItem.new({
     text: "ウィンドウを閉じる",
@@ -72,6 +90,7 @@ export async function showViewerContextMenu(
       await separator(),
       directionItem,
       await separator(),
+      ...favoriteItems,
       trashItem,
       await separator(),
       closeItem,

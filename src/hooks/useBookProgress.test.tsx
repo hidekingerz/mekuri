@@ -1,0 +1,175 @@
+// @vitest-environment happy-dom
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  addFavoriteBook,
+  findFavoriteBook,
+  onFavoriteBooksChanged,
+  removeFavoriteBook,
+  saveBookProgress,
+} from "../api/favoriteBooks";
+import type { BookProgress, FavoriteBook } from "../utils/favoriteBooks";
+import { useBookProgress } from "./useBookProgress";
+
+vi.mock("../api/favoriteBooks", () => ({
+  addFavoriteBook: vi.fn(),
+  findFavoriteBook: vi.fn(),
+  onFavoriteBooksChanged: vi.fn(),
+  removeFavoriteBook: vi.fn(),
+  saveBookProgress: vi.fn(),
+}));
+
+const mockedFind = vi.mocked(findFavoriteBook);
+const mockedSave = vi.mocked(saveBookProgress);
+const mockedAdd = vi.mocked(addFavoriteBook);
+const mockedRemove = vi.mocked(removeFavoriteBook);
+const mockedListen = vi.mocked(onFavoriteBooksChanged);
+
+const PATH = "/books/a.zip";
+const BOOK: FavoriteBook = { id: "b1", path: PATH, addedAt: 1 };
+const VIEW = { firstPage: 27, isLastSpread: false, pageCount: 196, entry: null };
+
+let notifyChanged: () => void = () => {};
+
+beforeEach(() => {
+  mockedSave.mockResolvedValue();
+  mockedRemove.mockResolvedValue();
+  mockedListen.mockImplementation(async (listener) => {
+    notifyChanged = listener;
+    return () => {};
+  });
+});
+
+afterEach(() => vi.clearAllMocks());
+
+async function renderReady(path: string | null = PATH) {
+  const hook = renderHook(() => useBookProgress(path));
+  await waitFor(() => expect(hook.result.current.ready).toBe(true));
+  return hook;
+}
+
+/** 保存は順に流すので、呼び出しが届くまで待つ */
+async function flush() {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
+}
+
+describe("useBookProgress", () => {
+  it("is ready with no book for a path that is not registered", async () => {
+    mockedFind.mockResolvedValue(null);
+    const { result } = await renderReady();
+    expect(result.current.book).toBeNull();
+    expect(result.current.progress).toBeNull();
+  });
+
+  it("is not ready before the book is looked up", () => {
+    mockedFind.mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useBookProgress(PATH));
+    expect(result.current.ready).toBe(false);
+  });
+
+  it("returns the progress saved for a registered book", async () => {
+    const progress: BookProgress = {
+      position: { page: 27, pageCount: 196, entry: null },
+      finished: false,
+      readAt: 5,
+    };
+    mockedFind.mockResolvedValue({ book: BOOK, progress });
+    const { result } = await renderReady();
+    expect(result.current.book).toEqual(BOOK);
+    expect(result.current.progress).toEqual(progress);
+  });
+
+  it("saves the first shown page for a registered book", async () => {
+    mockedFind.mockResolvedValue({ book: BOOK, progress: null });
+    const { result } = await renderReady();
+    act(() => result.current.recordView(VIEW));
+    await flush();
+    expect(mockedSave).toHaveBeenCalledWith(
+      "b1",
+      expect.objectContaining({
+        position: { page: 27, pageCount: 196, entry: null },
+        finished: false,
+      }),
+    );
+  });
+
+  it("does not save for a book that is not registered", async () => {
+    mockedFind.mockResolvedValue(null);
+    const { result } = await renderReady();
+    act(() => result.current.recordView(VIEW));
+    await flush();
+    expect(mockedSave).not.toHaveBeenCalled();
+  });
+
+  it("does not clear the finished mark when a finished book opens on the cover", async () => {
+    const progress: BookProgress = {
+      position: { page: 195, pageCount: 196, entry: null },
+      finished: true,
+      readAt: 5,
+    };
+    mockedFind.mockResolvedValue({ book: BOOK, progress });
+    const { result } = await renderReady();
+    act(() => result.current.recordView({ ...VIEW, firstPage: 0 }));
+    await flush();
+    expect(mockedSave).not.toHaveBeenCalled();
+  });
+
+  it("stops saving after the book is removed in another window", async () => {
+    mockedFind.mockResolvedValue({ book: BOOK, progress: null });
+    const { result } = await renderReady();
+    mockedFind.mockResolvedValue(null);
+    await act(async () => notifyChanged());
+    await waitFor(() => expect(result.current.book).toBeNull());
+    act(() => result.current.recordView(VIEW));
+    await flush();
+    expect(mockedSave).not.toHaveBeenCalled();
+  });
+
+  it("saves the current position right away when the book is registered here", async () => {
+    mockedFind.mockResolvedValue(null);
+    mockedAdd.mockResolvedValue(BOOK);
+    const { result } = await renderReady();
+    act(() => result.current.recordView(VIEW));
+    await act(() => result.current.toggleFavorite());
+    await flush();
+    expect(mockedAdd).toHaveBeenCalledWith(PATH);
+    expect(result.current.book).toEqual(BOOK);
+    expect(mockedSave).toHaveBeenCalledWith(
+      "b1",
+      expect.objectContaining({ position: { page: 27, pageCount: 196, entry: null } }),
+    );
+  });
+
+  it("stops saving after the book is removed here", async () => {
+    mockedFind.mockResolvedValue({ book: BOOK, progress: null });
+    const { result } = await renderReady();
+    await act(() => result.current.toggleFavorite());
+    expect(mockedRemove).toHaveBeenCalledWith("b1");
+    expect(result.current.book).toBeNull();
+    act(() => result.current.recordView(VIEW));
+    await flush();
+    expect(mockedSave).not.toHaveBeenCalled();
+  });
+
+  it("looks the book up again for a new path and is not ready meanwhile", async () => {
+    mockedFind.mockResolvedValue(null);
+    const { result, rerender } = renderHook(({ path }) => useBookProgress(path), {
+      initialProps: { path: PATH },
+    });
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    const other: FavoriteBook = { id: "b2", path: "/books/b.zip", addedAt: 2 };
+    let resolve: (v: { book: FavoriteBook; progress: null }) => void = () => {};
+    mockedFind.mockReturnValue(
+      new Promise((r) => {
+        resolve = r;
+      }),
+    );
+    rerender({ path: "/books/b.zip" });
+    expect(result.current.ready).toBe(false);
+    await act(async () => resolve({ book: other, progress: null }));
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(result.current.book).toEqual(other);
+  });
+});

@@ -333,3 +333,29 @@ export function ArchiveIcon({ size = 16, className }: IconProps) {
     </svg>
   );
 }
+
+/** お気に入りの本。filled は登録済み */
+export function StarIcon({
+  size = 16,
+  className,
+  filled = false,
+}: IconProps & { filled?: boolean }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d="M8 2L9.76 5.57L13.71 6.15L10.85 8.93L11.53 12.85L8 11L4.47 12.85L5.15 8.93L2.29 6.15L6.24 5.57L8 2Z"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+        fill={filled ? "currentColor" : "none"}
+      />
+    </svg>
+  );
+}

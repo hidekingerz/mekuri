@@ -37,6 +37,7 @@ import {
   RtlIcon,
   SinglePageIcon,
   SpreadViewIcon,
+  StarIcon,
   TriplePageIcon,
 } from "../Icons/Icons";
 import { PageImage } from "./PageImage";
@@ -47,13 +48,16 @@ export type SpreadViewerHandle = {
   currentPage: number;
   setViewMode: (mode: ViewMode) => void;
   toggleReadingDirection: () => void;
+  /** そのページを含む組へ移る */
+  goToPage: (page: number) => void;
 };
 
 type SpreadViewerProps = {
   pageCount: number;
   pageNames: string[];
   getPageDataUrl: (pageIndex: number) => Promise<string>;
-  onSpreadChange?: (spreadIndex: number, totalSpreads: number) => void;
+  /** 表示する組が変わったとき。firstPage は組の中で最も前のページ index */
+  onSpreadChange?: (spreadIndex: number, totalSpreads: number, firstPage: number) => void;
   onBack?: () => void;
   defaultReadingDirection?: ReadingDirection;
   /** マウント時に開くページ index（移動後の位置復帰用） */
@@ -64,6 +68,8 @@ type SpreadViewerProps = {
     onToggle: () => void;
     dragData: string;
   };
+  /** お気に入りの本の登録（指定時のみ ★ のボタンを表示） */
+  favorite?: { active: boolean; onToggle: () => void };
   /** 同一フォルダ内の前後ファイルへの移動（指定時のみボタンを表示） */
   siblingNav?: SiblingNavigation;
   /** ページ送りのキー割り当て（ファイルの移動は useSiblingNavigation が受け持つ） */
@@ -92,6 +98,7 @@ export function SpreadViewer({
   defaultReadingDirection = "rtl",
   initialPage,
   movePanel,
+  favorite,
   siblingNav,
   keyBindings,
   wheelIntervalMs,
@@ -139,6 +146,7 @@ export function SpreadViewer({
   );
   const currentGroup: PageGroup = groups[groupIndex] ?? [];
   const groupKey = currentGroup.join(",");
+  const firstPage = currentGroup[0] ?? 0;
 
   useImperativeHandle(ref, () => ({
     viewMode,
@@ -146,12 +154,16 @@ export function SpreadViewer({
     currentPage: currentPageFromGroup(currentGroup),
     setViewMode,
     toggleReadingDirection,
+    goToPage: (page: number) => {
+      setCurrentPage(page);
+      backAnchorRef.current = null;
+    },
   }));
 
   // Notify parent of group change
   useEffect(() => {
-    onSpreadChange?.(groupIndex, groups.length);
-  }, [groupIndex, groups.length, onSpreadChange]);
+    onSpreadChange?.(groupIndex, groups.length, firstPage);
+  }, [groupIndex, groups.length, firstPage, onSpreadChange]);
 
   // Load images for the current group
   useEffect(() => {
@@ -489,6 +501,18 @@ export function SpreadViewer({
                 aria-pressed={movePanel.open}
               >
                 <MoveFolderIcon size={16} />
+              </button>
+            )}
+            {favorite && (
+              <button
+                type="button"
+                className="spread-viewer__mode-toggle"
+                onClick={favorite.onToggle}
+                title={favorite.active ? "お気に入りの本から外す" : "お気に入りの本に登録"}
+                aria-label={favorite.active ? "お気に入りの本から外す" : "お気に入りの本に登録"}
+                aria-pressed={favorite.active}
+              >
+                <StarIcon size={16} filled={favorite.active} />
               </button>
             )}
           </div>

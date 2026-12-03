@@ -33,3 +33,8 @@ export function folderTrashConfirmLines(fileCount: number, favoriteCount = 0): s
   if (favoriteCount > 0) lines.push(`お気に入り ${favoriteCount} 件の登録も外します`);
   return lines;
 }
+
+/** ゴミ箱へ移す本のうち、お気に入りの本の登録も外すことを伝える一文。0 冊なら null。 */
+export function favoriteBooksLine(count: number): string | null {
+  return count > 0 ? `お気に入りの本 ${count} 冊の登録も外します` : null;
+}

@@ -56,20 +56,28 @@ export async function trashFiles(paths: string[]): Promise<void> {
   return invoke<void>("trash_files", { paths });
 }
 
-export type MoveFilesResult = { moved: string[]; errors: string[] };
+export type MoveFilesResult = {
+  moved: string[];
+  /** 移す前と移したあとのパスの組（お気に入りの本の付け替えに使う） */
+  pairs: { from: string; to: string }[];
+  errors: string[];
+};
 
 /** 複数ファイルを順に移動する。1 件の失敗で止めず、成功分と失敗分を分けて返す。 */
 export async function moveFiles(srcPaths: string[], destDir: string): Promise<MoveFilesResult> {
   const moved: string[] = [];
+  const pairs: { from: string; to: string }[] = [];
   const errors: string[] = [];
   for (const src of srcPaths) {
     try {
-      moved.push(await moveFile(src, destDir));
+      const to = await moveFile(src, destDir);
+      moved.push(to);
+      pairs.push({ from: src, to });
     } catch (err) {
       errors.push(errorToString(err));
     }
   }
-  return { moved, errors };
+  return { moved, pairs, errors };
 }
 
 /** フォルダを中身ごとゴミ箱へ移す。 */
@@ -80,6 +88,12 @@ export async function trashFolder(path: string): Promise<void> {
 /** フォルダ内の、ファイルリストに出るファイル（アーカイブと PDF）をサブフォルダまで数える。 */
 export async function countFiles(path: string): Promise<number> {
   return invoke<number>("count_files", { path });
+}
+
+/** 渡したパスのうち、いまファイルとして存在するものだけを返す。 */
+export async function existingFiles(paths: string[]): Promise<string[]> {
+  if (paths.length === 0) return [];
+  return invoke<string[]>("existing_files", { paths });
 }
 
 /** 渡したパスのうち、いまフォルダとして存在するものだけを返す。 */

@@ -1,26 +1,31 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getArchiveImage } from "./api/archive";
 import { getSiblingFiles, moveFile, trashFile } from "./api/directory";
+import { relocateFavoriteBook, removeFavoriteBooksAt } from "./api/favoriteBooks";
 import { emitFileMoved, emitFileTrashed } from "./api/fileEvents";
 import { recordRecentFolder } from "./api/recentFolders";
 import { saveViewerWindowSize } from "./api/settings";
-import { showViewerContextMenu } from "./api/viewerContextMenu";
+import { showViewerContextMenu, type ViewerMenuFavorite } from "./api/viewerContextMenu";
 import { reportViewerShowing } from "./api/viewerWindow";
+import { ResumeNotice } from "./components/SpreadViewer/ResumeNotice";
 import { SpreadViewer, type SpreadViewerHandle } from "./components/SpreadViewer/SpreadViewer";
 import { ViewerNotice } from "./components/SpreadViewer/ViewerNotice";
 import { SubfolderPanel } from "./components/SubfolderPanel/SubfolderPanel";
 import { useArchiveLoader } from "./hooks/useArchiveLoader";
+import { useBookProgress } from "./hooks/useBookProgress";
 import { usePdfLoader } from "./hooks/usePdfLoader";
 import { useSiblingNavigation } from "./hooks/useSiblingNavigation";
 import { useTrashConfirm } from "./hooks/useTrashConfirm";
 import { useViewerInputSettings } from "./hooks/useViewerInputSettings";
 import { useWindowResize } from "./hooks/useWindowResize";
 import { errorToString } from "./utils/errorToString";
+import { pickNestedEntry, resumePageFor } from "./utils/favoriteBooks";
 import { detectFileType } from "./utils/fileType";
 import { describeOpenError } from "./utils/openErrorMessage";
 import type { ReadingDirection } from "./utils/spreadLayout";
 import { currentEntry, siblingPath } from "./utils/spreadNavigation";
+import { favoriteBooksLine } from "./utils/trashConfirm";
 import { isMacUserAgent, isTrashShortcut } from "./utils/trashShortcut";
 import { appTitle, fileNameFromPath } from "./utils/windowLabel";
 
@@ -28,8 +33,10 @@ function Viewer() {
   const [archivePath, setArchivePath] = useState<string | null>(null);
   const [trashError, setTrashError] = useState<string | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
+  const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const [movePanelOpen, setMovePanelOpen] = useState(false);
-  const [resumePage, setResumePage] = useState(0);
+  // 開くページの指定。null なら、お気に入りの本の保存した位置（無ければ表紙）から開く
+  const [pageOverride, setPageOverride] = useState<number | null>(null);
   const spreadViewerRef = useRef<SpreadViewerHandle>(null);
   const { confirm: confirmTrash, dialog: trashDialog } = useTrashConfirm();
   const { keyBindings, wheelIntervalMs } = useViewerInputSettings();
@@ -68,11 +75,34 @@ function Viewer() {
   }, []);
   useWindowResize(handleWindowResize);
 
+  // お気に入りの本かどうかと、その位置。調べ終えるまでは開く位置が決まらないので読み込み中にする
+  const {
+    ready: bookReady,
+    book,
+    progress: bookProgress,
+    toggleFavorite,
+    recordView,
+  } = useBookProgress(archivePath);
+
+  const handleToggleFavorite = useCallback(() => {
+    setFavoriteError(null);
+    toggleFavorite().catch((err) => {
+      console.error("Failed to toggle the favorite book:", err);
+      setFavoriteError(errorToString(err));
+    });
+  }, [toggleFavorite]);
+
+  const favorite: ViewerMenuFavorite | null = useMemo(
+    () => (bookReady ? { active: book !== null, onToggle: handleToggleFavorite } : null),
+    [bookReady, book, handleToggleFavorite],
+  );
+
   const navigateToArchive = useCallback((path: string) => {
-    setResumePage(0);
+    setPageOverride(null);
     // 前のファイルでの失敗の表示は持ち越さない
     setTrashError(null);
     setMoveError(null);
+    setFavoriteError(null);
     setArchivePath(path);
   }, []);
 
@@ -89,7 +119,8 @@ function Viewer() {
     const currentPath = archivePathRef.current;
     if (!currentPath || trashingRef.current) return;
 
-    const confirmed = await confirmTrash([currentPath]);
+    const favoriteLine = favoriteBooksLine(book ? 1 : 0);
+    const confirmed = await confirmTrash([currentPath], favoriteLine ? [favoriteLine] : []);
     if (!confirmed || trashingRef.current) return;
 
     trashingRef.current = true;
@@ -103,6 +134,10 @@ function Viewer() {
 
       await trashFile(currentPath);
       await emitFileTrashed();
+      // ゴミ箱へ移せたら、お気に入りの本の登録も外す（外せなくても、移したことは失敗にしない）
+      await removeFavoriteBooksAt([currentPath]).catch((err) =>
+        console.error("Failed to remove the favorite book:", err),
+      );
 
       // 移しているあいだに利用者が別のファイルへ移っていたら、そのファイルを開いたままにする
       if (archivePathRef.current !== currentPath) return;
@@ -118,7 +153,7 @@ function Viewer() {
     } finally {
       trashingRef.current = false;
     }
-  }, [navigateToArchive, confirmTrash]);
+  }, [navigateToArchive, confirmTrash, book]);
 
   const handleToggleMovePanel = useCallback(() => {
     setMovePanelOpen((v) => !v);
@@ -130,9 +165,14 @@ function Viewer() {
     setMoveError(null);
     try {
       const newPath = await moveFile(currentPath, destDir);
+      // 移動を知らせる前・新しいパスで開き直す前に付け替える（本棚が「見つかりません」を出さず、
+      // 開き直したときにお気に入りの本として見つかるように）
+      await relocateFavoriteBook(currentPath, newPath).catch((err) =>
+        console.error("Failed to relocate the favorite book:", err),
+      );
       await emitFileMoved();
       // 新パスで再読込しても同じページ位置から再開する
-      setResumePage(spreadViewerRef.current?.currentPage ?? 0);
+      setPageOverride(spreadViewerRef.current?.currentPage ?? 0);
       setMovePanelOpen(false);
       setArchivePath(newPath);
     } catch (err) {
@@ -157,20 +197,31 @@ function Viewer() {
       e.preventDefault();
       // 確認ダイアログが開いているあいだは、メニューから別の操作をさせない
       if (!archivePathRef.current || document.querySelector("dialog[open]")) return;
-      void showViewerContextMenu(spreadViewerRef.current, siblingNav, () => void handleTrash());
+      void showViewerContextMenu(
+        spreadViewerRef.current,
+        siblingNav,
+        () => void handleTrash(),
+        favorite,
+      );
     }
 
     window.addEventListener("contextmenu", handleContextMenu);
     return () => window.removeEventListener("contextmenu", handleContextMenu);
-  }, [handleTrash, siblingNav]);
+  }, [handleTrash, siblingNav, favorite]);
 
-  // Archive loader (only active for archive files)
-  const archive = useArchiveLoader(isPdf ? null : archivePath);
+  // Archive loader (only active for archive files)。お気に入りの本の位置を調べ終えてから読む
+  // （前に読んでいた中のアーカイブを、選ぶ画面を出さずに開くため）
+  const autoSelectNested = useCallback(
+    (names: string[]) => pickNestedEntry(bookProgress, names),
+    [bookProgress],
+  );
+  const archive = useArchiveLoader(isPdf || !bookReady ? null : archivePath, autoSelectNested);
 
   // Nested archive transitions remount SpreadViewer without changing archivePath,
-  // so resumePage must be reset explicitly here (navigateToArchive doesn't run).
+  // so the start page must be set explicitly here (navigateToArchive doesn't run).
+  // 一覧から選び直したものは表紙から開く
   const handleBackToNestedList = useCallback(() => {
-    setResumePage(0);
+    setPageOverride(0);
     archive.backToNestedList();
   }, [archive]);
 
@@ -195,13 +246,20 @@ function Viewer() {
   const loading = isPdf ? pdf.loading : archive.loading;
   const error = isPdf ? pdf.error : archive.error;
 
+  const selectedEntry = archive.selectedEntry;
   const handleSpreadChange = useCallback(
-    (spreadIndex: number, totalSpreads: number) => {
+    (spreadIndex: number, totalSpreads: number, firstPage: number) => {
       if (!archivePath) return;
       const fileName = fileNameFromPath(archivePath);
       getCurrentWindow().setTitle(appTitle(`${fileName} [${spreadIndex + 1}/${totalSpreads}]`));
+      recordView({
+        firstPage,
+        isLastSpread: spreadIndex === totalSpreads - 1,
+        pageCount,
+        entry: selectedEntry,
+      });
     },
-    [archivePath],
+    [archivePath, pageCount, selectedEntry, recordView],
   );
 
   const closeWindow = () => void getCurrentWindow().close();
@@ -226,6 +284,14 @@ function Viewer() {
         <div className="viewer__banner" role="alert">
           <span>ファイルを移動できませんでした: {moveError}</span>
           <button type="button" aria-label="閉じる" onClick={() => setMoveError(null)}>
+            ×
+          </button>
+        </div>
+      )}
+      {favoriteError && (
+        <div className="viewer__banner" role="alert">
+          <span>お気に入りの本を更新できませんでした: {favoriteError}</span>
+          <button type="button" aria-label="閉じる" onClick={() => setFavoriteError(null)}>
             ×
           </button>
         </div>
@@ -258,7 +324,7 @@ function Viewer() {
     );
   }
 
-  if (!archivePath || loading) {
+  if (!archivePath || loading || !bookReady) {
     return (
       <div className="viewer viewer--loading">
         {overlays}
@@ -284,7 +350,7 @@ function Viewer() {
                   type="button"
                   className="nested-selector__item"
                   onClick={() => {
-                    setResumePage(0);
+                    setPageOverride(0);
                     archive.selectNestedArchive(name);
                   }}
                 >
@@ -304,6 +370,10 @@ function Viewer() {
   // selector, dropping page position and selection — disable move in that flow.
   const canMoveFile = isPdf || !archive.hasNestedCache;
 
+  const startPage = pageOverride ?? resumePageFor(bookProgress, pageCount, selectedEntry);
+  // 保存した位置から開いたときだけ知らせる（表紙から開くときや、移動で開き直したときは出さない）
+  const resumed = pageOverride === null && startPage > 0;
+
   if (pageCount === 0 || (!isPdf && archive.isEmpty)) {
     return (
       <div className="viewer">
@@ -322,6 +392,13 @@ function Viewer() {
   return (
     <div className="viewer">
       {overlays}
+      {resumed && (
+        <ResumeNotice
+          key={`${archivePath}\n${selectedEntry ?? ""}`}
+          page={startPage}
+          onRestart={() => spreadViewerRef.current?.goToPage(0)}
+        />
+      )}
       <SpreadViewer
         key={archivePath}
         ref={spreadViewerRef}
@@ -331,8 +408,9 @@ function Viewer() {
         onSpreadChange={handleSpreadChange}
         onBack={!isPdf && archive.hasNestedCache ? handleBackToNestedList : undefined}
         defaultReadingDirection={defaultReadingDirection}
-        initialPage={resumePage}
+        initialPage={startPage}
         siblingNav={siblingNav}
+        favorite={favorite ?? undefined}
         keyBindings={keyBindings}
         wheelIntervalMs={wheelIntervalMs}
         movePanel={

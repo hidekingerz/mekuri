@@ -24,6 +24,11 @@ export function useFileSelection() {
     setAnchor(path);
   }, []);
 
+  /** order をすべて選ぶ。起点は変えない */
+  const selectAll = useCallback((order: string[]) => {
+    setSelected(new Set(order));
+  }, []);
+
   const clear = useCallback(() => {
     setSelected(new Set());
     setAnchor(null);
@@ -35,5 +40,5 @@ export function useFileSelection() {
     setAnchor((prev) => (prev !== null && !paths.includes(prev) ? null : prev));
   }, []);
 
-  return { selected, toggle, selectRange, selectOnly, clear, retain };
+  return { selected, toggle, selectRange, selectOnly, selectAll, clear, retain };
 }

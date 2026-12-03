@@ -44,6 +44,15 @@ pub fn move_file(src: String, dest_dir: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+pub fn existing_files(paths: Vec<String>) -> Vec<String> {
+    let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    filesystem::existing_files(&paths)
+        .into_iter()
+        .filter_map(|p| p.to_str().map(str::to_string))
+        .collect()
+}
+
+#[tauri::command]
 pub fn existing_dirs(paths: Vec<String>) -> Vec<String> {
     let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
     filesystem::existing_dirs(&paths)

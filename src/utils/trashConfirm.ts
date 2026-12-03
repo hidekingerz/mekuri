@@ -22,14 +22,25 @@ export function folderTrashConfirmTitle(path: string): string {
 
 /**
  * フォルダの確認の本文。中身ごと移ることを、一覧に出るファイル（アーカイブと PDF）の件数で伝える。
- * 中にお気に入りがあれば、その登録も外すことを添える。
+ * 中にお気に入りのフォルダや本があれば、その登録も外すことを添える。
  */
-export function folderTrashConfirmLines(fileCount: number, favoriteCount = 0): string[] {
+export function folderTrashConfirmLines(
+  fileCount: number,
+  favoriteCount = 0,
+  favoriteBookCount = 0,
+): string[] {
   const lines = [
     fileCount === 0
       ? "フォルダの中にアーカイブや PDF はありません"
       : `中のファイル ${fileCount} 件（サブフォルダを含む）も一緒に移動します`,
   ];
   if (favoriteCount > 0) lines.push(`お気に入り ${favoriteCount} 件の登録も外します`);
+  const booksLine = favoriteBooksLine(favoriteBookCount);
+  if (booksLine) lines.push(booksLine);
   return lines;
+}
+
+/** ゴミ箱へ移す本のうち、お気に入りの本の登録も外すことを伝える一文。0 冊なら null。 */
+export function favoriteBooksLine(count: number): string | null {
+  return count > 0 ? `お気に入りの本 ${count} 冊の登録も外します` : null;
 }

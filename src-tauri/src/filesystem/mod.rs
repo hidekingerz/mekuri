@@ -1,6 +1,8 @@
 //! ファイルシステム操作の純粋ロジック。Tauri に依存せず、単体テスト可能。
 //! Tauri コマンドからの呼び出しは `commands::fs` が担当する。
 
+pub mod covers;
+
 use crate::archive;
 use crate::natural_order;
 use base64::Engine;
@@ -329,10 +331,79 @@ pub fn existing_dirs(paths: &[PathBuf]) -> Vec<PathBuf> {
     paths.iter().filter(|p| p.is_dir()).cloned().collect()
 }
 
+/// 渡したパスのうち、いまファイルとして存在するものだけを順序を保って返す。
+pub fn existing_files(paths: &[PathBuf]) -> Vec<PathBuf> {
+    paths.iter().filter(|p| p.is_file()).cloned().collect()
+}
+
+/// パスの各部分を、ディスクに保存されている名前の形（Unicode の正規化の形）に合わせる。
+/// Finder は濁点を分けた形（NFD）でパスを渡すことがあり、ファイル一覧から得たパス（ディスクの形）と
+/// 文字列として一致しない。APFS はどちらの形でも同じファイルを開けるので、名前を一覧して照らし合わせる。
+/// 一覧できない・見つからない部分から先は、渡されたままにする。
+// Finder から開く経路（launch.rs）は macOS にしか無い
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn on_disk_spelling(path: &Path) -> PathBuf {
+    let mut resolved = PathBuf::new();
+    let mut components = path.components();
+    for component in components.by_ref() {
+        let std::path::Component::Normal(name) = component else {
+            resolved.push(component);
+            continue;
+        };
+        let Some(wanted) = name.to_str() else {
+            resolved.push(name);
+            continue;
+        };
+        let parent = if resolved.as_os_str().is_empty() {
+            PathBuf::from(".")
+        } else {
+            resolved.clone()
+        };
+        let wanted_nfc: String = wanted.nfc().collect();
+        let found = std::fs::read_dir(&parent).ok().and_then(|entries| {
+            let names: Vec<String> = entries
+                .flatten()
+                .filter_map(|e| e.file_name().into_string().ok())
+                .collect();
+            if names.iter().any(|n| n == wanted) {
+                return Some(wanted.to_string());
+            }
+            names
+                .into_iter()
+                .find(|n| n.nfc().collect::<String>() == wanted_nfc)
+        });
+        match found {
+            Some(on_disk) => resolved.push(on_disk),
+            None => {
+                resolved.push(name);
+                break;
+            }
+        }
+    }
+    resolved.extend(components);
+    resolved
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn existing_files_keeps_only_present_files_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.zip");
+        let b = dir.path().join("b.pdf");
+        let folder = dir.path().join("d");
+        fs::write(&a, b"x").unwrap();
+        fs::write(&b, b"x").unwrap();
+        fs::create_dir(&folder).unwrap();
+        let missing = dir.path().join("gone.zip");
+        assert_eq!(
+            existing_files(&[b.clone(), missing, folder, a.clone()]),
+            vec![b, a]
+        );
+    }
 
     #[test]
     fn existing_dirs_keeps_only_present_folders_in_order() {
@@ -723,5 +794,32 @@ mod tests {
         assert_eq!(listed, ["b.zip"]);
         assert!(search_directory(dir.path(), "7z").unwrap().is_empty());
         assert_eq!(count_files(dir.path()).unwrap(), 1);
+    }
+
+    #[test]
+    fn on_disk_spelling_follows_the_names_stored_on_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder_nfc = "ホビー".nfc().collect::<String>();
+        let file_nfc = "ガンダム.zip".nfc().collect::<String>();
+        fs::create_dir(dir.path().join(&folder_nfc)).unwrap();
+        fs::write(dir.path().join(&folder_nfc).join(&file_nfc), b"x").unwrap();
+        let on_disk = dir.path().join(&folder_nfc).join(&file_nfc);
+
+        // Finder は濁点を分けた形（NFD）でパスを渡してくる
+        let from_finder = dir
+            .path()
+            .join(folder_nfc.nfd().collect::<String>())
+            .join(file_nfc.nfd().collect::<String>());
+        assert_ne!(from_finder, on_disk);
+        assert_eq!(on_disk_spelling(&from_finder), on_disk);
+        // すでにディスクの形なら、そのまま
+        assert_eq!(on_disk_spelling(&on_disk), on_disk);
+    }
+
+    #[test]
+    fn on_disk_spelling_keeps_paths_it_cannot_resolve() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("ない").join("x.zip");
+        assert_eq!(on_disk_spelling(&missing), missing);
     }
 }

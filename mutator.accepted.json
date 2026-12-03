@@ -27,9 +27,17 @@
     "reason": "equivalent: with groupCount <= 0 the clamp Math.max(0, Math.min(index, groupCount - 1)) already returns 0",
     "where": "src/utils/spreadNavigation.ts:47:7 groupCount <= 0 -> false"
   },
+  "2e4bc68ugjn": {
+    "reason": "equivalent: page is already >= 0, so pageCount 0 is rejected by p >= count as well",
+    "where": "src/utils/favoriteBooks.ts:60:16 count < 1 -> false"
+  },
   "2tfok86x1d": {
     "reason": "equivalent: for current = -1, Math.max(0, current - 1) is 0 as well",
     "where": "src/utils/listKeyboard.ts:11:14 current < 0 -> false"
+  },
+  "ik702rsxww": {
+    "reason": "equivalent: for coverFailures = 0 the fallback branch returns 0 as well",
+    "where": "src/utils/favoriteBooks.ts:48:77 coverFailures >= 0 -> coverFailures > 0"
   },
   "ljrxwkijbz": {
     "reason": "equivalent: for current = 0, Math.max(0, current - 1) is 0 as well",

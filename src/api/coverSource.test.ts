@@ -1,0 +1,77 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { loadPdfFromBase64, renderPageToDataUrl } from "../utils/pdf";
+import {
+  analyzeArchiveContents,
+  extractNestedArchive,
+  getArchiveImage,
+  listArchiveImages,
+} from "./archive";
+import { firstPageDataUrl } from "./coverSource";
+import { readFileBase64 } from "./directory";
+
+vi.mock("./archive", () => ({
+  analyzeArchiveContents: vi.fn(),
+  getArchiveImage: vi.fn(),
+  extractNestedArchive: vi.fn(),
+  listArchiveImages: vi.fn(),
+}));
+vi.mock("./directory", () => ({ readFileBase64: vi.fn() }));
+vi.mock("./covers", () => ({ saveCover: vi.fn() }));
+vi.mock("../utils/coverImage", () => ({ toCoverJpeg: vi.fn() }));
+vi.mock("../utils/pdf", () => ({
+  loadPdfFromBase64: vi.fn(),
+  renderPageToDataUrl: vi.fn(),
+}));
+
+beforeEach(() => {
+  vi.resetAllMocks();
+});
+
+describe("firstPageDataUrl", () => {
+  it("uses the first image of an image archive", async () => {
+    vi.mocked(analyzeArchiveContents).mockResolvedValue({
+      type: "Images",
+      names: ["1.jpg", "2.jpg"],
+    });
+    vi.mocked(getArchiveImage).mockResolvedValue("data:image/jpeg;base64,AAA");
+    expect(await firstPageDataUrl("/b/a.zip")).toBe("data:image/jpeg;base64,AAA");
+    expect(getArchiveImage).toHaveBeenCalledWith("/b/a.zip", "1.jpg");
+  });
+
+  it("uses the first image of the first nested archive", async () => {
+    vi.mocked(analyzeArchiveContents).mockResolvedValue({
+      type: "NestedArchives",
+      names: ["v1.zip", "v2.zip"],
+    });
+    vi.mocked(extractNestedArchive).mockResolvedValue("/tmp/v1.zip");
+    vi.mocked(listArchiveImages).mockResolvedValue(["p1.png", "p2.png"]);
+    vi.mocked(getArchiveImage).mockResolvedValue("data:image/png;base64,BBB");
+    expect(await firstPageDataUrl("/b/a.zip")).toBe("data:image/png;base64,BBB");
+    expect(extractNestedArchive).toHaveBeenCalledWith("/b/a.zip", "v1.zip");
+    expect(getArchiveImage).toHaveBeenCalledWith("/tmp/v1.zip", "p1.png");
+  });
+
+  it("renders page 1 of a pdf", async () => {
+    const destroy = vi.fn();
+    const pdf = { destroy };
+    vi.mocked(readFileBase64).mockResolvedValue("PDFBASE64");
+    vi.mocked(loadPdfFromBase64).mockResolvedValue(pdf as never);
+    vi.mocked(renderPageToDataUrl).mockResolvedValue("data:image/png;base64,CCC");
+    expect(await firstPageDataUrl("/b/a.PDF")).toBe("data:image/png;base64,CCC");
+    expect(loadPdfFromBase64).toHaveBeenCalledWith("PDFBASE64");
+    expect(renderPageToDataUrl).toHaveBeenCalledWith(pdf, 1, 0.5);
+    expect(destroy).toHaveBeenCalled();
+  });
+
+  it("rejects an archive without images", async () => {
+    vi.mocked(analyzeArchiveContents).mockResolvedValue({ type: "Empty" });
+    await expect(firstPageDataUrl("/b/a.zip")).rejects.toThrow();
+    vi.mocked(analyzeArchiveContents).mockResolvedValue({
+      type: "NestedArchives",
+      names: ["v1.zip"],
+    });
+    vi.mocked(extractNestedArchive).mockResolvedValue("/tmp/v1.zip");
+    vi.mocked(listArchiveImages).mockResolvedValue([]);
+    await expect(firstPageDataUrl("/b/a.zip")).rejects.toThrow();
+  });
+});

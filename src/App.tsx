@@ -2,6 +2,12 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { countFiles, moveFiles, trashFolder } from "./api/directory";
+import {
+  addFavoriteBooks,
+  relocateFavoriteBook,
+  removeFavoriteBooks,
+  removeFavoriteBooksAt,
+} from "./api/favoriteBooks";
 import { addFavorite, getFavorites, removeFavorites } from "./api/favorites";
 import { emitFileMoved, emitFileTrashed, onFileChanged } from "./api/fileEvents";
 import { openViewerWindow, openViewerWindows } from "./api/viewerWindow";
@@ -11,6 +17,7 @@ import { FolderTree } from "./components/FolderTree/FolderTree";
 import { UpdateBanner } from "./components/UpdateBanner/UpdateBanner";
 import { useColumnResize } from "./hooks/useColumnResize";
 import { useConfirmDialog } from "./hooks/useConfirmDialog";
+import { type ShelfItem, useFavoriteBooks } from "./hooks/useFavoriteBooks";
 import { useFolderSearch } from "./hooks/useFolderSearch";
 import { useMainWindowSetup } from "./hooks/useMainWindowSetup";
 import { useRecentFolders } from "./hooks/useRecentFolders";
@@ -19,6 +26,7 @@ import { DEFAULT_TREE_COLUMN_WIDTH } from "./utils/constants";
 import { errorToString } from "./utils/errorToString";
 import { favoritesInside } from "./utils/favorites";
 import { selectionAfterRemoval } from "./utils/folderTree";
+import { isSameOrInside } from "./utils/paths";
 import type { ResolvedRecentFolder } from "./utils/recentFolders";
 import { folderTrashConfirmLines, folderTrashConfirmTitle } from "./utils/trashConfirm";
 import { appTitle, fileNameFromPath } from "./utils/windowLabel";
@@ -31,6 +39,7 @@ function App() {
   const [moveError, setMoveError] = useState<string | null>(null);
   const [trashError, setTrashError] = useState<string | null>(null);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
+  const [favoriteBookError, setFavoriteBookError] = useState<string | null>(null);
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [reloadTrigger, setReloadTrigger] = useState(0);
   const columnsRef = useRef<HTMLDivElement>(null);
@@ -110,6 +119,7 @@ function App() {
   );
 
   const shownFolder = selectedFolder || selectedFavorite;
+  const favoriteBooks = useFavoriteBooks(reloadTrigger);
   const recentFolders = useRecentFolders(favoritesRefresh, shownFolder);
 
   // 履歴から選んだフォルダへ移る。お気に入りを切り替え、ツリーをそこまで開く
@@ -145,11 +155,19 @@ function App() {
 
   const handleFileDrop = useCallback(async (srcPaths: string[], destDir: string) => {
     setMoveError(null);
-    const { moved, errors } = await moveFiles(srcPaths, destDir);
+    const { moved, pairs, errors } = await moveFiles(srcPaths, destDir);
     if (errors.length > 0) {
       setMoveError(errors.join(" / "));
     }
     if (moved.length === 0) return;
+    // 動かした本の登録は、新しい場所へ付け替える。失敗しても移動は済んでいる
+    for (const { from, to } of pairs) {
+      try {
+        await relocateFavoriteBook(from, to);
+      } catch (err) {
+        console.error("Failed to relocate a favorite book:", err);
+      }
+    }
     // 表示中の検索結果は、この通知を受けた上の購読が取り直す（そのときの検索語で）
     await emitFileMoved();
   }, []);
@@ -165,7 +183,11 @@ function App() {
         lostFavorites = favoritesInside(favorites, path);
         const ok = await confirm({
           title: folderTrashConfirmTitle(path),
-          lines: folderTrashConfirmLines(fileCount, lostFavorites.length),
+          lines: folderTrashConfirmLines(
+            fileCount,
+            lostFavorites.length,
+            favoriteBooks.items.filter((item) => isSameOrInside(path, item.book.path)).length,
+          ),
           confirmLabel: "ゴミ箱に移動",
           danger: true,
         });
@@ -183,12 +205,61 @@ function App() {
           console.error("Failed to remove favorites of a trashed folder:", err);
         }
       }
+      try {
+        await removeFavoriteBooksAt([path]);
+      } catch (err) {
+        console.error("Failed to remove favorite books of a trashed folder:", err);
+      }
       setSelectedFolder((current) => selectionAfterRemoval(current, path, selectedFavorite));
       await emitFileTrashed();
       return true;
     },
-    [selectedFavorite, confirm],
+    [selectedFavorite, confirm, favoriteBooks.items],
   );
+
+  // 選んだ本がすべて登録済みなら外し、そうでなければ未登録のものを登録する（FileList が分けて渡す）
+  const handleToggleFavoriteBooks = useCallback(
+    async (paths: string[], register: boolean) => {
+      setFavoriteBookError(null);
+      try {
+        if (register) {
+          await addFavoriteBooks(paths);
+        } else {
+          await removeFavoriteBooks(
+            favoriteBooks.items
+              .filter((item) => paths.includes(item.book.path))
+              .map((item) => item.book.id),
+          );
+        }
+      } catch (err) {
+        setFavoriteBookError(errorToString(err));
+      }
+    },
+    [favoriteBooks.items],
+  );
+
+  const handleRemoveFavoriteBooks = useCallback(async (ids: string[]) => {
+    setFavoriteBookError(null);
+    try {
+      await removeFavoriteBooks(ids);
+    } catch (err) {
+      setFavoriteBookError(errorToString(err));
+    }
+  }, []);
+
+  // 見つからない本の場所を選び直す。位置と表紙は付け替え先へ引き継がれる
+  const handleRelocateFavoriteBook = useCallback(async (item: ShelfItem) => {
+    const selected = await open({
+      filters: [{ name: "本", extensions: ["zip", "cbz", "rar", "cbr", "pdf"] }],
+    });
+    if (!selected) return;
+    setFavoriteBookError(null);
+    try {
+      await relocateFavoriteBook(item.book.path, selected);
+    } catch (err) {
+      setFavoriteBookError(errorToString(err));
+    }
+  }, []);
 
   return (
     <div className="app">
@@ -275,6 +346,21 @@ function App() {
             </button>
           </div>
         )}
+        {favoriteBookError && (
+          <div className="toolbar__banner toolbar__banner--error" role="alert">
+            <span title={favoriteBookError}>
+              お気に入りの本を更新できませんでした: {favoriteBookError}
+            </span>
+            <button
+              type="button"
+              className="toolbar__banner-close"
+              aria-label="閉じる"
+              onClick={() => setFavoriteBookError(null)}
+            >
+              ×
+            </button>
+          </div>
+        )}
         {trashError && (
           <div className="toolbar__banner toolbar__banner--error" role="alert">
             <span title={trashError}>ゴミ箱に移動できませんでした: {trashError}</span>
@@ -342,6 +428,15 @@ function App() {
             recentFolders={recentFolders}
             onRecentSelect={handleRecentSelect}
             onTrashError={setTrashError}
+            favoriteBookPaths={favoriteBooks.paths}
+            onToggleFavoriteBooks={handleToggleFavoriteBooks}
+            bookshelf={{
+              items: favoriteBooks.items,
+              loaded: favoriteBooks.loaded,
+              onOpen: openViewerWindows,
+              onRemove: handleRemoveFavoriteBooks,
+              onRelocate: handleRelocateFavoriteBook,
+            }}
           />
         </div>
       </div>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  favoriteBooksLine,
   folderTrashConfirmLines,
   folderTrashConfirmTitle,
   trashConfirmLines,
@@ -62,5 +63,25 @@ describe("folderTrashConfirmLines", () => {
       "フォルダの中にアーカイブや PDF はありません",
       "お気に入り 1 件の登録も外します",
     ]);
+  });
+});
+
+describe("folderTrashConfirmLines with favorite books", () => {
+  it("adds a line for the favorite books inside the folder", () => {
+    expect(folderTrashConfirmLines(3, 0, 2)).toEqual([
+      "中のファイル 3 件（サブフォルダを含む）も一緒に移動します",
+      "お気に入りの本 2 冊の登録も外します",
+    ]);
+  });
+});
+
+describe("favoriteBooksLine", () => {
+  it("tells how many favorite books will be removed", () => {
+    expect(favoriteBooksLine(1)).toBe("お気に入りの本 1 冊の登録も外します");
+    expect(favoriteBooksLine(3)).toBe("お気に入りの本 3 冊の登録も外します");
+  });
+
+  it("is null when no favorite book is affected", () => {
+    expect(favoriteBooksLine(0)).toBeNull();
   });
 });

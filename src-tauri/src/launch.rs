@@ -82,8 +82,13 @@ mod macos {
                 app.state::<LaunchState>()
                     .opened_via_file
                     .store(true, Ordering::Relaxed);
-                let paths: Vec<PathBuf> =
-                    urls.iter().filter_map(|u| u.to_file_path().ok()).collect();
+                // Finder は濁点を分けた形でパスを渡すことがある。ファイル一覧と同じ形にそろえないと、
+                // 同じファイルが二重に開き、お気に入りの本や最近開いたフォルダとも一致しない
+                let paths: Vec<PathBuf> = urls
+                    .iter()
+                    .filter_map(|u| u.to_file_path().ok())
+                    .map(|p| crate::filesystem::on_disk_spelling(&p))
+                    .collect();
                 open_files(app, paths);
             }
             // Dock アイコンのクリック。ビューワーだけが残っていてメインが閉じられている

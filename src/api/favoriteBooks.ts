@@ -67,20 +67,27 @@ export async function findFavoriteBook(path: string): Promise<ShelfItem | null> 
   return { book, progress: await readProgress(book.id) };
 }
 
-export async function addFavoriteBook(path: string): Promise<FavoriteBook> {
-  const [book] = await addFavoriteBooks([path]);
+export async function addFavoriteBook(
+  path: string,
+  options: { createCover?: boolean } = {},
+): Promise<FavoriteBook> {
+  const [book] = await addFavoriteBooks([path], options);
   return book;
 }
 
 /**
  * paths の本をまとめて登録し、パスごとの登録（登録済みならその登録）を返す。
  * 何冊でも変更通知は 1 回だけ送る（1 冊ずつ送ると、本棚がそのたびに読み直す）。
+ * createCover を false にすると、表紙は作らない（ほかのウィンドウが本棚を読み込むときに作る）。
  */
-export function addFavoriteBooks(paths: string[]): Promise<FavoriteBook[]> {
-  return serialized(() => addBooks(paths));
+export function addFavoriteBooks(
+  paths: string[],
+  { createCover = true }: { createCover?: boolean } = {},
+): Promise<FavoriteBook[]> {
+  return serialized(() => addBooks(paths, createCover));
 }
 
-async function addBooks(paths: string[]): Promise<FavoriteBook[]> {
+async function addBooks(paths: string[], withCovers: boolean): Promise<FavoriteBook[]> {
   const byPath = new Map((await readBooks()).map((b) => [b.path, b]));
   const store = await getStore();
   const result: FavoriteBook[] = [];
@@ -103,7 +110,7 @@ async function addBooks(paths: string[]): Promise<FavoriteBook[]> {
   }
   if (added.length > 0) await emitFavoriteBooksChanged();
   // 表紙は待たずに作る。失敗しても登録は成功のまま
-  for (const book of added) enqueueCover(book.id);
+  if (withCovers) for (const book of added) enqueueCover(book.id);
   return result;
 }
 

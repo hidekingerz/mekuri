@@ -307,6 +307,16 @@ describe("registering several books at once", () => {
     expect([...store.keys()].filter((k) => k.startsWith("favoriteBook:"))).toHaveLength(3);
   });
 
+  it("registers without enqueuing any cover when createCover is false", async () => {
+    const books = await addFavoriteBooks(["/b/a.zip", "/b/b.zip"], { createCover: false });
+    const single = await addFavoriteBook("/b/c.zip", { createCover: false });
+    await flush();
+    expect(books).toHaveLength(2);
+    expect(single.path).toBe("/b/c.zip");
+    expect(createCover).not.toHaveBeenCalled();
+    expect(await listFavoriteBooks()).toHaveLength(3);
+  });
+
   it("does not notify when every path is already registered", async () => {
     await addFavoriteBooks(["/b/a.zip"]);
     await flush();
@@ -468,6 +478,15 @@ describe("regenerating missing covers", () => {
     regenerateMissingCovers(await booksOf());
     await vi.waitFor(() => expect(createCover).toHaveBeenCalledTimes(2));
     expect(createCover).toHaveBeenLastCalledWith(a.id, "/c/a.zip");
+  });
+
+  it("forgets the in-session failure mark when a book is relocated, even back to the failed path", async () => {
+    const a = await addWithFailedCover("/b/a.zip");
+    await relocateFavoriteBook("/b/a.zip", "/c/a.zip");
+    await relocateFavoriteBook("/c/a.zip", "/b/a.zip");
+    regenerateMissingCovers(await booksOf());
+    await vi.waitFor(() => expect(createCover).toHaveBeenCalledTimes(2));
+    expect(createCover).toHaveBeenLastCalledWith(a.id, "/b/a.zip");
   });
 
   it("does not bring back a book removed while its cover was being created", async () => {

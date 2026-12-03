@@ -134,7 +134,8 @@ export function useBookProgress(archivePath: string | null): BookProgressState {
       setLoaded((prev) => (prev?.path === state.path ? { ...prev, book: null } : prev));
       return;
     }
-    const added = await addFavoriteBook(state.path);
+    // 表紙はメインウィンドウが本棚を読み込むときに作る（2 つのウィンドウで同じ本の表紙を作らない）
+    const added = await addFavoriteBook(state.path, { createCover: false });
     // 登録したら、ページを送るのを待たずにいまの位置を残す
     lastProgressRef.current = null;
     bookRef.current = added;

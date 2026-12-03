@@ -134,7 +134,7 @@ describe("useBookProgress", () => {
     act(() => result.current.recordView(VIEW));
     await act(() => result.current.toggleFavorite());
     await flush();
-    expect(mockedAdd).toHaveBeenCalledWith(PATH);
+    expect(mockedAdd).toHaveBeenCalledWith(PATH, { createCover: false });
     expect(result.current.book).toEqual(BOOK);
     expect(mockedSave).toHaveBeenCalledWith(
       "b1",

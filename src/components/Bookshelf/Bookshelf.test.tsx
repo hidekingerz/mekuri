@@ -98,4 +98,14 @@ describe("Bookshelf", () => {
     await user.click(screen.getByRole("button", { name: "場所を選び直す" }));
     expect(onRelocate).toHaveBeenCalledWith(missing);
   });
+
+  it("shows the title in place of a cover image that fails to load", () => {
+    renderShelf([shelfItem("壊れた表紙")]);
+    const item = screen.getByRole("listitem");
+    const image = item.querySelector(".bookshelf__image");
+    expect(image).not.toBeNull();
+    fireEvent.error(image as Element);
+    expect(item.querySelector(".bookshelf__image")).toBeNull();
+    expect(item.querySelector(".bookshelf__placeholder")?.textContent).toBe("壊れた表紙");
+  });
 });

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useContextMenu } from "../../hooks/useContextMenu";
 import type { ShelfItem } from "../../hooks/useFavoriteBooks";
 import { bookTitle, type ShelfStatus, shelfStatus } from "../../utils/favoriteBooks";
@@ -33,6 +34,8 @@ function progressPercent(status: ShelfStatus): number | null {
 export function Bookshelf({ items, onOpen, onRemove, onRelocate }: BookshelfProps) {
   const { contextMenu, openContextMenu, closeContextMenu } = useContextMenu();
   const menuItem = contextMenu ? items.find((item) => item.book.id === contextMenu.path) : null;
+  // 読み込めなかった表紙（data URL）。壊れた画像の代わりに書名を出す。表紙が作り直されれば別の値になる
+  const [brokenCovers, setBrokenCovers] = useState<ReadonlySet<string>>(new Set());
 
   return (
     <div className="bookshelf">
@@ -55,8 +58,14 @@ export function Bookshelf({ items, onOpen, onRemove, onRelocate }: BookshelfProp
                 onContextMenu={(e) => openContextMenu(e, book.id)}
               >
                 <span className="bookshelf__cover">
-                  {cover ? (
-                    <img className="bookshelf__image" src={cover} alt="" draggable={false} />
+                  {cover && !brokenCovers.has(cover) ? (
+                    <img
+                      className="bookshelf__image"
+                      src={cover}
+                      alt=""
+                      draggable={false}
+                      onError={() => setBrokenCovers((prev) => new Set(prev).add(cover))}
+                    />
                   ) : (
                     <span className="bookshelf__placeholder" aria-hidden="true">
                       {title}

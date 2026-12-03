@@ -99,6 +99,8 @@ export function FileList({
   // フォルダを表示しているあいだ、ファイル一覧の代わりに本棚を出しているか
   const [shelfOpen, setShelfOpen] = useState(false);
   const bookCount = bookshelf?.items.length ?? 0;
+  // 最後の 1 冊を外したらファイル一覧へ戻す（あとで本を登録したときに、急に本棚へ切り替わらないように）
+  if (shelfOpen && bookCount === 0) setShelfOpen(false);
 
   // ポップオーバーの外を押したら閉じる。Esc はフォーカスがどこにあっても閉じて、ボタンへ戻す
   useEffect(() => {

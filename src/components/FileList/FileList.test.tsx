@@ -400,7 +400,7 @@ describe("bookshelf and recent folders", () => {
     loaded?: boolean;
   } = {}) {
     const user = userEvent.setup();
-    const props = (path: string | null) => (
+    const props = (path: string | null, shown: ShelfItem[] = items) => (
       <FileList
         folderPath={path}
         onArchiveSelect={vi.fn()}
@@ -409,11 +409,21 @@ describe("bookshelf and recent folders", () => {
         searchResults={null}
         recentFolders={[recent]}
         onRecentSelect={vi.fn()}
-        bookshelf={{ items, loaded, onOpen: vi.fn(), onRemove: vi.fn(), onRelocate: vi.fn() }}
+        bookshelf={{
+          items: shown,
+          loaded,
+          onOpen: vi.fn(),
+          onRemove: vi.fn(),
+          onRelocate: vi.fn(),
+        }}
       />
     );
     const { rerender } = render(props(folderPath));
-    return { user, showFolder: (path: string | null) => rerender(props(path)) };
+    return {
+      user,
+      showFolder: (path: string | null) => rerender(props(path)),
+      showBooks: (shown: ShelfItem[]) => rerender(props(folderPath, shown)),
+    };
   }
 
   const shelf = () => screen.queryByRole("list", { name: "お気に入りの本" });
@@ -476,6 +486,18 @@ describe("bookshelf and recent folders", () => {
     expect(shelf()).not.toBeNull();
     showFolder("/m/C");
     expect(shelf()).toBeNull();
+  });
+
+  it("goes back to the files when the last book is removed, and stays there when one is added", async () => {
+    const { user, showBooks } = renderHome({ folderPath: FOLDER });
+    await screen.findByRole("option", { name: /^a1\.zip/ });
+    await user.click(toggle("本") as HTMLElement);
+    expect(shelf()).not.toBeNull();
+    showBooks([]);
+    expect(shelf()).toBeNull();
+    showBooks([shelfBook]);
+    expect(shelf()).toBeNull();
+    expect(toggle("本")?.getAttribute("aria-pressed")).toBe("false");
   });
 
   it("does not offer 本 while a folder is shown and no book is registered", async () => {

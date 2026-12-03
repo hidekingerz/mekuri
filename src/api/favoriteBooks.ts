@@ -79,8 +79,22 @@ async function addBook(path: string): Promise<FavoriteBook> {
   await store.set(BOOK_PREFIX + book.id, { path: book.path, addedAt: book.addedAt });
   await emitFavoriteBooksChanged();
   // 表紙は待たずに作る。失敗しても登録は成功のまま
-  createCover(book.id, path).catch((e) => console.error("Failed to create cover:", e));
+  void createCoverAndNotify(book.id, path);
   return book;
+}
+
+/** 表紙ができたら本棚へ知らせる。登録が先に外されていたら、できた表紙を捨てる */
+async function createCoverAndNotify(id: string, path: string): Promise<void> {
+  try {
+    await createCover(id, path);
+    if ((await (await getStore()).get(BOOK_PREFIX + id)) === undefined) {
+      await deleteCoverQuietly(id);
+      return;
+    }
+    await emitFavoriteBooksChanged();
+  } catch (e) {
+    console.error("Failed to create cover:", e);
+  }
 }
 
 async function deleteBook(id: string): Promise<void> {

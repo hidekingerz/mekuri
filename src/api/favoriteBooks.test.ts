@@ -209,6 +209,7 @@ describe("favorite books store", () => {
   });
 
   it("notifies on add, remove and relocate but not on saving progress", async () => {
+    vi.mocked(createCover).mockReturnValue(new Promise(() => {}));
     const a = await addFavoriteBook("/b/a.zip");
     expect(emit).toHaveBeenCalledTimes(1);
     await saveBookProgress(a.id, prog(1));
@@ -217,5 +218,44 @@ describe("favorite books store", () => {
     expect(emit).toHaveBeenCalledTimes(2);
     await removeFavoriteBook(a.id);
     expect(emit).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("cover creation notifications", () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  it("emits again after the cover is created", async () => {
+    await addFavoriteBook("/b/a.zip");
+    expect(emit).toHaveBeenCalledTimes(1);
+    await flush();
+    expect(emit).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not emit again when cover creation fails", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(createCover).mockRejectedValue(new Error("boom"));
+    await addFavoriteBook("/b/a.zip");
+    await flush();
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it("does not emit again and deletes the cover when the book was removed meanwhile", async () => {
+    let finish: () => void = () => {};
+    vi.mocked(createCover).mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const a = await addFavoriteBook("/b/a.zip");
+    await removeFavoriteBook(a.id);
+    emit.mockClear();
+    vi.mocked(deleteCover).mockClear();
+    finish();
+    await flush();
+    expect(emit).not.toHaveBeenCalled();
+    expect(deleteCover).toHaveBeenCalledWith(a.id);
   });
 });

@@ -72,6 +72,14 @@ describe("useFavoriteBooks", () => {
     expect(result.current.items[0].cover).toBeNull();
   });
 
+  it("finishes loading with no books when listing fails, so the main window is not left blank", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(listFavoriteBooks).mockRejectedValue(new Error("boom"));
+    const { result } = renderHook(() => useFavoriteBooks(0));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.items).toEqual([]);
+  });
+
   it("reloads on the change events and when reloadTrigger changes", async () => {
     vi.mocked(listFavoriteBooks).mockResolvedValue([book("b1", "/m/a.zip", 1)]);
     const { result, rerender } = renderHook(({ n }) => useFavoriteBooks(n), {

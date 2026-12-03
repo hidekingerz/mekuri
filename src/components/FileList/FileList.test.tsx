@@ -6,7 +6,9 @@ import { readDirectoryFiles, trashFiles } from "../../api/directory";
 import { removeFavoriteBooksAt } from "../../api/favoriteBooks";
 import { emitFileSortChanged, onFileChanged } from "../../api/fileEvents";
 import { getFileSort, saveFileSort } from "../../api/settings";
+import type { ShelfItem } from "../../hooks/useFavoriteBooks";
 import type { DirectoryEntry } from "../../types";
+import type { ResolvedRecentFolder } from "../../utils/recentFolders";
 import { FileList } from "./FileList";
 
 // Rust 側との境界（IPC）だけを差し替える。一覧・選択・確認・キー操作は本物のコンポーネントで動かす
@@ -368,5 +370,117 @@ describe("favorite books", () => {
     await user.click(item("a1.zip"));
     await user.keyboard("{Delete}");
     expect(within(dialog() as HTMLElement).queryByText(/お気に入りの本/)).toBeNull();
+  });
+});
+
+describe("bookshelf and recent folders", () => {
+  const recent: ResolvedRecentFolder = {
+    folder: "/m/B",
+    file: "/m/B/b1.zip",
+    openedAt: 0,
+    favorite: "/m",
+    name: "B",
+    fileName: "b1.zip",
+    location: ["m"],
+  };
+  const shelfBook: ShelfItem = {
+    book: { id: "id-1", path: "/m/海辺の工房.zip", addedAt: 1 },
+    progress: null,
+    exists: true,
+    cover: null,
+  };
+
+  function renderHome({
+    folderPath = null,
+    items = [shelfBook],
+    loaded = true,
+  }: {
+    folderPath?: string | null;
+    items?: ShelfItem[];
+    loaded?: boolean;
+  } = {}) {
+    const user = userEvent.setup();
+    const props = (path: string | null) => (
+      <FileList
+        folderPath={path}
+        onArchiveSelect={vi.fn()}
+        onOpenFiles={vi.fn()}
+        onFolderSelect={vi.fn()}
+        searchResults={null}
+        recentFolders={[recent]}
+        onRecentSelect={vi.fn()}
+        bookshelf={{ items, loaded, onOpen: vi.fn(), onRemove: vi.fn(), onRelocate: vi.fn() }}
+      />
+    );
+    const { rerender } = render(props(folderPath));
+    return { user, showFolder: (path: string | null) => rerender(props(path)) };
+  }
+
+  const shelf = () => screen.queryByRole("list", { name: "お気に入りの本" });
+  const recentList = () => screen.queryByRole("button", { name: /^B/ });
+  const toggle = (name: "本" | "最近") => screen.queryByRole("button", { name });
+
+  it("starts on the bookshelf when nothing is selected", () => {
+    renderHome();
+    expect(shelf()).not.toBeNull();
+    expect(screen.getByText("1 冊")).toBeTruthy();
+    expect(toggle("本")?.getAttribute("aria-pressed")).toBe("true");
+    expect(toggle("最近")?.getAttribute("aria-pressed")).toBe("false");
+    expect(recentList()).toBeNull();
+  });
+
+  it("switches between the bookshelf and the recent folders", async () => {
+    const { user } = renderHome();
+    await user.click(toggle("最近") as HTMLElement);
+    expect(shelf()).toBeNull();
+    expect(recentList()).not.toBeNull();
+    expect(toggle("最近")?.getAttribute("aria-pressed")).toBe("true");
+    await user.click(toggle("本") as HTMLElement);
+    expect(shelf()).not.toBeNull();
+    expect(recentList()).toBeNull();
+  });
+
+  it("shows the recent folders without 本 when no book is registered", () => {
+    renderHome({ items: [] });
+    expect(recentList()).not.toBeNull();
+    expect(toggle("本")).toBeNull();
+    expect(shelf()).toBeNull();
+  });
+
+  it("shows neither until the books are loaded", () => {
+    renderHome({ loaded: false });
+    expect(recentList()).toBeNull();
+    expect(shelf()).toBeNull();
+  });
+
+  it("shows the bookshelf in place of the files with 本 while a folder is shown", async () => {
+    const { user } = renderHome({ folderPath: FOLDER });
+    await screen.findByRole("option", { name: /^a1\.zip/ });
+    expect(shelf()).toBeNull();
+    expect(toggle("最近")?.getAttribute("aria-haspopup")).toBe("dialog");
+
+    await user.click(toggle("本") as HTMLElement);
+    expect(shelf()).not.toBeNull();
+    expect(screen.queryByRole("listbox", { name: "ファイル" })).toBeNull();
+    expect(toggle("本")?.getAttribute("aria-pressed")).toBe("true");
+
+    await user.click(toggle("本") as HTMLElement);
+    expect(shelf()).toBeNull();
+    expect(screen.getByRole("listbox", { name: "ファイル" })).toBeTruthy();
+  });
+
+  it("goes back to the files when another folder is selected", async () => {
+    const { user, showFolder } = renderHome({ folderPath: FOLDER });
+    await screen.findByRole("option", { name: /^a1\.zip/ });
+    await user.click(toggle("本") as HTMLElement);
+    expect(shelf()).not.toBeNull();
+    showFolder("/m/C");
+    expect(shelf()).toBeNull();
+  });
+
+  it("does not offer 本 while a folder is shown and no book is registered", async () => {
+    renderHome({ folderPath: FOLDER, items: [] });
+    await screen.findByRole("option", { name: /^a1\.zip/ });
+    expect(toggle("本")).toBeNull();
   });
 });

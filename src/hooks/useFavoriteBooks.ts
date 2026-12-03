@@ -52,6 +52,8 @@ export function useFavoriteBooks(reloadTrigger: number): {
       setLoaded(true);
     } catch (err) {
       console.error("Failed to load favorite books:", err);
+      // 読めなくても読み込みは終えたことにする（本棚を待ったまま、最初の画面が空にならないように）
+      if (requestId === requestIdRef.current) setLoaded(true);
     }
   }, []);
 

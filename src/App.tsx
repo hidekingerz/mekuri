@@ -17,7 +17,7 @@ import { FolderTree } from "./components/FolderTree/FolderTree";
 import { UpdateBanner } from "./components/UpdateBanner/UpdateBanner";
 import { useColumnResize } from "./hooks/useColumnResize";
 import { useConfirmDialog } from "./hooks/useConfirmDialog";
-import { useFavoriteBooks } from "./hooks/useFavoriteBooks";
+import { type ShelfItem, useFavoriteBooks } from "./hooks/useFavoriteBooks";
 import { useFolderSearch } from "./hooks/useFolderSearch";
 import { useMainWindowSetup } from "./hooks/useMainWindowSetup";
 import { useRecentFolders } from "./hooks/useRecentFolders";
@@ -236,6 +236,29 @@ function App() {
     [favoriteBooks.items],
   );
 
+  const handleRemoveFavoriteBook = useCallback(async (id: string) => {
+    setFavoriteBookError(null);
+    try {
+      await removeFavoriteBook(id);
+    } catch (err) {
+      setFavoriteBookError(errorToString(err));
+    }
+  }, []);
+
+  // 見つからない本の場所を選び直す。位置と表紙は付け替え先へ引き継がれる
+  const handleRelocateFavoriteBook = useCallback(async (item: ShelfItem) => {
+    const selected = await open({
+      filters: [{ name: "本", extensions: ["zip", "cbz", "rar", "cbr", "pdf"] }],
+    });
+    if (!selected) return;
+    setFavoriteBookError(null);
+    try {
+      await relocateFavoriteBook(item.book.path, selected);
+    } catch (err) {
+      setFavoriteBookError(errorToString(err));
+    }
+  }, []);
+
   return (
     <div className="app">
       <div className="toolbar">
@@ -405,6 +428,13 @@ function App() {
             onTrashError={setTrashError}
             favoriteBookPaths={favoriteBooks.paths}
             onToggleFavoriteBooks={handleToggleFavoriteBooks}
+            bookshelf={{
+              items: favoriteBooks.items,
+              loaded: favoriteBooks.loaded,
+              onOpen: openViewerWindow,
+              onRemove: handleRemoveFavoriteBook,
+              onRelocate: handleRelocateFavoriteBook,
+            }}
           />
         </div>
       </div>

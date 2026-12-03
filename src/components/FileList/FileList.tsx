@@ -4,6 +4,7 @@ import { removeFavoriteBooksAt } from "../../api/favoriteBooks";
 import { readDroppedPaths } from "../../api/fileDrop";
 import { emitFileTrashed, onFileChanged } from "../../api/fileEvents";
 import { useContextMenu } from "../../hooks/useContextMenu";
+import type { ShelfItem } from "../../hooks/useFavoriteBooks";
 import { useFileSelection } from "../../hooks/useFileSelection";
 import { useFileSort } from "../../hooks/useFileSort";
 import { useFolderDropTarget } from "../../hooks/useFolderDropTarget";
@@ -18,6 +19,7 @@ import { isListKeySource, moveListIndex } from "../../utils/listKeyboard";
 import type { ResolvedRecentFolder } from "../../utils/recentFolders";
 import { favoriteBooksLine } from "../../utils/trashConfirm";
 import { isMacUserAgent, isTrashShortcut } from "../../utils/trashShortcut";
+import { Bookshelf } from "../Bookshelf/Bookshelf";
 import { ArchiveIcon, FolderIcon, PdfIcon } from "../Icons/Icons";
 import { RecentFolderList } from "../RecentFolders/RecentFolderList";
 
@@ -44,6 +46,15 @@ type FileListProps = {
   favoriteBookPaths?: ReadonlySet<string>;
   /** register が true なら登録、false なら外す。登録済みか未登録かは呼び出し側が分ける */
   onToggleFavoriteBooks?: (paths: string[], register: boolean) => void;
+  /** 本棚。見出しの「本」で、ファイル一覧の位置に出す */
+  bookshelf?: {
+    items: ShelfItem[];
+    /** 最初の読み込みが済んだか。済むまでは、何も選んでいない画面に本棚も最近も出さない */
+    loaded: boolean;
+    onOpen: (path: string) => void;
+    onRemove: (id: string) => void;
+    onRelocate: (item: ShelfItem) => void;
+  };
 };
 
 const NO_FAVORITE_BOOKS: ReadonlySet<string> = new Set();
@@ -63,6 +74,7 @@ export function FileList({
   onTrashError,
   favoriteBookPaths = NO_FAVORITE_BOOKS,
   onToggleFavoriteBooks,
+  bookshelf,
 }: FileListProps) {
   const [files, setFiles] = useState<DirectoryEntry[]>([]);
   // files がどのフォルダの中身か。同じフォルダを読み直すあいだは、一覧を出したままにする
@@ -82,6 +94,11 @@ export function FileList({
   const [recentOpen, setRecentOpen] = useState(false);
   const recentButtonRef = useRef<HTMLButtonElement>(null);
   const recentPopoverRef = useRef<HTMLDivElement>(null);
+  // 何も選んでいないときに出すもの（本棚か、最近開いたフォルダ）
+  const [homeView, setHomeView] = useState<"books" | "recent">("books");
+  // フォルダを表示しているあいだ、ファイル一覧の代わりに本棚を出しているか
+  const [shelfOpen, setShelfOpen] = useState(false);
+  const bookCount = bookshelf?.items.length ?? 0;
 
   // ポップオーバーの外を押したら閉じる。Esc はフォーカスがどこにあっても閉じて、ボタンへ戻す
   useEffect(() => {
@@ -151,6 +168,7 @@ export function FileList({
   if (prevList.folderPath !== folderPath || prevList.searching !== searching) {
     setPrevList({ folderPath, searching });
     clear();
+    setShelfOpen(false);
     focusAfterTrashRef.current = null;
   }
 
@@ -381,18 +399,41 @@ export function FileList({
       </div>
     );
 
-  const renderHeader = (label: string, count: number | null) => (
+  const renderViewButton = (label: string, pressed: boolean, onClick: () => void) => (
+    <button
+      type="button"
+      className="file-list__header-btn"
+      aria-pressed={pressed}
+      onClick={onClick}
+    >
+      {label}
+    </button>
+  );
+
+  // フォルダを表示しているときの「本」。押すと、ファイル一覧の位置に本棚を出す（もう一度押すと戻る）
+  const renderShelfButton = () =>
+    bookCount > 0 &&
+    renderViewButton("本", shelfOpen, () => {
+      setShelfOpen((v) => !v);
+    });
+
+  const renderHeader = (label: string, count: number | null, unit = "件") => (
     <div className="file-list__header">
       <span className="file-list__header-title">
         {label}
-        {count !== null && <span className="file-list__count">{count} 件</span>}
+        {count !== null && (
+          <span className="file-list__count">
+            {count} {unit}
+          </span>
+        )}
       </span>
       <span className="file-list__header-actions">
+        {folderPath !== null && renderShelfButton()}
         {showRecentButton && (
           <button
             type="button"
             ref={recentButtonRef}
-            className={`file-list__recent-btn${recentOpen ? " file-list__recent-btn--open" : ""}`}
+            className={`file-list__header-btn${recentOpen ? " file-list__header-btn--open" : ""}`}
             aria-haspopup="dialog"
             aria-expanded={recentOpen}
             title="最近開いたフォルダ"
@@ -401,7 +442,7 @@ export function FileList({
             最近
           </button>
         )}
-        {renderSort(count)}
+        {unit === "件" && renderSort(count)}
       </span>
     </div>
   );
@@ -438,6 +479,27 @@ export function FileList({
 
   // 検索結果のフォルダの行は、ファイルの落とし先にする（アプリ内のドラッグと Finder から）
   const { dragOverPath, dropProps: folderDropProps } = useFolderDropTarget(onFileDrop);
+
+  const renderBookshelf = () =>
+    bookshelf && (
+      <Bookshelf
+        items={bookshelf.items}
+        onOpen={bookshelf.onOpen}
+        onRemove={bookshelf.onRemove}
+        onRelocate={bookshelf.onRelocate}
+      />
+    );
+
+  // フォルダ（か検索結果）の代わりに本棚を出しているとき
+  if (folderPath !== null && shelfOpen && bookCount > 0) {
+    return (
+      <div className="file-list">
+        {renderHeader("お気に入りの本", bookCount, "冊")}
+        {renderRecentPopover()}
+        {renderBookshelf()}
+      </div>
+    );
+  }
 
   // 検索結果表示モード
   if (searchResults !== null) {
@@ -545,12 +607,36 @@ export function FileList({
   );
 
   if (!folderPath) {
+    // 本の数が分かるまでは何も出さない（最近を出してから本棚に替わる、のを避ける）
+    if (bookshelf && !bookshelf.loaded) return <div className="file-list" />;
+    const showBooks = bookCount > 0 && homeView === "books";
+    // 本が 1 冊も無ければ、切り替えを出さずに最近開いたフォルダだけを出す
+    const homeHeader = (label: string, count: number | null) => (
+      <div className="file-list__header">
+        <span className="file-list__header-title">
+          {label}
+          {count !== null && <span className="file-list__count">{count} 冊</span>}
+        </span>
+        {bookCount > 0 && (
+          <span className="file-list__header-actions">
+            {renderViewButton("本", showBooks, () => setHomeView("books"))}
+            {renderViewButton("最近", !showBooks, () => setHomeView("recent"))}
+          </span>
+        )}
+      </div>
+    );
+    if (showBooks) {
+      return (
+        <div className="file-list">
+          {homeHeader("お気に入りの本", bookCount)}
+          {renderBookshelf()}
+        </div>
+      );
+    }
     if (recentFolders.length > 0 && onRecentSelect) {
       return (
         <div className="file-list">
-          <div className="file-list__header">
-            <span className="file-list__header-title">最近開いたフォルダ</span>
-          </div>
+          {homeHeader("最近開いたフォルダ", null)}
           <div className="file-list__recent">
             <RecentFolderList entries={recentFolders} onSelect={onRecentSelect} />
             <p className="file-list__recent-hint">
@@ -560,7 +646,14 @@ export function FileList({
         </div>
       );
     }
-    return renderMessage("フォルダを選んでください", "empty");
+    return (
+      <div className="file-list">
+        {homeHeader("ファイル", null)}
+        <div className="file-list__message file-list__message--empty">
+          <p>フォルダを選んでください</p>
+        </div>
+      </div>
+    );
   }
   if (loading && loadedPath !== folderPath) return renderMessage("読み込み中...", "loading");
   if (error) return renderMessage(`読み込めませんでした: ${error}`, "error");

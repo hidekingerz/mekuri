@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readDirectoryFiles, trashFiles } from "../../api/directory";
+import { removeFavoriteBooksAt } from "../../api/favoriteBooks";
 import { readDroppedPaths } from "../../api/fileDrop";
 import { emitFileTrashed, onFileChanged } from "../../api/fileEvents";
 import { useContextMenu } from "../../hooks/useContextMenu";
@@ -15,6 +16,7 @@ import { SORT_KEY_LABELS, type SortKey, sortEntries } from "../../utils/fileSort
 import { relativeParent } from "../../utils/folderTree";
 import { isListKeySource, moveListIndex } from "../../utils/listKeyboard";
 import type { ResolvedRecentFolder } from "../../utils/recentFolders";
+import { favoriteBooksLine } from "../../utils/trashConfirm";
 import { isMacUserAgent, isTrashShortcut } from "../../utils/trashShortcut";
 import { ArchiveIcon, FolderIcon, PdfIcon } from "../Icons/Icons";
 import { RecentFolderList } from "../RecentFolders/RecentFolderList";
@@ -38,7 +40,13 @@ type FileListProps = {
   onRecentSelect?: (entry: ResolvedRecentFolder) => void;
   /** ゴミ箱への移動に失敗したときのメッセージ（始めるときは null で消す） */
   onTrashError?: (message: string | null) => void;
+  /** お気に入りの本として登録済みのファイルのパス */
+  favoriteBookPaths?: ReadonlySet<string>;
+  /** register が true なら登録、false なら外す。登録済みか未登録かは呼び出し側が分ける */
+  onToggleFavoriteBooks?: (paths: string[], register: boolean) => void;
 };
+
+const NO_FAVORITE_BOOKS: ReadonlySet<string> = new Set();
 
 export function FileList({
   folderPath,
@@ -53,6 +61,8 @@ export function FileList({
   recentFolders = [],
   onRecentSelect,
   onTrashError,
+  favoriteBookPaths = NO_FAVORITE_BOOKS,
+  onToggleFavoriteBooks,
 }: FileListProps) {
   const [files, setFiles] = useState<DirectoryEntry[]>([]);
   // files がどのフォルダの中身か。同じフォルダを読み直すあいだは、一覧を出したままにする
@@ -168,7 +178,9 @@ export function FileList({
   const trashPaths = useCallback(
     async (paths: string[]) => {
       if (paths.length === 0) return;
-      const confirmed = await confirmTrash(paths);
+      const registered = paths.filter((p) => favoriteBookPaths.has(p)).length;
+      const favoriteLine = favoriteBooksLine(registered);
+      const confirmed = await confirmTrash(paths, favoriteLine ? [favoriteLine] : []);
       if (!confirmed) return;
 
       onTrashError?.(null);
@@ -178,6 +190,10 @@ export function FileList({
       focusAfterTrashRef.current = index === -1 ? null : { index, paths };
       try {
         await trashFiles(paths);
+        // 移した本の登録は行き先を失うので、一緒に外す。失敗しても移動は済んでいる
+        removeFavoriteBooksAt(paths).catch((e) =>
+          console.error("Failed to remove favorite books of trashed files:", e),
+        );
       } catch (err) {
         // 項目は残るので、フォーカスを動かす必要は無い
         focusAfterTrashRef.current = null;
@@ -188,7 +204,7 @@ export function FileList({
         await emitFileTrashed();
       }
     },
-    [folderPath, loadFiles, clear, confirmTrash, onTrashError],
+    [folderPath, loadFiles, clear, confirmTrash, onTrashError, favoriteBookPaths],
   );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: 一覧（files / searchResults）が描き直されてから項目を探す
@@ -228,6 +244,23 @@ export function FileList({
     closeContextMenu();
     trashPaths(contextTargets);
   }, [contextMenu, focusItem, closeContextMenu, trashPaths, contextTargets]);
+
+  const handleToggleFavoriteBooks = useCallback(() => {
+    if (contextMenu) focusItem(contextMenu.path);
+    closeContextMenu();
+    const allRegistered = contextTargets.every((p) => favoriteBookPaths.has(p));
+    onToggleFavoriteBooks?.(
+      allRegistered ? contextTargets : contextTargets.filter((p) => !favoriteBookPaths.has(p)),
+      !allRegistered,
+    );
+  }, [
+    contextMenu,
+    focusItem,
+    closeContextMenu,
+    contextTargets,
+    favoriteBookPaths,
+    onToggleFavoriteBooks,
+  ]);
 
   const handleListKeyDown = (e: React.KeyboardEvent<HTMLDivElement>, order: string[]) => {
     if (!(e.target instanceof Element) || !isListKeySource(e.target, e.currentTarget)) return;
@@ -299,6 +332,11 @@ export function FileList({
     >
       {file.is_pdf ? <PdfIcon size={14} /> : <ArchiveIcon size={14} />}
       <span className="file-list__name">{file.name}</span>
+      {favoriteBookPaths.has(file.path) && (
+        <span className="file-list__star" role="img" aria-label="お気に入りの本">
+          ★
+        </span>
+      )}
       {location && <span className="file-list__location">{location}</span>}
     </button>
   );
@@ -306,6 +344,13 @@ export function FileList({
   const renderContextMenu = () =>
     contextMenu && (
       <div className="context-menu" style={{ left: contextMenu.x, top: contextMenu.y }}>
+        {onToggleFavoriteBooks && (
+          <button type="button" className="context-menu__item" onClick={handleToggleFavoriteBooks}>
+            {contextTargets.every((p) => favoriteBookPaths.has(p))
+              ? "お気に入りの本から外す"
+              : "お気に入りの本に登録"}
+          </button>
+        )}
         <button
           type="button"
           className="context-menu__item context-menu__item--danger"

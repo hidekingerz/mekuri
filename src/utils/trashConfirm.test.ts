@@ -66,6 +66,15 @@ describe("folderTrashConfirmLines", () => {
   });
 });
 
+describe("folderTrashConfirmLines with favorite books", () => {
+  it("adds a line for the favorite books inside the folder", () => {
+    expect(folderTrashConfirmLines(3, 0, 2)).toEqual([
+      "中のファイル 3 件（サブフォルダを含む）も一緒に移動します",
+      "お気に入りの本 2 冊の登録も外します",
+    ]);
+  });
+});
+
 describe("favoriteBooksLine", () => {
   it("tells how many favorite books will be removed", () => {
     expect(favoriteBooksLine(1)).toBe("お気に入りの本 1 冊の登録も外します");

@@ -19,6 +19,7 @@
   --color-border-input: #d1d5db;
   --color-border-hover: #9ca3af;
   --color-accent: #3b82f6;
+  --color-favorite-book: #d97706; /* 4.5:1 on white */
 
   /* Icon colors */
   --icon-folder-fill: #fbbf24;
@@ -140,6 +141,14 @@ body {
 
 .folder-tree__search-count {
   font-weight: 500;
+}
+
+.file-list__star {
+  flex-shrink: 0;
+  margin-left: 6px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--color-favorite-book);
 }
 
 .file-list__location {

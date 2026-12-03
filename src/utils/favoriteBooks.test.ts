@@ -55,6 +55,10 @@ describe("resumePageFor", () => {
     ));
   it("starts from the cover when the saved page is past the end", () =>
     expect(resumePageFor(p({ page: 200, pageCount: 210 }), 196, null)).toBe(0));
+  it("starts from the cover when the saved page equals the page count", () =>
+    expect(resumePageFor(p({ page: 196, pageCount: 196 }), 196, null)).toBe(0));
+  it("resumes at the last page", () =>
+    expect(resumePageFor(p({ page: 195, pageCount: 196 }), 196, null)).toBe(195));
   it("starts from the cover for another nested entry", () =>
     expect(resumePageFor(p({ page: 5, pageCount: 40, entry: "a.zip" }), 40, "b.zip")).toBe(0));
   it("starts from the cover without progress", () => expect(resumePageFor(null, 10, null)).toBe(0));
@@ -162,6 +166,22 @@ describe("parseBookProgress", () => {
     ).toBeNull();
     expect(parseBookProgress({ position: null, finished: "no", readAt: 1 })).toBeNull();
   });
+  it("drops non-integer page and pageCount", () => {
+    const parse = (page: unknown, pageCount: unknown) =>
+      parseBookProgress({ position: { page, pageCount, entry: null }, finished: false, readAt: 1 });
+    expect(parse(1.5, 10)).toBeNull();
+    expect(parse(1, 10.5)).toBeNull();
+    expect(parse("1", 10)).toBeNull();
+    expect(parse(1, "10")).toBeNull();
+    expect(parse(Number.NaN, 10)).toBeNull();
+  });
+  it("accepts page 0 and pageCount 1, and rejects pageCount 0", () => {
+    const parse = (page: number, pageCount: number) =>
+      parseBookProgress({ position: { page, pageCount, entry: null }, finished: false, readAt: 1 });
+    expect(parse(0, 1)?.position).toEqual({ page: 0, pageCount: 1, entry: null });
+    expect(parse(0, 10)?.position?.page).toBe(0);
+    expect(parse(0, 0)).toBeNull();
+  });
   it("accepts a valid progress and a null position", () => {
     const valid = {
       position: { page: 2, pageCount: 3, entry: "a.zip" },
@@ -195,5 +215,7 @@ describe("bookTitle", () => {
     expect(bookTitle(b("/dir/星屑通信 合本.zip"), p({ entry: "inner/第2巻.zip" }))).toBe(
       "星屑通信 合本 › 第2巻.zip",
     ));
+  it("strips only an extension at the end of the name", () =>
+    expect(bookTitle(b("/dir/a.zip.txt"), null)).toBe("a.zip.txt"));
   it("handles windows separators", () => expect(bookTitle(b("C:\\books\\a.pdf"), null)).toBe("a"));
 });

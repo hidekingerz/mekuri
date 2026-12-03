@@ -104,7 +104,7 @@ export function progressAfterView(prev: BookProgress | null, view: BookView): Bo
       pageCount: view.pageCount,
       entry: view.entry,
     },
-    finished: view.entry === null && view.isLastSpread,
+    finished: view.isLastSpread,
     readAt: view.now,
   };
 }

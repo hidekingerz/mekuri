@@ -346,11 +346,11 @@ describe("favorite books", () => {
     expect(onToggleFavoriteBooks).toHaveBeenCalledWith([`${FOLDER}/a1.zip`], true);
   });
 
-  it("offers お気に入りの本から外す when every target is registered", async () => {
+  it("offers お気に入りの本から外す（読んだ位置も消えます） when every target is registered", async () => {
     const user = await renderList([`${FOLDER}/a1.zip`]);
     await user.pointer({ keys: "[MouseRight]", target: item("a1.zip") });
     expect(screen.queryByRole("button", { name: "お気に入りの本に登録" })).toBeNull();
-    await user.click(menuItem("お気に入りの本から外す"));
+    await user.click(menuItem("お気に入りの本から外す（読んだ位置も消えます）"));
     expect(onToggleFavoriteBooks).toHaveBeenCalledWith([`${FOLDER}/a1.zip`], false);
   });
 
@@ -477,6 +477,23 @@ describe("bookshelf and recent folders", () => {
     await user.click(toggle("本") as HTMLElement);
     expect(shelf()).toBeNull();
     expect(screen.getByRole("listbox", { name: "ファイル" })).toBeTruthy();
+  });
+
+  it("never shows the bookshelf and the recent popover together while a folder is shown", async () => {
+    const { user } = renderHome({ folderPath: FOLDER });
+    await screen.findByRole("option", { name: /^a1\.zip/ });
+    const popover = () => screen.queryByRole("dialog", { name: "最近開いたフォルダ" });
+
+    await user.click(toggle("本") as HTMLElement);
+    expect(shelf()).not.toBeNull();
+    await user.click(toggle("最近") as HTMLElement);
+    expect(popover()).not.toBeNull();
+    expect(shelf()).toBeNull();
+    expect(screen.getByRole("listbox", { name: "ファイル" })).toBeTruthy();
+
+    await user.click(toggle("本") as HTMLElement);
+    expect(shelf()).not.toBeNull();
+    expect(popover()).toBeNull();
   });
 
   it("goes back to the files when another folder is selected", async () => {

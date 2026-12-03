@@ -367,7 +367,7 @@ export function FileList({
         {onToggleFavoriteBooks && (
           <button type="button" className="context-menu__item" onClick={handleToggleFavoriteBooks}>
             {contextTargets.every((p) => favoriteBookPaths.has(p))
-              ? "お気に入りの本から外す"
+              ? "お気に入りの本から外す（読んだ位置も消えます）"
               : "お気に入りの本に登録"}
           </button>
         )}
@@ -416,6 +416,8 @@ export function FileList({
   const renderShelfButton = () =>
     bookCount > 0 &&
     renderViewButton("本", shelfOpen, () => {
+      // 本棚と「最近」のポップオーバーは同時に出さない
+      setRecentOpen(false);
       setShelfOpen((v) => !v);
     });
 
@@ -439,7 +441,10 @@ export function FileList({
             aria-haspopup="dialog"
             aria-expanded={recentOpen}
             title="最近開いたフォルダ"
-            onClick={() => setRecentOpen((v) => !v)}
+            onClick={() => {
+              setShelfOpen(false);
+              setRecentOpen((v) => !v);
+            }}
           >
             最近
           </button>

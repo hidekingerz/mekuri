@@ -347,7 +347,7 @@ settings.json のキー。項目ごとに別のキーにしてある（お気に
 | `fileSort` | ファイル一覧の並び順 | 名前の昇順 |
 | `favorites` | お気に入りのパス | 空 |
 | `recentFolders` | 最近開いたフォルダ | 空 |
-| `favoriteBook:<id>` | お気に入りの本の登録 `{ path, addedAt, coverFailures? }`。`<id>` は登録ごとの UUID。`coverFailures` は表紙を作れなかった回数（無ければ 0。0 以上の整数でなければ登録ごと使わない）。3 回に届いた本は表紙を作り直さない。付け替えると消す（0 に戻す） | 無し |
+| `favoriteBook:<id>` | お気に入りの本の登録 `{ path, addedAt, coverFailures? }`。`<id>` は登録ごとの UUID。`coverFailures` は表紙を作れなかった回数（無いか、0 以上の整数でなければ 0 として扱い、登録は残す）。3 回に届いた本は表紙を作り直さない。付け替えると消す（0 に戻す） | 無し |
 | `bookProgress:<id>` | その本の位置 `{ position: { page, pageCount, entry } \| null, finished, readAt }`。`page` は 0 始まり、`entry` はネストの中のアーカイブ名（ふつうの本は null）。`position` が null なのは、ネストの中を読み終えて位置を忘れた状態 | 無し |
 | `viewerKeyBindings` | ビューワーのキー割り当て。操作名（`nextPage`・`pageLeft`・`pageRight`・`firstPage`・`lastPage`・`nextFile`・`prevFile`）ごとの `{ key, meta, alt, ctrl, shift }` の配列 | Space・←・→・Home・End・Alt+↓・Alt+↑ |
 | `wheelIntervalMs` | ホイールでページを送る間隔（ミリ秒） | 200 |

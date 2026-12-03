@@ -214,9 +214,14 @@ describe("parseFavoriteBook", () => {
     expect(parseFavoriteBook("x", { path: 1, addedAt: 3 })).toBeNull();
     expect(parseFavoriteBook("x", null)).toBeNull();
   });
-  it("drops a registration whose cover failure count is not a non-negative integer", () => {
+  it("keeps the registration and counts 0 failures when the stored count is invalid", () => {
     for (const coverFailures of [-1, 1.5, "2", null, Number.NaN]) {
-      expect(parseFavoriteBook("x", { path: "/a.zip", addedAt: 3, coverFailures })).toBeNull();
+      expect(parseFavoriteBook("x", { path: "/a.zip", addedAt: 3, coverFailures })).toEqual({
+        id: "x",
+        path: "/a.zip",
+        addedAt: 3,
+        coverFailures: 0,
+      });
     }
   });
 });

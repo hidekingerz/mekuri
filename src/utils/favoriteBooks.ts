@@ -41,10 +41,14 @@ function baseName(path: string): string {
 
 export function parseFavoriteBook(id: string, value: unknown): FavoriteBook | null {
   if (!isRecord(value)) return null;
-  const { path, addedAt, coverFailures = 0 } = value;
+  const { path, addedAt, coverFailures } = value;
   if (typeof path !== "string" || typeof addedAt !== "number") return null;
-  if (!Number.isInteger(coverFailures) || (coverFailures as number) < 0) return null;
-  return { id, path, addedAt, coverFailures: coverFailures as number };
+  // 回数が壊れていても登録は残す（失敗の回数を数え直すだけで済む）
+  const failures =
+    typeof coverFailures === "number" && Number.isInteger(coverFailures) && coverFailures >= 0
+      ? coverFailures
+      : 0;
+  return { id, path, addedAt, coverFailures: failures };
 }
 
 function parsePosition(value: unknown): BookPosition | null {

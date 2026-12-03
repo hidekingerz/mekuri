@@ -39,6 +39,7 @@ function App() {
   const [moveError, setMoveError] = useState<string | null>(null);
   const [trashError, setTrashError] = useState<string | null>(null);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
+  const [favoriteBookError, setFavoriteBookError] = useState<string | null>(null);
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [reloadTrigger, setReloadTrigger] = useState(0);
   const columnsRef = useRef<HTMLDivElement>(null);
@@ -219,7 +220,7 @@ function App() {
   // 選んだ本がすべて登録済みなら外し、そうでなければ未登録のものを登録する（FileList が分けて渡す）
   const handleToggleFavoriteBooks = useCallback(
     async (paths: string[], register: boolean) => {
-      setFavoriteError(null);
+      setFavoriteBookError(null);
       try {
         if (register) {
           for (const path of paths) await addFavoriteBook(path);
@@ -229,7 +230,7 @@ function App() {
           }
         }
       } catch (err) {
-        setFavoriteError(errorToString(err));
+        setFavoriteBookError(errorToString(err));
       }
     },
     [favoriteBooks.items],
@@ -315,6 +316,21 @@ function App() {
               className="toolbar__banner-close"
               aria-label="閉じる"
               onClick={() => setFavoriteError(null)}
+            >
+              ×
+            </button>
+          </div>
+        )}
+        {favoriteBookError && (
+          <div className="toolbar__banner toolbar__banner--error" role="alert">
+            <span title={favoriteBookError}>
+              お気に入りの本を更新できませんでした: {favoriteBookError}
+            </span>
+            <button
+              type="button"
+              className="toolbar__banner-close"
+              aria-label="閉じる"
+              onClick={() => setFavoriteBookError(null)}
             >
               ×
             </button>

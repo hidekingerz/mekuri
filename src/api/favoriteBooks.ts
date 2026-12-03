@@ -90,8 +90,14 @@ export async function removeFavoriteBooksAt(paths: string[]): Promise<number> {
 
 /** 移動・名前変更した本の登録を新しいパスへ付け替える。登録が無ければ何もしない。 */
 export async function relocateFavoriteBook(oldPath: string, newPath: string): Promise<void> {
-  const book = (await readBooks()).find((b) => b.path === oldPath);
+  const books = await readBooks();
+  const book = books.find((b) => b.path === oldPath);
   if (!book) return;
+  // 行き先に別の本が登録されたまま（ファイルは見つからない状態）なら、動かした本が実体なので古い登録を外す
+  for (const stale of books.filter((b) => b.path === newPath && b.id !== book.id)) {
+    await deleteBook(stale.id);
+    await deleteCoverQuietly(stale.id);
+  }
   const store = await getStore();
   await store.set(BOOK_PREFIX + book.id, { path: newPath, addedAt: book.addedAt });
   await emitFavoriteBooksChanged();

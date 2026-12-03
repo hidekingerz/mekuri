@@ -27,7 +27,7 @@ export type BookProgressState = {
   ready: boolean;
   book: FavoriteBook | null;
   progress: BookProgress | null;
-  /** 登録と解除を切り替える */
+  /** 登録と解除を切り替える。切り替えの途中に呼んでも何もしない */
   toggleFavorite: () => Promise<void>;
   /** 表示している見開きを知らせる。お気に入りの本なら位置を保存する */
   recordView: (view: View) => void;
@@ -115,7 +115,10 @@ export function useBookProgress(archivePath: string | null): BookProgressState {
     [save],
   );
 
-  const toggleFavorite = useCallback(async () => {
+  // 切り替えの途中か。続けて押したとき（ダブルクリックなど）に、同じ本を二重に登録しないように
+  const togglingRef = useRef(false);
+
+  const toggle = useCallback(async () => {
     const state = loadedRef.current;
     if (!state || state.path !== archivePath) return;
     if (state.book) {
@@ -139,6 +142,16 @@ export function useBookProgress(archivePath: string | null): BookProgressState {
     const view = lastViewRef.current;
     if (view) save(added, view);
   }, [archivePath, save]);
+
+  const toggleFavorite = useCallback(async () => {
+    if (togglingRef.current) return;
+    togglingRef.current = true;
+    try {
+      await toggle();
+    } finally {
+      togglingRef.current = false;
+    }
+  }, [toggle]);
 
   return {
     ready: current !== null,

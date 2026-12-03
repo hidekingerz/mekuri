@@ -18,7 +18,7 @@ const FAVORITE_BOOKS_CHANGED = "favorite-books-changed";
 export type ShelfItem = { book: FavoriteBook; progress: BookProgress | null };
 
 /** 本ごとに別のキーへ保存する（まとめて読み書きすると、同時の保存で片方が消える） */
-async function readBooks(): Promise<FavoriteBook[]> {
+async function readAllBooks(): Promise<FavoriteBook[]> {
   const store = await getStore();
   const books: FavoriteBook[] = [];
   for (const [key, value] of await store.entries()) {
@@ -27,6 +27,28 @@ async function readBooks(): Promise<FavoriteBook[]> {
     if (book !== null) books.push(book);
   }
   return books;
+}
+
+/**
+ * 登録の一覧。同じパスの登録が 2 つ以上ある（別々のウィンドウから同時に登録したなど）ときは、
+ * いちばん古い登録だけをその本の登録として扱う。保存されている値は変えない。
+ */
+async function readBooks(): Promise<FavoriteBook[]> {
+  const byPath = new Map<string, FavoriteBook>();
+  for (const book of await readAllBooks()) {
+    const current = byPath.get(book.path);
+    if (current === undefined || book.addedAt < current.addedAt) byPath.set(book.path, book);
+  }
+  return [...byPath.values()];
+}
+
+/** このウィンドウの中で、登録を変える操作を 1 つずつ順に行う（読んでから書くまでの間に別の操作が割り込まないように） */
+let pendingChange: Promise<unknown> = Promise.resolve();
+
+function serialized<T>(change: () => Promise<T>): Promise<T> {
+  const result = pendingChange.then(change);
+  pendingChange = result.catch(() => {});
+  return result;
 }
 
 async function readProgress(id: string): Promise<BookProgress | null> {
@@ -45,7 +67,11 @@ export async function findFavoriteBook(path: string): Promise<ShelfItem | null> 
   return { book, progress: await readProgress(book.id) };
 }
 
-export async function addFavoriteBook(path: string): Promise<FavoriteBook> {
+export function addFavoriteBook(path: string): Promise<FavoriteBook> {
+  return serialized(() => addBook(path));
+}
+
+async function addBook(path: string): Promise<FavoriteBook> {
   const existing = (await readBooks()).find((b) => b.path === path);
   if (existing) return existing;
   const store = await getStore();
@@ -71,30 +97,54 @@ async function deleteCoverQuietly(id: string): Promise<void> {
   }
 }
 
-export async function removeFavoriteBook(id: string): Promise<void> {
-  await deleteBook(id);
-  await deleteCoverQuietly(id);
+export function removeFavoriteBook(id: string): Promise<void> {
+  return serialized(() => removeBook(id));
+}
+
+async function removeBook(id: string): Promise<void> {
+  const all = await readAllBooks();
+  const path = all.find((b) => b.id === id)?.path;
+  // 同じパスの重複した登録も一緒に外す（残すと、外したはずの本が本棚に戻ってくる）
+  const ids = path === undefined ? [id] : all.filter((b) => b.path === path).map((b) => b.id);
+  for (const target of ids) {
+    await deleteBook(target);
+    await deleteCoverQuietly(target);
+  }
   await emitFavoriteBooksChanged();
 }
 
 /** paths それぞれのパス自身か、その下にある登録を外し、外した数を返す。 */
-export async function removeFavoriteBooksAt(paths: string[]): Promise<number> {
-  const targets = (await readBooks()).filter((b) => paths.some((p) => isSameOrInside(p, b.path)));
+export function removeFavoriteBooksAt(paths: string[]): Promise<number> {
+  return serialized(() => removeBooksAt(paths));
+}
+
+async function removeBooksAt(paths: string[]): Promise<number> {
+  const targets = (await readAllBooks()).filter((b) =>
+    paths.some((p) => isSameOrInside(p, b.path)),
+  );
   for (const book of targets) {
     await deleteBook(book.id);
     await deleteCoverQuietly(book.id);
   }
   if (targets.length > 0) await emitFavoriteBooksChanged();
-  return targets.length;
+  // 重複した登録は 1 冊として数える
+  return new Set(targets.map((b) => b.path)).size;
 }
 
 /** 移動・名前変更した本の登録を新しいパスへ付け替える。登録が無ければ何もしない。 */
-export async function relocateFavoriteBook(oldPath: string, newPath: string): Promise<void> {
-  const books = await readBooks();
-  const book = books.find((b) => b.path === oldPath);
+export function relocateFavoriteBook(oldPath: string, newPath: string): Promise<void> {
+  return serialized(() => relocateBook(oldPath, newPath));
+}
+
+async function relocateBook(oldPath: string, newPath: string): Promise<void> {
+  const book = (await readBooks()).find((b) => b.path === oldPath);
   if (!book) return;
-  // 行き先に別の本が登録されたまま（ファイルは見つからない状態）なら、動かした本が実体なので古い登録を外す
-  for (const stale of books.filter((b) => b.path === newPath && b.id !== book.id)) {
+  // 行き先に別の本が登録されたまま（ファイルは見つからない状態）なら、動かした本が実体なので古い登録を外す。
+  // 元のパスに残った重複した登録も外す
+  const stales = (await readAllBooks()).filter(
+    (b) => (b.path === newPath || b.path === oldPath) && b.id !== book.id,
+  );
+  for (const stale of stales) {
     await deleteBook(stale.id);
     await deleteCoverQuietly(stale.id);
   }

@@ -142,6 +142,42 @@ describe("useBookProgress", () => {
     );
   });
 
+  it("ignores a second toggle while the first is still running", async () => {
+    mockedFind.mockResolvedValue(null);
+    let resolveAdd: (book: FavoriteBook) => void = () => {};
+    mockedAdd.mockReturnValue(
+      new Promise((r) => {
+        resolveAdd = r;
+      }),
+    );
+    const { result } = await renderReady();
+    let first: Promise<void> = Promise.resolve();
+    let second: Promise<void> = Promise.resolve();
+    act(() => {
+      first = result.current.toggleFavorite();
+      second = result.current.toggleFavorite();
+    });
+    await act(async () => {
+      resolveAdd(BOOK);
+      await Promise.all([first, second]);
+    });
+    expect(mockedAdd).toHaveBeenCalledTimes(1);
+    expect(mockedRemove).not.toHaveBeenCalled();
+    expect(result.current.book).toEqual(BOOK);
+  });
+
+  it("accepts a toggle again after a failed one", async () => {
+    mockedFind.mockResolvedValue(null);
+    mockedAdd.mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce(BOOK);
+    const { result } = await renderReady();
+    await act(async () => {
+      await expect(result.current.toggleFavorite()).rejects.toThrow("boom");
+    });
+    await act(() => result.current.toggleFavorite());
+    expect(mockedAdd).toHaveBeenCalledTimes(2);
+    expect(result.current.book).toEqual(BOOK);
+  });
+
   it("stops saving after the book is removed here", async () => {
     mockedFind.mockResolvedValue({ book: BOOK, progress: null });
     const { result } = await renderReady();

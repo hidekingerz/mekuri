@@ -167,6 +167,47 @@ describe("favorite books store", () => {
     err.mockRestore();
   });
 
+  it("registers a book once when two adds of the same path run at the same time", async () => {
+    const [a, b] = await Promise.all([addFavoriteBook("/b/x.zip"), addFavoriteBook("/b/x.zip")]);
+    expect(b.id).toBe(a.id);
+    expect([...store.keys()].filter((k) => k.startsWith("favoriteBook:"))).toHaveLength(1);
+    expect(createCover).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats the oldest of duplicate registrations of a path as the registration", async () => {
+    store.set("favoriteBook:new", { path: "/b/x.zip", addedAt: 20 });
+    store.set("favoriteBook:old", { path: "/b/x.zip", addedAt: 10 });
+    store.set("favoriteBook:other", { path: "/b/y.zip", addedAt: 30 });
+    const list = await listFavoriteBooks();
+    expect(list.map((x) => x.book.id).sort()).toEqual(["old", "other"]);
+    expect((await findFavoriteBook("/b/x.zip"))?.book.id).toBe("old");
+    expect(store.has("favoriteBook:new")).toBe(true);
+  });
+
+  it("removes duplicate registrations of the same path together", async () => {
+    store.set("favoriteBook:old", { path: "/b/x.zip", addedAt: 10 });
+    store.set("favoriteBook:new", { path: "/b/x.zip", addedAt: 20 });
+    await removeFavoriteBook("old");
+    expect(await listFavoriteBooks()).toEqual([]);
+    expect(store.size).toBe(0);
+  });
+
+  it("relocates the oldest registration and drops its duplicates", async () => {
+    store.set("favoriteBook:old", { path: "/b/x.zip", addedAt: 10 });
+    store.set("favoriteBook:new", { path: "/b/x.zip", addedAt: 20 });
+    await relocateFavoriteBook("/b/x.zip", "/c/x.zip");
+    const list = await listFavoriteBooks();
+    expect(list.map((x) => [x.book.id, x.book.path])).toEqual([["old", "/c/x.zip"]]);
+    expect(store.has("favoriteBook:new")).toBe(false);
+  });
+
+  it("counts duplicate registrations removed by path as one book", async () => {
+    store.set("favoriteBook:old", { path: "/b/s/x.zip", addedAt: 10 });
+    store.set("favoriteBook:new", { path: "/b/s/x.zip", addedAt: 20 });
+    expect(await removeFavoriteBooksAt(["/b/s"])).toBe(1);
+    expect(store.size).toBe(0);
+  });
+
   it("notifies on add, remove and relocate but not on saving progress", async () => {
     const a = await addFavoriteBook("/b/a.zip");
     expect(emit).toHaveBeenCalledTimes(1);

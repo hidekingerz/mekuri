@@ -94,7 +94,7 @@ export function Bookshelf({ items, onOpen, onRemove, onRelocate }: BookshelfProp
               onRemove(menuItem.book.id);
             }}
           >
-            お気に入りの本から外す
+            お気に入りの本から外す（読んだ位置も消えます）
           </button>
           {!menuItem.exists && (
             <button

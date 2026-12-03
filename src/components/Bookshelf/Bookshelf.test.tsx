@@ -88,11 +88,17 @@ describe("Bookshelf", () => {
     const user = renderShelf([inProgress, missing]);
 
     fireEvent.contextMenu(book("海辺の工房"));
-    expect(screen.getByRole("button", { name: "お気に入りの本から外す" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "お気に入りの本から外す（読んだ位置も消えます）" }),
+    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "場所を選び直す" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "お気に入りの本から外す" }));
+    await user.click(
+      screen.getByRole("button", { name: "お気に入りの本から外す（読んだ位置も消えます）" }),
+    );
     expect(onRemove).toHaveBeenCalledWith("id-海辺の工房");
-    expect(screen.queryByRole("button", { name: "お気に入りの本から外す" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "お気に入りの本から外す（読んだ位置も消えます）" }),
+    ).toBeNull();
 
     fireEvent.contextMenu(book("古い設計メモ"));
     await user.click(screen.getByRole("button", { name: "場所を選び直す" }));

@@ -68,7 +68,9 @@ export async function showViewerContextMenu(
   const favoriteItems = favorite
     ? [
         await MenuItem.new({
-          text: favorite.active ? "お気に入りの本から外す" : "お気に入りの本に登録",
+          text: favorite.active
+            ? "お気に入りの本から外す（読んだ位置も消えます）"
+            : "お気に入りの本に登録",
           action: favorite.onToggle,
         }),
         await separator(),

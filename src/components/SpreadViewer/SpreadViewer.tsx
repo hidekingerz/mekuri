@@ -508,8 +508,16 @@ export function SpreadViewer({
                 type="button"
                 className="spread-viewer__mode-toggle"
                 onClick={favorite.onToggle}
-                title={favorite.active ? "お気に入りの本から外す" : "お気に入りの本に登録"}
-                aria-label={favorite.active ? "お気に入りの本から外す" : "お気に入りの本に登録"}
+                title={
+                  favorite.active
+                    ? "お気に入りの本から外す（読んだ位置も消えます）"
+                    : "お気に入りの本に登録"
+                }
+                aria-label={
+                  favorite.active
+                    ? "お気に入りの本から外す（読んだ位置も消えます）"
+                    : "お気に入りの本に登録"
+                }
               >
                 <StarIcon size={16} filled={favorite.active} />
               </button>

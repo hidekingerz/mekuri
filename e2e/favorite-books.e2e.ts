@@ -54,7 +54,7 @@ test.describe("メインウィンドウの本棚", () => {
 
     await main.page.getByRole("button", { name: "本", exact: true }).click();
     await main.file("a1.zip").click({ button: "right" });
-    await expect(main.menuItem("お気に入りの本から外す")).toBeVisible();
+    await expect(main.menuItem("お気に入りの本から外す（読んだ位置も消えます）")).toBeVisible();
   });
 
   test("本が 1 冊も登録されていないときは、最近開いたフォルダから始まる", async ({ main }) => {
@@ -65,6 +65,13 @@ test.describe("メインウィンドウの本棚", () => {
   test.describe("登録済みの本があるとき", () => {
     test.use({
       mockOptions: {
+        recentFolders: [
+          {
+            folder: "/m/manga/作者A/完結/シリーズX",
+            file: "/m/manga/作者A/完結/シリーズX/x3.zip",
+            openedAt: now - DAY,
+          },
+        ],
         rawStore: {
           "favoriteBook:b1": book("/m/manga/作者A/a1.zip", now - 3 * DAY),
           "bookProgress:b1": progress(27, 196, now - 2 * DAY),
@@ -117,11 +124,30 @@ test.describe("メインウィンドウの本棚", () => {
       await expect(shelf).toContainText("100 / 196");
     });
 
+    test("フォルダ表示中、本棚と「最近」は同時に出ない", async ({ main }) => {
+      await main.openAuthorA();
+      const shelf = main.page.getByRole("list", { name: "お気に入りの本" });
+      const recent = main.page.getByRole("dialog", { name: "最近開いたフォルダ" });
+      const shelfButton = main.page.getByRole("button", { name: "本", exact: true });
+      const recentButton = main.page.getByRole("button", { name: "最近", exact: true });
+
+      await shelfButton.click();
+      await expect(shelf).toBeVisible();
+      await recentButton.click();
+      await expect(recent).toBeVisible();
+      await expect(shelf).toHaveCount(0);
+      await expect(main.file("a1.zip")).toBeVisible();
+
+      await shelfButton.click();
+      await expect(shelf).toBeVisible();
+      await expect(recent).toHaveCount(0);
+    });
+
     test("見つからない本は、メニューから外せる", async ({ main }) => {
       const shelf = main.page.getByRole("list", { name: "お気に入りの本" });
       await shelf.getByRole("listitem").filter({ hasText: "gone" }).click({ button: "right" });
       await expect(main.menuItem("場所を選び直す")).toBeVisible();
-      await main.menuItem("お気に入りの本から外す").click();
+      await main.menuItem("お気に入りの本から外す（読んだ位置も消えます）").click();
       await expect(shelf.getByRole("listitem")).toHaveCount(2);
       await expect(shelf).not.toContainText("gone");
       expect(await stored(main.page, "favoriteBook:b2")).toBeUndefined();
@@ -131,7 +157,7 @@ test.describe("メインウィンドウの本棚", () => {
     test("見つかる本のメニューには「場所を選び直す」が出ない", async ({ main }) => {
       const shelf = main.page.getByRole("list", { name: "お気に入りの本" });
       await shelf.getByRole("listitem").filter({ hasText: "28 / 196" }).click({ button: "right" });
-      await expect(main.menuItem("お気に入りの本から外す")).toBeVisible();
+      await expect(main.menuItem("お気に入りの本から外す（読んだ位置も消えます）")).toBeVisible();
       await expect(main.menuItem("場所を選び直す")).toHaveCount(0);
     });
 
@@ -295,10 +321,13 @@ test.describe("ビューワーで続きから読む", () => {
 
       await viewer.button("お気に入りの本に登録").click();
       // 押すと何が起きるかを名前で示す（押した状態の切り替えボタンにはしない）
-      const remove = viewer.button("お気に入りの本から外す");
+      const remove = viewer.button("お気に入りの本から外す（読んだ位置も消えます）");
       await expect(remove).toBeVisible();
       await expect(remove).not.toHaveAttribute("aria-pressed");
-      await expect(remove).toHaveAttribute("title", "お気に入りの本から外す");
+      await expect(remove).toHaveAttribute(
+        "title",
+        "お気に入りの本から外す（読んだ位置も消えます）",
+      );
       await expect.poll(() => bookKeys(viewer.page)).toHaveLength(1);
       const [key] = await bookKeys(viewer.page);
       const id = key.slice("favoriteBook:".length);
@@ -307,7 +336,7 @@ test.describe("ビューワーで続きから読む", () => {
         .poll(() => stored(viewer.page, `bookProgress:${id}`))
         .toMatchObject({ position: { page: 3, pageCount: 40 }, finished: false });
 
-      await viewer.button("お気に入りの本から外す").click();
+      await viewer.button("お気に入りの本から外す（読んだ位置も消えます）").click();
       await expect.poll(() => bookKeys(viewer.page)).toHaveLength(0);
       expect(await stored(viewer.page, `bookProgress:${id}`)).toBeUndefined();
     });
@@ -336,7 +365,9 @@ test.describe("ビューワーで続きから読む", () => {
       await viewer.chooseMenu("お気に入りの本に登録");
       await expect.poll(() => bookKeys(viewer.page)).toHaveLength(1);
       const after = await viewer.openMenu();
-      expect(after.some((item) => item.text === "お気に入りの本から外す")).toBe(true);
+      expect(
+        after.some((item) => item.text === "お気に入りの本から外す（読んだ位置も消えます）"),
+      ).toBe(true);
     });
   });
 

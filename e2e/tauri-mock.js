@@ -232,6 +232,18 @@
         case "plugin:store|set":
           store[args.key] = args.value;
           return null;
+        case "plugin:store|delete": {
+          const existed = args.key in store;
+          delete store[args.key];
+          return existed;
+        }
+        case "plugin:store|keys":
+          return Object.keys(store);
+        case "plugin:store|entries":
+          return Object.entries(store).map(([key, value]) => [
+            key,
+            JSON.parse(JSON.stringify(value)),
+          ]);
         case "plugin:event|listen": {
           const arr = listeners.get(args.event) || [];
           arr.push(args.handler);

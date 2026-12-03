@@ -1,0 +1,106 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { BookProgress } from "../utils/favoriteBooks";
+import {
+  addFavoriteBook,
+  findFavoriteBook,
+  listFavoriteBooks,
+  relocateFavoriteBook,
+  removeFavoriteBook,
+  removeFavoriteBooksAt,
+  saveBookProgress,
+} from "./favoriteBooks";
+
+const store = new Map<string, unknown>();
+vi.mock("./store", () => ({
+  getStore: async () => ({
+    get: async (key: string) => store.get(key),
+    set: async (key: string, value: unknown) => {
+      store.set(key, value);
+    },
+    delete: async (key: string) => store.delete(key),
+    entries: async () => [...store.entries()],
+  }),
+}));
+
+const emit = vi.fn(async () => {});
+vi.mock("@tauri-apps/api/event", () => ({
+  emit: (...args: unknown[]) => emit(...(args as [])),
+  listen: async () => () => {},
+}));
+
+const prog = (page: number): BookProgress => ({
+  position: { page, pageCount: 20, entry: null },
+  finished: false,
+  readAt: 1000 + page,
+});
+
+beforeEach(() => {
+  store.clear();
+  emit.mockClear();
+});
+
+describe("favorite books store", () => {
+  it("adds a book once per path", async () => {
+    const a = await addFavoriteBook("/b/x.zip");
+    const b = await addFavoriteBook("/b/x.zip");
+    expect(b.id).toBe(a.id);
+    expect(await listFavoriteBooks()).toHaveLength(1);
+  });
+
+  it("keeps both books when two books save progress concurrently", async () => {
+    const a = await addFavoriteBook("/b/a.zip");
+    const b = await addFavoriteBook("/b/b.zip");
+    await Promise.all([saveBookProgress(a.id, prog(3)), saveBookProgress(b.id, prog(7))]);
+    const list = await listFavoriteBooks();
+    expect(list.map((x) => x.progress?.position?.page).sort()).toEqual([3, 7]);
+  });
+
+  it("does not recreate progress for a removed book", async () => {
+    const a = await addFavoriteBook("/b/a.zip");
+    await removeFavoriteBook(a.id);
+    await saveBookProgress(a.id, prog(3));
+    expect(store.has(`bookProgress:${a.id}`)).toBe(false);
+  });
+
+  it("removes the book and its progress", async () => {
+    const a = await addFavoriteBook("/b/a.zip");
+    await saveBookProgress(a.id, prog(3));
+    await removeFavoriteBook(a.id);
+    expect(store.size).toBe(0);
+  });
+
+  it("relocates and keeps progress", async () => {
+    const a = await addFavoriteBook("/b/a.zip");
+    await saveBookProgress(a.id, prog(5));
+    await relocateFavoriteBook("/b/a.zip", "/c/a.zip");
+    expect((await findFavoriteBook("/c/a.zip"))?.progress?.position?.page).toBe(5);
+    expect(await findFavoriteBook("/b/a.zip")).toBeNull();
+  });
+
+  it("does nothing when relocating an unregistered path", async () => {
+    await relocateFavoriteBook("/b/a.zip", "/c/a.zip");
+    expect(store.size).toBe(0);
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it("removes books inside a trashed folder and counts them", async () => {
+    await addFavoriteBook("/b/s/a.zip");
+    await addFavoriteBook("/b/s/t/c.pdf");
+    await addFavoriteBook("/b/other.zip");
+    await addFavoriteBook("/b/sx.zip");
+    expect(await removeFavoriteBooksAt(["/b/s"])).toBe(2);
+    const paths = (await listFavoriteBooks()).map((x) => x.book.path).sort();
+    expect(paths).toEqual(["/b/other.zip", "/b/sx.zip"]);
+  });
+
+  it("notifies on add, remove and relocate but not on saving progress", async () => {
+    const a = await addFavoriteBook("/b/a.zip");
+    expect(emit).toHaveBeenCalledTimes(1);
+    await saveBookProgress(a.id, prog(1));
+    expect(emit).toHaveBeenCalledTimes(1);
+    await relocateFavoriteBook("/b/a.zip", "/b/z.zip");
+    expect(emit).toHaveBeenCalledTimes(2);
+    await removeFavoriteBook(a.id);
+    expect(emit).toHaveBeenCalledTimes(3);
+  });
+});

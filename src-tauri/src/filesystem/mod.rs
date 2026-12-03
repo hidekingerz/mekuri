@@ -340,6 +340,8 @@ pub fn existing_files(paths: &[PathBuf]) -> Vec<PathBuf> {
 /// Finder は濁点を分けた形（NFD）でパスを渡すことがあり、ファイル一覧から得たパス（ディスクの形）と
 /// 文字列として一致しない。APFS はどちらの形でも同じファイルを開けるので、名前を一覧して照らし合わせる。
 /// 一覧できない・見つからない部分から先は、渡されたままにする。
+// Finder から開く経路（launch.rs）は macOS にしか無い
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn on_disk_spelling(path: &Path) -> PathBuf {
     let mut resolved = PathBuf::new();
     let mut components = path.components();

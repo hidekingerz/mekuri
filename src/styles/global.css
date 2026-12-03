@@ -462,6 +462,19 @@ body {
   filter: grayscale(1) opacity(0.45);
 }
 
+/* 選択中の本は、ファイル一覧の選択中の行と同じ色で、表紙を枠で囲み、書名に背景を敷く */
+.bookshelf__book--selected .bookshelf__cover,
+.bookshelf__book--selected:hover .bookshelf__cover {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-bg-selected);
+}
+
+.bookshelf__book--selected .bookshelf__title {
+  border-radius: 3px;
+  background-color: var(--color-bg-selected);
+  color: #1d4ed8;
+}
+
 .bookshelf__image {
   display: block;
   width: 100%;

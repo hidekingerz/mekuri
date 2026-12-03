@@ -35,6 +35,16 @@ function renderShelf(items: ShelfItem[]) {
 
 const book = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
 
+const REMOVE_ONE = "お気に入りの本から外す（読んだ位置も消えます）";
+
+/** 選択中の本の書名（本棚の並び順） */
+const selectedNames = () =>
+  screen
+    .getAllByRole("listitem")
+    .map((item) => within(item).getByRole("button"))
+    .filter((button) => button.getAttribute("aria-pressed") === "true")
+    .map((button) => button.querySelector(".bookshelf__title")?.textContent);
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -69,40 +79,149 @@ describe("Bookshelf", () => {
     expect(book("海辺の工房").querySelector("img")?.getAttribute("src")).toBe(COVER);
   });
 
-  it("opens the book on click", async () => {
-    const user = renderShelf([inProgress, missing]);
+  it("selects a book on click without opening it", async () => {
+    const user = renderShelf([inProgress, finished]);
     await user.click(book("海辺の工房"));
-    expect(onOpen).toHaveBeenCalledWith("/m/海辺の工房.zip");
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(book("海辺の工房").getAttribute("aria-pressed")).toBe("true");
+    await user.click(book("旅する植物図鑑"));
+    expect(book("海辺の工房").getAttribute("aria-pressed")).toBe("false");
+    expect(book("旅する植物図鑑").getAttribute("aria-pressed")).toBe("true");
+    expect(book("旅する植物図鑑").className).toContain("bookshelf__book--selected");
+  });
+
+  it("toggles a book with ⌘ or Ctrl click", async () => {
+    const user = renderShelf([inProgress, finished, missing]);
+    await user.click(book("海辺の工房"));
+    await user.keyboard("{Meta>}");
     await user.click(book("古い設計メモ"));
+    await user.keyboard("{/Meta}");
+    expect(selectedNames()).toEqual(["海辺の工房", "古い設計メモ"]);
+    await user.keyboard("{Control>}");
+    await user.click(book("海辺の工房"));
+    await user.keyboard("{/Control}");
+    expect(selectedNames()).toEqual(["古い設計メモ"]);
+  });
+
+  it("selects a range from the anchor with Shift click", async () => {
+    const user = renderShelf([inProgress, finished, missing, shelfItem("未読の本")]);
+    await user.click(book("旅する植物図鑑"));
+    await user.keyboard("{Shift>}");
+    await user.click(book("未読の本"));
+    expect(selectedNames()).toEqual(["旅する植物図鑑", "古い設計メモ", "未読の本"]);
+    // 起点はそのままで、範囲を縮める
+    await user.click(book("古い設計メモ"));
+    await user.keyboard("{/Shift}");
+    expect(selectedNames()).toEqual(["旅する植物図鑑", "古い設計メモ"]);
+  });
+
+  it("selects every book with ⌘A and clears the selection with Esc", async () => {
+    const user = renderShelf([inProgress, finished, missing]);
+    await user.click(book("海辺の工房"));
+    await user.keyboard("{Meta>}a{/Meta}");
+    expect(selectedNames()).toEqual(["海辺の工房", "旅する植物図鑑", "古い設計メモ"]);
+    await user.keyboard("{Escape}");
+    expect(selectedNames()).toEqual([]);
+  });
+
+  it("moves the selection with the arrow keys", async () => {
+    const user = renderShelf([inProgress, finished, missing]);
+    await user.click(book("海辺の工房"));
+    await user.keyboard("{ArrowRight}");
+    expect(selectedNames()).toEqual(["旅する植物図鑑"]);
+    expect(document.activeElement).toBe(book("旅する植物図鑑"));
+    await user.keyboard("{Shift>}{ArrowDown}{/Shift}");
+    expect(selectedNames()).toEqual(["旅する植物図鑑", "古い設計メモ"]);
+    await user.keyboard("{Home}");
+    expect(selectedNames()).toEqual(["海辺の工房"]);
+  });
+
+  it("opens the book on double click, but not a missing one", async () => {
+    const user = renderShelf([inProgress, missing]);
+    await user.dblClick(book("海辺の工房"));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(["/m/海辺の工房.zip"]);
+    await user.dblClick(book("古い設計メモ"));
     expect(onOpen).toHaveBeenCalledOnce();
   });
 
-  it("opens the book with Enter", async () => {
+  it("opens the focused book with Enter", async () => {
     const user = renderShelf([inProgress]);
     book("海辺の工房").focus();
     await user.keyboard("{Enter}");
-    expect(onOpen).toHaveBeenCalledWith("/m/海辺の工房.zip");
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(["/m/海辺の工房.zip"]);
   });
 
-  it("offers 場所を選び直す only for missing books in the context menu", async () => {
+  it("opens the selected books in shelf order with Enter, skipping missing ones", async () => {
+    const user = renderShelf([inProgress, missing, finished]);
+    await user.click(book("旅する植物図鑑"));
+    await user.keyboard("{Meta>}");
+    await user.click(book("古い設計メモ"));
+    await user.click(book("海辺の工房"));
+    await user.keyboard("{/Meta}{Enter}");
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(["/m/海辺の工房.zip", "/m/旅する植物図鑑.zip"]);
+  });
+
+  it("does not open anything with Enter when only a missing book is selected", async () => {
+    const user = renderShelf([missing]);
+    await user.click(book("古い設計メモ"));
+    await user.keyboard("{Enter}");
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("removes one book from the context menu and offers 場所を選び直す only for a missing one", async () => {
     const user = renderShelf([inProgress, missing]);
 
     fireEvent.contextMenu(book("海辺の工房"));
-    expect(
-      screen.getByRole("button", { name: "お気に入りの本から外す（読んだ位置も消えます）" }),
-    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "場所を選び直す" })).toBeNull();
-    await user.click(
-      screen.getByRole("button", { name: "お気に入りの本から外す（読んだ位置も消えます）" }),
-    );
-    expect(onRemove).toHaveBeenCalledWith("id-海辺の工房");
-    expect(
-      screen.queryByRole("button", { name: "お気に入りの本から外す（読んだ位置も消えます）" }),
-    ).toBeNull();
+    await user.click(screen.getByRole("button", { name: REMOVE_ONE }));
+    expect(onRemove).toHaveBeenCalledExactlyOnceWith(["id-海辺の工房"]);
+    expect(screen.queryByRole("button", { name: REMOVE_ONE })).toBeNull();
 
     fireEvent.contextMenu(book("古い設計メモ"));
     await user.click(screen.getByRole("button", { name: "場所を選び直す" }));
     expect(onRelocate).toHaveBeenCalledWith(missing);
+  });
+
+  it("removes every selected book when right-clicking one of them", async () => {
+    const user = renderShelf([inProgress, finished, missing]);
+    await user.click(book("海辺の工房"));
+    await user.keyboard("{Meta>}");
+    await user.click(book("古い設計メモ"));
+    await user.keyboard("{/Meta}");
+
+    fireEvent.contextMenu(book("古い設計メモ"));
+    expect(screen.queryByRole("button", { name: "場所を選び直す" })).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: "2 冊をお気に入りの本から外す（読んだ位置も消えます）" }),
+    );
+    expect(onRemove).toHaveBeenCalledExactlyOnceWith(["id-海辺の工房", "id-古い設計メモ"]);
+  });
+
+  it("selects only the right-clicked book when it was not selected", async () => {
+    const user = renderShelf([inProgress, finished, missing]);
+    await user.click(book("海辺の工房"));
+    await user.keyboard("{Meta>}");
+    await user.click(book("旅する植物図鑑"));
+    await user.keyboard("{/Meta}");
+
+    fireEvent.contextMenu(book("古い設計メモ"));
+    expect(selectedNames()).toEqual(["古い設計メモ"]);
+    expect(screen.getByRole("button", { name: "場所を選び直す" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: REMOVE_ONE }));
+    expect(onRemove).toHaveBeenCalledExactlyOnceWith(["id-古い設計メモ"]);
+  });
+
+  it("drops books that leave the shelf from the selection", async () => {
+    const user = userEvent.setup();
+    const props = { onOpen, onRemove, onRelocate };
+    const { rerender } = render(<Bookshelf items={[inProgress, finished]} {...props} />);
+    await user.click(book("海辺の工房"));
+    await user.keyboard("{Meta>}");
+    await user.click(book("旅する植物図鑑"));
+    await user.keyboard("{/Meta}");
+    rerender(<Bookshelf items={[finished]} {...props} />);
+    rerender(<Bookshelf items={[inProgress, finished]} {...props} />);
+    expect(selectedNames()).toEqual(["旅する植物図鑑"]);
   });
 
   it("shows the title in place of a cover image that fails to load", () => {

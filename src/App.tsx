@@ -5,7 +5,7 @@ import { countFiles, moveFiles, trashFolder } from "./api/directory";
 import {
   addFavoriteBooks,
   relocateFavoriteBook,
-  removeFavoriteBook,
+  removeFavoriteBooks,
   removeFavoriteBooksAt,
 } from "./api/favoriteBooks";
 import { addFavorite, getFavorites, removeFavorites } from "./api/favorites";
@@ -225,9 +225,11 @@ function App() {
         if (register) {
           await addFavoriteBooks(paths);
         } else {
-          for (const item of favoriteBooks.items) {
-            if (paths.includes(item.book.path)) await removeFavoriteBook(item.book.id);
-          }
+          await removeFavoriteBooks(
+            favoriteBooks.items
+              .filter((item) => paths.includes(item.book.path))
+              .map((item) => item.book.id),
+          );
         }
       } catch (err) {
         setFavoriteBookError(errorToString(err));
@@ -236,10 +238,10 @@ function App() {
     [favoriteBooks.items],
   );
 
-  const handleRemoveFavoriteBook = useCallback(async (id: string) => {
+  const handleRemoveFavoriteBooks = useCallback(async (ids: string[]) => {
     setFavoriteBookError(null);
     try {
-      await removeFavoriteBook(id);
+      await removeFavoriteBooks(ids);
     } catch (err) {
       setFavoriteBookError(errorToString(err));
     }
@@ -431,8 +433,8 @@ function App() {
             bookshelf={{
               items: favoriteBooks.items,
               loaded: favoriteBooks.loaded,
-              onOpen: openViewerWindow,
-              onRemove: handleRemoveFavoriteBook,
+              onOpen: openViewerWindows,
+              onRemove: handleRemoveFavoriteBooks,
               onRelocate: handleRelocateFavoriteBook,
             }}
           />

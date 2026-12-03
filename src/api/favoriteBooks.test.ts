@@ -9,6 +9,7 @@ import {
   listFavoriteBooks,
   relocateFavoriteBook,
   removeFavoriteBook,
+  removeFavoriteBooks,
   removeFavoriteBooksAt,
   saveBookProgress,
 } from "./favoriteBooks";
@@ -244,6 +245,44 @@ describe("favorite books store", () => {
     expect(emit).toHaveBeenCalledTimes(2);
     await removeFavoriteBook(a.id);
     expect(emit).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("removing several books at once", () => {
+  it("removes every book with its progress and cover, notifying once", async () => {
+    holdCovers();
+    const a = await addFavoriteBook("/b/a.zip");
+    const b = await addFavoriteBook("/b/b.zip");
+    const c = await addFavoriteBook("/b/c.zip");
+    await saveBookProgress(a.id, prog(3));
+    await saveBookProgress(b.id, prog(4));
+    emit.mockClear();
+    await removeFavoriteBooks([a.id, b.id]);
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect((await listFavoriteBooks()).map((x) => x.book.id)).toEqual([c.id]);
+    for (const id of [a.id, b.id]) {
+      expect(store.has(`favoriteBook:${id}`)).toBe(false);
+      expect(store.has(`bookProgress:${id}`)).toBe(false);
+    }
+    expect(
+      vi
+        .mocked(deleteCover)
+        .mock.calls.map(([id]) => id)
+        .sort(),
+    ).toEqual([a.id, b.id].sort());
+  });
+
+  it("removes duplicate registrations of each path together", async () => {
+    store.set("favoriteBook:old", { path: "/b/x.zip", addedAt: 10 });
+    store.set("favoriteBook:new", { path: "/b/x.zip", addedAt: 20 });
+    store.set("favoriteBook:y", { path: "/b/y.zip", addedAt: 30 });
+    await removeFavoriteBooks(["old", "y"]);
+    expect(store.size).toBe(0);
+  });
+
+  it("does not notify when no id is given", async () => {
+    await removeFavoriteBooks([]);
+    expect(emit).not.toHaveBeenCalled();
   });
 });
 

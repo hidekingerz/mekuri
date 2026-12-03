@@ -163,15 +163,21 @@ async function deleteCoverQuietly(id: string): Promise<void> {
 }
 
 export function removeFavoriteBook(id: string): Promise<void> {
-  return serialized(() => removeBook(id));
+  return removeFavoriteBooks([id]);
 }
 
-async function removeBook(id: string): Promise<void> {
+/** ids の本をまとめて外す。何冊でも変更通知は 1 回だけ送る（1 冊ずつ送ると、本棚がそのたびに読み直す） */
+export function removeFavoriteBooks(ids: string[]): Promise<void> {
+  return serialized(() => removeBooks(ids));
+}
+
+async function removeBooks(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
   const all = await readAllBooks();
-  const path = all.find((b) => b.id === id)?.path;
+  const paths = new Set(all.filter((b) => ids.includes(b.id)).map((b) => b.path));
   // 同じパスの重複した登録も一緒に外す（残すと、外したはずの本が本棚に戻ってくる）
-  const ids = path === undefined ? [id] : all.filter((b) => b.path === path).map((b) => b.id);
-  for (const target of ids) {
+  const targets = new Set([...ids, ...all.filter((b) => paths.has(b.path)).map((b) => b.id)]);
+  for (const target of targets) {
     await deleteBook(target);
     await deleteCoverQuietly(target);
   }

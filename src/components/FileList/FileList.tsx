@@ -51,8 +51,8 @@ type FileListProps = {
     items: ShelfItem[];
     /** 最初の読み込みが済んだか。済むまでは、何も選んでいない画面に本棚も最近も出さない */
     loaded: boolean;
-    onOpen: (path: string) => void;
-    onRemove: (id: string) => void;
+    onOpen: (paths: string[]) => void;
+    onRemove: (ids: string[]) => void;
     onRelocate: (item: ShelfItem) => void;
   };
 };

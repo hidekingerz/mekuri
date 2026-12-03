@@ -161,10 +161,35 @@ test.describe("メインウィンドウの本棚", () => {
       await expect(main.menuItem("場所を選び直す")).toHaveCount(0);
     });
 
-    test("表紙を押すと、ビューワーで開く", async ({ main }) => {
-      await main.page.getByRole("button", { name: /28 \/ 196/ }).click();
+    test("表紙を押すと選ぶだけで、ダブルクリックでビューワーで開く", async ({ main }) => {
+      const cover = main.page.getByRole("button", { name: /28 \/ 196/ });
+      await cover.click();
+      await expect(cover).toHaveAttribute("aria-pressed", "true");
+      expect(await main.openedViewers()).toHaveLength(0);
+      await cover.dblclick();
       await expect.poll(() => main.openedViewers()).toHaveLength(1);
       expect((await main.openedViewers())[0].name).toBe("a1.zip");
+    });
+
+    test("⌘ クリックで選んだ 2 冊を、メニューからまとめて外せる", async ({ main }) => {
+      const shelf = main.page.getByRole("list", { name: "お気に入りの本" });
+      const items = shelf.getByRole("listitem");
+      await items.filter({ hasText: "28 / 196" }).getByRole("button").click();
+      await items
+        .filter({ hasText: "読了" })
+        .getByRole("button")
+        .click({ modifiers: ["Meta"] });
+      await expect(shelf.getByRole("button", { pressed: true })).toHaveCount(2);
+      expect(await seriousViolations(main.page)).toEqual([]);
+
+      await items.filter({ hasText: "読了" }).click({ button: "right" });
+      await expect(main.menuItem("場所を選び直す")).toHaveCount(0);
+      await main.menuItem("2 冊をお気に入りの本から外す（読んだ位置も消えます）").click();
+      await expect(items).toHaveCount(1);
+      await expect(shelf).toContainText("gone");
+      expect(await bookKeys(main.page)).toEqual(["favoriteBook:b2"]);
+      expect(await stored(main.page, "bookProgress:b1")).toBeUndefined();
+      expect(await stored(main.page, "bookProgress:b3")).toBeUndefined();
     });
 
     test("ファイルをドラッグで移すと、登録は新しい場所に付き替わり、位置も残る", async ({

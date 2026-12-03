@@ -19,7 +19,7 @@
   --color-border-input: #d1d5db;
   --color-border-hover: #9ca3af;
   --color-accent: #3b82f6;
-  --color-favorite-book: #d97706; /* 4.5:1 on white */
+  --color-favorite-book: #d97706; /* 白地で約 3.2:1。記号なので非テキストの 3:1 を満たす */
   --color-done: #15803d; /* 5.0:1 on white */
   --color-progress-track: rgba(0, 0, 0, 0.08);
 

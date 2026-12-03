@@ -13,6 +13,9 @@ export type ShelfItem = {
   cover: string | null;
 };
 
+/** 続けて届いた読み直しのきっかけ（変更通知・ファイルの変化・前面に来た）を 1 回にまとめる待ち時間 */
+const RELOAD_DELAY_MS = 150;
+
 async function coverOrNull(id: string): Promise<string | null> {
   try {
     return await readCover(id);
@@ -74,9 +77,24 @@ export function useFavoriteBooks(reloadTrigger: number): {
   }, [load, reloadTrigger]);
 
   useEffect(() => {
+    // 最初のきっかけから RELOAD_DELAY_MS 後に 1 回だけ読み直す（その間に届いたきっかけはまとめる）。
+    // 待ちを延ばし直さないので、きっかけが続いても読み直しは止まらない
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const scheduleLoad = () => {
+      if (timer !== undefined) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        void load();
+      }, RELOAD_DELAY_MS);
+    };
     // ビューワーでの読み進みは知らせが来ないので、メインウィンドウに戻ったときに読み直す
-    const unlisteners = [onFavoriteBooksChanged(load), onFileChanged(load), onWindowFocused(load)];
+    const unlisteners = [
+      onFavoriteBooksChanged(scheduleLoad),
+      onFileChanged(scheduleLoad),
+      onWindowFocused(scheduleLoad),
+    ];
     return () => {
+      clearTimeout(timer);
       for (const unlisten of unlisteners) unlisten.then((fn) => fn());
     };
   }, [load]);

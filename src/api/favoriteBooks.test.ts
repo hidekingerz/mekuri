@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BookProgress } from "../utils/favoriteBooks";
 import { createCover } from "./coverSource";
 import { deleteCover } from "./covers";
 import {
   addFavoriteBook,
+  addFavoriteBooks,
   findFavoriteBook,
   listFavoriteBooks,
   relocateFavoriteBook,
@@ -46,6 +47,31 @@ beforeEach(() => {
   vi.mocked(createCover).mockReset();
   vi.mocked(createCover).mockResolvedValue(undefined);
 });
+
+/** holdCovers で止めている表紙づくりの終わらせ方（呼ばれた順） */
+let heldCovers: Array<() => void> = [];
+
+// 表紙はモジュール内の列で 1 冊ずつ作る。前のテストの残りが次のテストへ漏れないように、
+// 止めている表紙づくりをすべて終わらせ、列を空にしてから終える
+afterEach(async () => {
+  vi.mocked(createCover).mockResolvedValue(undefined);
+  for (const finish of heldCovers) finish();
+  heldCovers = [];
+  await new Promise((r) => setTimeout(r, 0));
+});
+
+/** createCover を、呼ばれた順に手で終わらせられるようにする */
+function holdCovers(): Array<() => void> {
+  const finishes: Array<() => void> = [];
+  heldCovers = finishes;
+  vi.mocked(createCover).mockImplementation(
+    () =>
+      new Promise<void>((resolve) => {
+        finishes.push(resolve);
+      }),
+  );
+  return finishes;
+}
 
 describe("favorite books store", () => {
   it("adds a book once per path", async () => {
@@ -209,7 +235,7 @@ describe("favorite books store", () => {
   });
 
   it("notifies on add, remove and relocate but not on saving progress", async () => {
-    vi.mocked(createCover).mockReturnValue(new Promise(() => {}));
+    holdCovers();
     const a = await addFavoriteBook("/b/a.zip");
     expect(emit).toHaveBeenCalledTimes(1);
     await saveBookProgress(a.id, prog(1));
@@ -218,6 +244,66 @@ describe("favorite books store", () => {
     expect(emit).toHaveBeenCalledTimes(2);
     await removeFavoriteBook(a.id);
     expect(emit).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("registering several books at once", () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  it("registers all new paths with one notification, skipping registered and repeated paths", async () => {
+    const finishes = holdCovers();
+    const existing = await addFavoriteBook("/b/a.zip");
+    await vi.waitFor(() => expect(finishes).toHaveLength(1));
+    finishes[0]();
+    await flush();
+    emit.mockClear();
+
+    const books = await addFavoriteBooks(["/b/a.zip", "/b/b.zip", "/b/c.zip", "/b/b.zip"]);
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(books.map((b) => b.path)).toEqual(["/b/a.zip", "/b/b.zip", "/b/c.zip"]);
+    expect(books[0].id).toBe(existing.id);
+    const paths = (await listFavoriteBooks()).map((x) => x.book.path).sort();
+    expect(paths).toEqual(["/b/a.zip", "/b/b.zip", "/b/c.zip"]);
+    expect([...store.keys()].filter((k) => k.startsWith("favoriteBook:"))).toHaveLength(3);
+  });
+
+  it("does not notify when every path is already registered", async () => {
+    await addFavoriteBooks(["/b/a.zip"]);
+    await flush();
+    emit.mockClear();
+    await addFavoriteBooks(["/b/a.zip", "/b/a.zip"]);
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it("creates covers one at a time, notifying after each", async () => {
+    const finishes = holdCovers();
+    const [a, b] = await addFavoriteBooks(["/b/a.zip", "/b/b.zip"]);
+    await vi.waitFor(() => expect(createCover).toHaveBeenCalledTimes(1));
+    await flush();
+    expect(createCover).toHaveBeenCalledTimes(1);
+    expect(createCover).toHaveBeenCalledWith(a.id, "/b/a.zip");
+    expect(emit).toHaveBeenCalledTimes(1);
+
+    finishes[0]();
+    await vi.waitFor(() => expect(createCover).toHaveBeenCalledTimes(2));
+    expect(createCover).toHaveBeenLastCalledWith(b.id, "/b/b.zip");
+    expect(emit).toHaveBeenCalledTimes(2);
+
+    finishes[1]();
+    await flush();
+    expect(emit).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not create a cover for a book removed while waiting its turn", async () => {
+    const finishes = holdCovers();
+    const [a, b, c] = await addFavoriteBooks(["/b/a.zip", "/b/b.zip", "/b/c.zip"]);
+    await vi.waitFor(() => expect(createCover).toHaveBeenCalledTimes(1));
+    await removeFavoriteBook(b.id);
+    finishes[0]();
+    await vi.waitFor(() => expect(createCover).toHaveBeenCalledTimes(2));
+    finishes[1]();
+    await flush();
+    expect(vi.mocked(createCover).mock.calls.map(([id]) => id)).toEqual([a.id, c.id]);
   });
 });
 
@@ -250,6 +336,7 @@ describe("cover creation notifications", () => {
         }),
     );
     const a = await addFavoriteBook("/b/a.zip");
+    await vi.waitFor(() => expect(createCover).toHaveBeenCalled());
     await removeFavoriteBook(a.id);
     emit.mockClear();
     vi.mocked(deleteCover).mockClear();

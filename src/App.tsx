@@ -3,7 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { countFiles, moveFiles, trashFolder } from "./api/directory";
 import {
-  addFavoriteBook,
+  addFavoriteBooks,
   relocateFavoriteBook,
   removeFavoriteBook,
   removeFavoriteBooksAt,
@@ -223,7 +223,7 @@ function App() {
       setFavoriteBookError(null);
       try {
         if (register) {
-          for (const path of paths) await addFavoriteBook(path);
+          await addFavoriteBooks(paths);
         } else {
           for (const item of favoriteBooks.items) {
             if (paths.includes(item.book.path)) await removeFavoriteBook(item.book.id);

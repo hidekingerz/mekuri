@@ -110,6 +110,36 @@ describe("useFavoriteBooks", () => {
     await waitFor(() => expect(result.current.items.map((i) => i.book.id)).toEqual(["b3"]));
   });
 
+  it("reloads once for change events that arrive close together", async () => {
+    vi.mocked(listFavoriteBooks).mockResolvedValue([book("b1", "/m/a.zip", 1)]);
+    const { result } = renderHook(() => useFavoriteBooks(0));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(listFavoriteBooks).toHaveBeenCalledTimes(1);
+
+    vi.useFakeTimers();
+    try {
+      vi.mocked(listFavoriteBooks).mockResolvedValue([
+        book("b1", "/m/a.zip", 1),
+        book("b2", "/m/b.zip", 2),
+      ]);
+      await act(async () => {
+        notifyBooks();
+        notifyBooks();
+        notifyFiles();
+        notifyFocused();
+        notifyBooks();
+      });
+      expect(listFavoriteBooks).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(listFavoriteBooks).toHaveBeenCalledTimes(2);
+      expect(result.current.items).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reloads the progress when the window gains focus", async () => {
     vi.mocked(listFavoriteBooks).mockResolvedValue([book("b1", "/m/a.zip", 1)]);
     const { result } = renderHook(() => useFavoriteBooks(0));

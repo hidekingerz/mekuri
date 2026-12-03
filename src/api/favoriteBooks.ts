@@ -67,27 +67,78 @@ export async function findFavoriteBook(path: string): Promise<ShelfItem | null> 
   return { book, progress: await readProgress(book.id) };
 }
 
-export function addFavoriteBook(path: string): Promise<FavoriteBook> {
-  return serialized(() => addBook(path));
-}
-
-async function addBook(path: string): Promise<FavoriteBook> {
-  const existing = (await readBooks()).find((b) => b.path === path);
-  if (existing) return existing;
-  const store = await getStore();
-  const book: FavoriteBook = { id: crypto.randomUUID(), path, addedAt: Date.now() };
-  await store.set(BOOK_PREFIX + book.id, { path: book.path, addedAt: book.addedAt });
-  await emitFavoriteBooksChanged();
-  // 表紙は待たずに作る。失敗しても登録は成功のまま
-  void createCoverAndNotify(book.id, path);
+export async function addFavoriteBook(path: string): Promise<FavoriteBook> {
+  const [book] = await addFavoriteBooks([path]);
   return book;
 }
 
-/** 表紙ができたら本棚へ知らせる。登録が先に外されていたら、できた表紙を捨てる */
+/**
+ * paths の本をまとめて登録し、パスごとの登録（登録済みならその登録）を返す。
+ * 何冊でも変更通知は 1 回だけ送る（1 冊ずつ送ると、本棚がそのたびに読み直す）。
+ */
+export function addFavoriteBooks(paths: string[]): Promise<FavoriteBook[]> {
+  return serialized(() => addBooks(paths));
+}
+
+async function addBooks(paths: string[]): Promise<FavoriteBook[]> {
+  const byPath = new Map((await readBooks()).map((b) => [b.path, b]));
+  const store = await getStore();
+  const result: FavoriteBook[] = [];
+  const added: FavoriteBook[] = [];
+  for (const path of new Set(paths)) {
+    const existing = byPath.get(path);
+    if (existing) {
+      result.push(existing);
+      continue;
+    }
+    const book: FavoriteBook = { id: crypto.randomUUID(), path, addedAt: Date.now() };
+    await store.set(BOOK_PREFIX + book.id, { path: book.path, addedAt: book.addedAt });
+    result.push(book);
+    added.push(book);
+  }
+  if (added.length > 0) await emitFavoriteBooksChanged();
+  // 表紙は待たずに作る。失敗しても登録は成功のまま
+  for (const book of added) enqueueCover(book.id, book.path);
+  return result;
+}
+
+/**
+ * 表紙を作る本の列。表紙づくり（先頭ページの読み込みと縮小）は重いので、1 冊ずつ順に作る
+ * （まとめて登録した本の表紙を一度に作ると、IPC とメインスレッドが埋まって、ほかの操作が待たされる）
+ */
+const coverQueue: { id: string; path: string }[] = [];
+let coverQueueRunning = false;
+
+function enqueueCover(id: string, path: string): void {
+  coverQueue.push({ id, path });
+  if (coverQueueRunning) return;
+  coverQueueRunning = true;
+  void runCoverQueue();
+}
+
+async function runCoverQueue(): Promise<void> {
+  try {
+    for (let next = coverQueue.shift(); next !== undefined; next = coverQueue.shift()) {
+      await createCoverAndNotify(next.id, next.path);
+    }
+  } finally {
+    coverQueueRunning = false;
+  }
+}
+
+async function isRegistered(id: string): Promise<boolean> {
+  return (await (await getStore()).get(BOOK_PREFIX + id)) !== undefined;
+}
+
+/**
+ * 表紙ができたら本棚へ知らせる。順番が来る前に登録が外されていたら作らない。
+ * 作っている間に外されていたら、できた表紙を捨てる
+ */
 async function createCoverAndNotify(id: string, path: string): Promise<void> {
   try {
+    if (!(await isRegistered(id))) return;
     await createCover(id, path);
-    if ((await (await getStore()).get(BOOK_PREFIX + id)) === undefined) {
+    if (!(await isRegistered(id))) {
       await deleteCoverQuietly(id);
       return;
     }

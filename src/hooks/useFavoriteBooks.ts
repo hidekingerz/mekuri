@@ -3,6 +3,7 @@ import { readCover } from "../api/covers";
 import { existingFiles } from "../api/directory";
 import { listFavoriteBooks, onFavoriteBooksChanged } from "../api/favoriteBooks";
 import { onFileChanged } from "../api/fileEvents";
+import { onWindowFocused } from "../api/windowFocus";
 import { type BookProgress, type FavoriteBook, sortShelf } from "../utils/favoriteBooks";
 
 export type ShelfItem = {
@@ -23,7 +24,7 @@ async function coverOrNull(id: string): Promise<string | null> {
 
 /**
  * 本棚の本（画面に出す形）。登録が変わったとき・ファイルが動いたとき・
- * reloadTrigger が変わったときに読み直す。
+ * ウィンドウが前面に来たとき・reloadTrigger が変わったときに読み直す。
  */
 export function useFavoriteBooks(reloadTrigger: number): {
   items: ShelfItem[];
@@ -34,20 +35,30 @@ export function useFavoriteBooks(reloadTrigger: number): {
   const [loaded, setLoaded] = useState(false);
   // 古い応答を捨てるためのリクエスト連番
   const requestIdRef = useRef(0);
+  // 読んだ表紙（id ごと）。読み直すたびに表紙を読み込み直さないように。
+  // 表紙が無かった本は覚えない（あとからできた表紙を出すため）。パスが変わった本・外した本は捨てる
+  const coversRef = useRef(new Map<string, { path: string; cover: string }>());
 
   const load = useCallback(async () => {
     const requestId = ++requestIdRef.current;
     try {
       const listed = await listFavoriteBooks();
       const existing = new Set(await existingFiles(listed.map((entry) => entry.book.path)));
+      const covers = coversRef.current;
       const resolved = await Promise.all(
-        listed.map(async (entry) => ({
-          ...entry,
-          exists: existing.has(entry.book.path),
-          cover: await coverOrNull(entry.book.id),
-        })),
+        listed.map(async (entry) => {
+          const { id, path } = entry.book;
+          const cached = covers.get(id);
+          const cover = cached?.path === path ? cached.cover : await coverOrNull(id);
+          return { ...entry, exists: existing.has(path), cover };
+        }),
       );
       if (requestId !== requestIdRef.current) return;
+      covers.clear();
+      for (const item of resolved) {
+        if (item.cover !== null)
+          covers.set(item.book.id, { path: item.book.path, cover: item.cover });
+      }
       setItems(sortShelf(resolved));
       setLoaded(true);
     } catch (err) {
@@ -63,7 +74,8 @@ export function useFavoriteBooks(reloadTrigger: number): {
   }, [load, reloadTrigger]);
 
   useEffect(() => {
-    const unlisteners = [onFavoriteBooksChanged(load), onFileChanged(load)];
+    // ビューワーでの読み進みは知らせが来ないので、メインウィンドウに戻ったときに読み直す
+    const unlisteners = [onFavoriteBooksChanged(load), onFileChanged(load), onWindowFocused(load)];
     return () => {
       for (const unlisten of unlisteners) unlisten.then((fn) => fn());
     };

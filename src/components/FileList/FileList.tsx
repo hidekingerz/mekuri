@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { readDirectoryFiles, trashFiles } from "../../api/directory";
 import { removeFavoriteBooksAt } from "../../api/favoriteBooks";
 import { readDroppedPaths } from "../../api/fileDrop";
@@ -101,6 +101,17 @@ export function FileList({
   const bookCount = bookshelf?.items.length ?? 0;
   // 最後の 1 冊を外したらファイル一覧へ戻す（あとで本を登録したときに、急に本棚へ切り替わらないように）
   if (shelfOpen && bookCount === 0) setShelfOpen(false);
+
+  // ポップオーバーは見出しのすぐ下に出す。列が狭いと見出しが折り返して高くなるので、開いたときに測る
+  const headerRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const popover = recentPopoverRef.current;
+    const header = headerRef.current;
+    if (!recentOpen || !popover || !header) return;
+    const top = header.offsetTop + header.offsetHeight + 4;
+    popover.style.top = `${top}px`;
+    popover.style.maxHeight = `calc(100% - ${top + 8}px)`;
+  }, [recentOpen]);
 
   // ポップオーバーの外を押したら閉じる。Esc はフォーカスがどこにあっても閉じて、ボタンへ戻す
   useEffect(() => {
@@ -422,7 +433,7 @@ export function FileList({
     });
 
   const renderHeader = (label: string, count: number | null, unit = "件") => (
-    <div className="file-list__header">
+    <div className="file-list__header" ref={headerRef}>
       <span className="file-list__header-title">
         {label}
         {count !== null && (

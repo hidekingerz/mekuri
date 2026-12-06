@@ -126,8 +126,9 @@ let coverQueueRunning = false;
 /** 列に並んでいる本と、いま表紙を作っている本。同じ本を重ねて並べない */
 const coverPending = new Set<string>();
 /**
- * この起動のあいだに表紙を作れなかった本（id → そのときのパス）。次の起動まで作り直さない
- * （本棚を読み直すたびに作り直すと、1 回の起動で失敗の上限を使い切る）。付け替えてパスが変わった本はまた作る
+ * このメインウィンドウを開いているあいだに表紙を作れなかった本（id → そのときのパス）。
+ * メインウィンドウを開き直すまで作り直さない（本棚を読み直すたびに作り直すと、すぐに失敗の上限を使い切る）。
+ * 付け替えてパスが変わった本はまた作る
  */
 const coverFailedThisRun = new Map<string, string>();
 
@@ -156,7 +157,7 @@ async function runCoverQueue(): Promise<void> {
 
 /**
  * 表紙が無い本（本棚が、ファイルが見つかって表紙が無い本を渡す）の表紙を作り直す。
- * 失敗が上限に届いた本と、この起動のあいだに失敗した本は作らない
+ * 失敗が上限に届いた本と、このメインウィンドウを開いているあいだに失敗した本は作らない
  */
 export function regenerateMissingCovers(books: FavoriteBook[]): void {
   for (const book of books) {

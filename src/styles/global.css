@@ -359,7 +359,7 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  /* 列が狭くて見出しの次の行に回ったときも、右に寄せる */
+  /* ボタンの並びは右端に寄せる（列が狭いと見出しの次の行に回り、さらに狭いとボタンどうしも折り返す） */
   margin-left: auto;
 }
 

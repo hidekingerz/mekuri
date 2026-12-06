@@ -125,6 +125,17 @@ test.describe("メインウィンドウの本棚", () => {
       await inColumn("本");
       await inColumn("最近");
       expect(await header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+      // 折り返して高くなった見出しの下に「最近」のポップオーバーが出て、ボタンを隠さない
+      await header.getByRole("button", { name: "最近", exact: true }).click();
+      const popover = main.page.getByRole("dialog", { name: "最近開いたフォルダ" });
+      await expect(popover).toBeVisible();
+      const headerBox = await header.boundingBox();
+      const popoverBox = await popover.boundingBox();
+      expect(headerBox && popoverBox).toBeTruthy();
+      if (headerBox && popoverBox) {
+        expect(popoverBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height);
+      }
     });
 
     test("ビューワーで読み進めたあと、メインウィンドウに戻ると本棚の位置が新しくなる", async ({

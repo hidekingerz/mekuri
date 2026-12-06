@@ -330,8 +330,9 @@ body {
 .file-list__header {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px 8px;
   padding: 6px 12px;
   min-height: 36px;
   font-size: 11px;
@@ -355,8 +356,11 @@ body {
 
 .file-list__header-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  /* 列が狭くて見出しの次の行に回ったときも、右に寄せる */
+  margin-left: auto;
 }
 
 .file-list__header-btn {

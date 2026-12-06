@@ -100,6 +100,33 @@ test.describe("メインウィンドウの本棚", () => {
       expect(await seriousViolations(main.page)).toEqual([]);
     });
 
+    test("最小のウィンドウ（600×400）でも、見出しのボタンがファイル一覧の列に収まる", async ({
+      main,
+    }) => {
+      // tauri.conf.json のメインウィンドウの minWidth / minHeight
+      await main.page.setViewportSize({ width: 600, height: 400 });
+      const column = main.page.locator(".file-list");
+      const header = column.locator(".file-list__header").first();
+      const inColumn = async (name: string) => {
+        const col = await column.boundingBox();
+        const button = await header.getByRole("button", { name, exact: true }).boundingBox();
+        expect(col && button).toBeTruthy();
+        if (!col || !button) return;
+        expect(button.x).toBeGreaterThanOrEqual(col.x);
+        expect(button.x + button.width).toBeLessThanOrEqual(col.x + col.width);
+      };
+      await expect(main.page.getByRole("list", { name: "お気に入りの本" })).toBeVisible();
+      await inColumn("本");
+      await inColumn("最近");
+      expect(await header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+      // フォルダを開いたときの見出し（本・最近・並び順）も同じ
+      await main.openAuthorA();
+      await inColumn("本");
+      await inColumn("最近");
+      expect(await header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    });
+
     test("ビューワーで読み進めたあと、メインウィンドウに戻ると本棚の位置が新しくなる", async ({
       main,
     }) => {

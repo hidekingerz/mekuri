@@ -365,6 +365,16 @@ describe("favorite books", () => {
     await waitFor(() => expect(removeFavoriteBooksAt).toHaveBeenCalledWith([`${FOLDER}/a1.zip`]));
   });
 
+  it("keeps the registration when the trash confirmation is cancelled", async () => {
+    const user = await renderList([`${FOLDER}/a1.zip`]);
+    await user.click(item("a1.zip"));
+    await user.keyboard("{Delete}");
+    await user.click(within(dialog() as HTMLElement).getByRole("button", { name: "キャンセル" }));
+    expect(dialog()).toBeNull();
+    expect(trashFiles).not.toHaveBeenCalled();
+    expect(removeFavoriteBooksAt).not.toHaveBeenCalled();
+  });
+
   it("does not add the favorite line for unregistered files", async () => {
     const user = await renderList();
     await user.click(item("a1.zip"));

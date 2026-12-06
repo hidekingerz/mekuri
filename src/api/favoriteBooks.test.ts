@@ -114,6 +114,21 @@ describe("favorite books store", () => {
     expect(await findFavoriteBook("/b/a.zip")).toBeNull();
   });
 
+  it("keeps the other books and their progress when relocating one", async () => {
+    const a = await addFavoriteBook("/b/a.zip");
+    const b = await addFavoriteBook("/b/b.zip");
+    const c = await addFavoriteBook("/d/c.zip");
+    await saveBookProgress(b.id, prog(3));
+    await saveBookProgress(c.id, prog(7));
+    await relocateFavoriteBook("/b/a.zip", "/c/a.zip");
+    const books = await listFavoriteBooks();
+    expect(books.map((x) => x.book.path).sort()).toEqual(["/b/b.zip", "/c/a.zip", "/d/c.zip"]);
+    expect((await findFavoriteBook("/b/b.zip"))?.progress?.position?.page).toBe(3);
+    expect((await findFavoriteBook("/d/c.zip"))?.progress?.position?.page).toBe(7);
+    expect((await findFavoriteBook("/c/a.zip"))?.book.id).toBe(a.id);
+    expect(deleteCover).not.toHaveBeenCalled();
+  });
+
   it("replaces a stale registration at the destination when relocating", async () => {
     const a = await addFavoriteBook("/b/a.zip");
     await saveBookProgress(a.id, prog(5));

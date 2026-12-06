@@ -166,6 +166,28 @@ describe("useFavoriteBooks", () => {
     }
   });
 
+  it("keeps reloading while change events keep arriving", async () => {
+    vi.mocked(listFavoriteBooks).mockResolvedValue([book("b1", "/m/a.zip", 1)]);
+    const { result } = renderHook(() => useFavoriteBooks(0));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+
+    vi.useFakeTimers();
+    try {
+      // 1 秒のあいだ、100ms ごとにきっかけが届き続ける
+      const notifiers = [notifyBooks, notifyFiles, notifyFocused];
+      for (let i = 0; i < 10; i++) {
+        await act(async () => {
+          notifiers[i % 3]();
+          await vi.advanceTimersByTimeAsync(100);
+        });
+      }
+      // 待つたびに延ばし直すと、続いているあいだは 1 回も読み直さない
+      expect(vi.mocked(listFavoriteBooks).mock.calls.length - 1).toBeGreaterThanOrEqual(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reloads the progress when the window gains focus", async () => {
     vi.mocked(listFavoriteBooks).mockResolvedValue([book("b1", "/m/a.zip", 1)]);
     const { result } = renderHook(() => useFavoriteBooks(0));

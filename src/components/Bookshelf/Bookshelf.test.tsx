@@ -137,6 +137,27 @@ describe("Bookshelf", () => {
     expect(selectedNames()).toEqual([]);
   });
 
+  it("does not remove books with Delete or Cmd+Backspace", async () => {
+    const user = renderShelf([inProgress, finished]);
+    await user.click(book("海辺の工房"));
+    await user.keyboard("{Meta>}a{/Meta}");
+    await user.keyboard("{Delete}");
+    await user.keyboard("{Meta>}{Backspace}{/Meta}");
+    await user.keyboard("{Backspace}");
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /外す/ })).toBeNull();
+  });
+
+  it("draws the band under the cover by the share read, full when finished, and none otherwise", () => {
+    renderShelf([inProgress, finished, missing, shelfItem("未読の本")]);
+    const band = (name: string) =>
+      book(name).querySelector<HTMLElement>("[style*='width']")?.style.width ?? null;
+    expect(Number.parseFloat(band("海辺の工房") ?? "")).toBeCloseTo((28 / 196) * 100, 3);
+    expect(band("旅する植物図鑑")).toBe("100%");
+    expect(band("古い設計メモ")).toBeNull();
+    expect(band("未読の本")).toBeNull();
+  });
+
   it("moves the selection with the arrow keys", async () => {
     const user = renderShelf([inProgress, finished, missing]);
     await user.click(book("海辺の工房"));

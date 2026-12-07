@@ -68,7 +68,7 @@ type SpreadViewerProps = {
     onToggle: () => void;
     dragData: string;
   };
-  /** お気に入りの本の登録（指定時のみ ★ のボタンを表示） */
+  /** 本棚の本の登録（指定時のみ ★ のボタンを表示） */
   favorite?: { active: boolean; onToggle: () => void };
   /** 同一フォルダ内の前後ファイルへの移動（指定時のみボタンを表示） */
   siblingNav?: SiblingNavigation;
@@ -508,15 +508,9 @@ export function SpreadViewer({
                 type="button"
                 className="spread-viewer__mode-toggle"
                 onClick={favorite.onToggle}
-                title={
-                  favorite.active
-                    ? "お気に入りの本から外す（読んだ位置も消えます）"
-                    : "お気に入りの本に登録"
-                }
+                title={favorite.active ? "本棚から出す（読んだ位置も消えます）" : "本棚に入れる"}
                 aria-label={
-                  favorite.active
-                    ? "お気に入りの本から外す（読んだ位置も消えます）"
-                    : "お気に入りの本に登録"
+                  favorite.active ? "本棚から出す（読んだ位置も消えます）" : "本棚に入れる"
                 }
               >
                 <StarIcon size={16} filled={favorite.active} />

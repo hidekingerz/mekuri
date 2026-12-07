@@ -70,15 +70,15 @@ describe("folderTrashConfirmLines with favorite books", () => {
   it("adds a line for the favorite books inside the folder", () => {
     expect(folderTrashConfirmLines(3, 0, 2)).toEqual([
       "中のファイル 3 件（サブフォルダを含む）も一緒に移動します",
-      "お気に入りの本 2 冊の登録も外します",
+      "本棚から 2 冊を出します",
     ]);
   });
 });
 
 describe("favoriteBooksLine", () => {
   it("tells how many favorite books will be removed", () => {
-    expect(favoriteBooksLine(1)).toBe("お気に入りの本 1 冊の登録も外します");
-    expect(favoriteBooksLine(3)).toBe("お気に入りの本 3 冊の登録も外します");
+    expect(favoriteBooksLine(1)).toBe("本棚から 1 冊を出します");
+    expect(favoriteBooksLine(3)).toBe("本棚から 3 冊を出します");
   });
 
   it("is null when no favorite book is affected", () => {

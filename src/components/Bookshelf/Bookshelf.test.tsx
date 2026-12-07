@@ -35,7 +35,7 @@ function renderShelf(items: ShelfItem[]) {
 
 const book = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
 
-const REMOVE_ONE = "お気に入りの本から外す（読んだ位置も消えます）";
+const REMOVE_ONE = "本棚から出す（読んだ位置も消えます）";
 
 /** 選択中の本の書名（本棚の並び順） */
 const selectedNames = () =>
@@ -53,7 +53,7 @@ afterEach(() => {
 describe("Bookshelf", () => {
   it("shows title and 28 / 196 for a book in progress", () => {
     renderShelf([inProgress]);
-    const list = screen.getByRole("list", { name: "お気に入りの本" });
+    const list = screen.getByRole("list", { name: "本棚" });
     const cover = within(list).getByRole("listitem");
     expect(within(cover).getByText("海辺の工房")).toBeTruthy();
     expect(within(cover).getByText("28 / 196")).toBeTruthy();
@@ -126,8 +126,7 @@ describe("Bookshelf", () => {
 
   it("keeps keys working when the shelf container itself has focus (WebKit does not focus a clicked button)", async () => {
     const user = renderShelf([inProgress, finished, missing]);
-    const container = screen.getByRole("list", { name: "お気に入りの本" })
-      .parentElement as HTMLElement;
+    const container = screen.getByRole("list", { name: "本棚" }).parentElement as HTMLElement;
     expect(container.getAttribute("tabindex")).toBe("-1");
     container.focus();
     expect(document.activeElement).toBe(container);
@@ -226,7 +225,7 @@ describe("Bookshelf", () => {
     fireEvent.contextMenu(book("古い設計メモ"));
     expect(screen.queryByRole("button", { name: "場所を選び直す" })).toBeNull();
     await user.click(
-      screen.getByRole("button", { name: "2 冊をお気に入りの本から外す（読んだ位置も消えます）" }),
+      screen.getByRole("button", { name: "2 冊を本棚から出す（読んだ位置も消えます）" }),
     );
     expect(onRemove).toHaveBeenCalledExactlyOnceWith(["id-海辺の工房", "id-古い設計メモ"]);
   });

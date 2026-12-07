@@ -348,9 +348,7 @@ function App() {
         )}
         {favoriteBookError && (
           <div className="toolbar__banner toolbar__banner--error" role="alert">
-            <span title={favoriteBookError}>
-              お気に入りの本を更新できませんでした: {favoriteBookError}
-            </span>
+            <span title={favoriteBookError}>本棚を更新できませんでした: {favoriteBookError}</span>
             <button
               type="button"
               className="toolbar__banner-close"

@@ -187,7 +187,7 @@ Output:  void
 
 フォルダツリーのコンテキストメニューから使う。確認ダイアログに出す件数を `count_files` で取ってから、`trash_folder` で中身ごとゴミ箱へ送る。`trash_folder` は、存在しないパス・ファイル・親を持たないパス（`/` など）を拒否する。ファイル用の `trash_file` / `trash_files` はフォルダを受け付けないまま変えていない。
 
-### お気に入りの本
+### 本棚
 
 ```
 Command: existing_files
@@ -335,7 +335,7 @@ Tauri のマルチウィンドウ機能を使用する。
   → React: viewer-input-changed イベントを emit
   → React (ビューワー): useViewerInputSettings が設定を読み直し、開いているビューワーのキー判定とホイールの間隔に反映
 
-settings.json のキー。項目ごとに別のキーにしてある（お気に入りの本は 1 冊ごと、位置も 1 冊ごとに別のキーなので、ページを送るたびの保存が、ほかの本や登録を消すことはない。本の一覧は `plugin:store|entries` で `favoriteBook:` から始まるキーを集める。`recentFolders` だけは、記録のたびに読んで書き戻すので、別々のビューワーが同時に記録すると片方が残らないことがある）。1 つのオブジェクトにまとめて「読んで、1 項目だけ変えて、書き戻す」と、2 つの保存が重なったとき（同じウィンドウで続けて、または別のウィンドウから）に、先に書いたほうの項目が消えるため。読んだ値は形と型を確かめ、使えない値は既定値に置き換える（`utils/settingsValues`）。
+settings.json のキー。項目ごとに別のキーにしてある（本棚の本は 1 冊ごと、位置も 1 冊ごとに別のキーなので、ページを送るたびの保存が、ほかの本や登録を消すことはない。本の一覧は `plugin:store|entries` で `favoriteBook:` から始まるキーを集める。`recentFolders` だけは、記録のたびに読んで書き戻すので、別々のビューワーが同時に記録すると片方が残らないことがある）。1 つのオブジェクトにまとめて「読んで、1 項目だけ変えて、書き戻す」と、2 つの保存が重なったとき（同じウィンドウで続けて、または別のウィンドウから）に、先に書いたほうの項目が消えるため。読んだ値は形と型を確かめ、使えない値は既定値に置き換える（`utils/settingsValues`）。
 
 | キー | 中身 | 既定 |
 |------|------|------|
@@ -347,7 +347,7 @@ settings.json のキー。項目ごとに別のキーにしてある（お気に
 | `fileSort` | ファイル一覧の並び順 | 名前の昇順 |
 | `favorites` | お気に入りのパス | 空 |
 | `recentFolders` | 最近開いたフォルダ | 空 |
-| `favoriteBook:<id>` | お気に入りの本の登録 `{ path, addedAt, coverFailures? }`。`<id>` は登録ごとの UUID。`coverFailures` は表紙を作れなかった回数（無いか、0 以上の整数でなければ 0 として扱い、登録は残す）。3 回に届いた本は表紙を作り直さない。付け替えると消す（0 に戻す） | 無し |
+| `favoriteBook:<id>` | 本棚の本の登録 `{ path, addedAt, coverFailures? }`。`<id>` は登録ごとの UUID。`coverFailures` は表紙を作れなかった回数（無いか、0 以上の整数でなければ 0 として扱い、登録は残す）。3 回に届いた本は表紙を作り直さない。付け替えると消す（0 に戻す） | 無し |
 | `bookProgress:<id>` | その本の位置 `{ position: { page, pageCount, entry } \| null, finished, readAt }`。`page` は 0 始まり、`entry` はネストの中のアーカイブ名（ふつうの本は null）。`position` が null なのは、ネストの中を読み終えて位置を忘れた状態 | 無し |
 | `viewerKeyBindings` | ビューワーのキー割り当て。操作名（`nextPage`・`pageLeft`・`pageRight`・`firstPage`・`lastPage`・`nextFile`・`prevFile`）ごとの `{ key, meta, alt, ctrl, shift }` の配列 | Space・←・→・Home・End・Alt+↓・Alt+↑ |
 | `wheelIntervalMs` | ホイールでページを送る間隔（ミリ秒） | 200 |
@@ -392,7 +392,7 @@ settings.json のキー。項目ごとに別のキーにしてある（お気に
 | `useMainWindowSetup` | メインウィンドウの設定復元・表示・リサイズ保存 |
 | `useColumnResize` | ツリー列の幅のドラッグ変更と保存。表示時にウィンドウ幅で制限する |
 | `useRecentFolders` | 最近開いたフォルダの読み込みと、表示用の絞り込み |
-| `api/favoriteBooks`（フックではない） | お気に入りの本の登録・解除・付け替え・位置の保存と、変更を知らせる `favorite-books-changed` イベントの送受信。登録を変える操作は、ウィンドウの中で 1 つずつ順に行う。同じパスの登録が重なったときは、いちばん古い登録だけを返す |
+| `api/favoriteBooks`（フックではない） | 本棚の本の登録・解除・付け替え・位置の保存と、変更を知らせる `favorite-books-changed` イベントの送受信。登録を変える操作は、ウィンドウの中で 1 つずつ順に行う。同じパスの登録が重なったときは、いちばん古い登録だけを返す |
 | `api/windowFocus`（フックではない） | ウィンドウが前面に来た（フォーカスを得た）ことの購読 |
 | `useFavoriteBooks` | 本棚の読み込み（登録・位置・存在の確認・表紙）。`favorite-books-changed`・ファイルの移動と削除・メインウィンドウが前面に来たとき（ビューワーでの読み進みは知らせが来ないため）に読み直す。読んだ表紙は id ごとに覚え、読み直しでは読み込まない（表紙が無かった本・パスが変わった本・外した本は読み直す）。表紙の画像が無く、ファイルが見つかった本は `regenerateMissingCovers` に渡して作り直させる（読み込みに失敗しただけの本は渡さない）。登録・解除・場所の選び直しは `App.tsx` が行う |
 | `useBookProgress` | ビューワーで開いている本がお気に入りかどうかと、位置の保存・読了の判定 |
@@ -416,7 +416,7 @@ settings.json のキー。項目ごとに別のキーにしてある（お気に
 | `fileSort` | ファイル一覧の並べ替えと、並び順の保存値の検証 |
 | `naturalOrder` | 自然順の比較（Rust の `natural_order::compare` と同じ結果） |
 | `recentFolders` | 最近開いたフォルダの記録と、表示用の解決 |
-| `favoriteBooks` | お気に入りの本と位置の保存値の検証、再開するページ・保存する位置・読了の判定、本棚の状態と並び順、書名 |
+| `favoriteBooks` | 本棚の本と位置の保存値の検証、再開するページ・保存する位置・読了の判定、本棚の状態と並び順、書名 |
 | `favorites` | フォルダの中にあるお気に入りの抽出 |
 | `settingsValues` | settings.json から読んだ値の検証（サイズ・幅・読み方向・お気に入り・ホイールの間隔） |
 | `columnLayout` | ツリー列の幅の制限 |

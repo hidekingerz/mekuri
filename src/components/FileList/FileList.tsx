@@ -42,7 +42,7 @@ type FileListProps = {
   onRecentSelect?: (entry: ResolvedRecentFolder) => void;
   /** ゴミ箱への移動に失敗したときのメッセージ（始めるときは null で消す） */
   onTrashError?: (message: string | null) => void;
-  /** お気に入りの本として登録済みのファイルのパス */
+  /** 本棚の本として登録済みのファイルのパス */
   favoriteBookPaths?: ReadonlySet<string>;
   /** register が true なら登録、false なら外す。登録済みか未登録かは呼び出し側が分ける */
   onToggleFavoriteBooks?: (paths: string[], register: boolean) => void;
@@ -364,7 +364,7 @@ export function FileList({
       {file.is_pdf ? <PdfIcon size={14} /> : <ArchiveIcon size={14} />}
       <span className="file-list__name">{file.name}</span>
       {favoriteBookPaths.has(file.path) && (
-        <span className="file-list__star" role="img" aria-label="お気に入りの本">
+        <span className="file-list__star" role="img" aria-label="本棚にある">
           ★
         </span>
       )}
@@ -378,8 +378,8 @@ export function FileList({
         {onToggleFavoriteBooks && (
           <button type="button" className="context-menu__item" onClick={handleToggleFavoriteBooks}>
             {contextTargets.every((p) => favoriteBookPaths.has(p))
-              ? "お気に入りの本から外す（読んだ位置も消えます）"
-              : "お気に入りの本に登録"}
+              ? "本棚から出す（読んだ位置も消えます）"
+              : "本棚に入れる"}
           </button>
         )}
         <button
@@ -512,7 +512,7 @@ export function FileList({
   if (folderPath !== null && shelfOpen && bookCount > 0) {
     return (
       <div className="file-list">
-        {renderHeader("お気に入りの本", bookCount, "冊")}
+        {renderHeader("本棚", bookCount, "冊")}
         {renderRecentPopover()}
         {renderBookshelf()}
       </div>
@@ -646,7 +646,7 @@ export function FileList({
     if (showBooks) {
       return (
         <div className="file-list">
-          {homeHeader("お気に入りの本", bookCount)}
+          {homeHeader("本棚", bookCount)}
           {renderBookshelf()}
         </div>
       );

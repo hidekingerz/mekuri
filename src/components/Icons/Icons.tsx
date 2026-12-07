@@ -334,7 +334,7 @@ export function ArchiveIcon({ size = 16, className }: IconProps) {
   );
 }
 
-/** お気に入りの本。filled は登録済み */
+/** 本棚の本。filled は登録済み */
 export function StarIcon({
   size = 16,
   className,

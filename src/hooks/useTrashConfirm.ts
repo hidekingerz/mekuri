@@ -4,7 +4,7 @@ import { useConfirmDialog } from "./useConfirmDialog";
 
 /**
  * ファイルをゴミ箱に移す前の確認。`confirm(paths, extraLines)` は利用者が選ぶまで待つ。
- * extraLines はファイル名の後ろに足す本文（お気に入りの本の登録も外すことなど）。
+ * extraLines はファイル名の後ろに足す本文（本棚の本の登録も外すことなど）。
  */
 export function useTrashConfirm() {
   const { confirm: ask, dialog } = useConfirmDialog();

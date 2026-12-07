@@ -330,27 +330,27 @@ describe("favorite books", () => {
 
   it("shows a star on registered books", async () => {
     await renderList([`${FOLDER}/a2.zip`]);
-    expect(within(item("a2.zip")).getByLabelText("お気に入りの本")).toBeTruthy();
-    expect(within(item("a1.zip")).queryByLabelText("お気に入りの本")).toBeNull();
+    expect(within(item("a2.zip")).getByLabelText("本棚にある")).toBeTruthy();
+    expect(within(item("a1.zip")).queryByLabelText("本棚にある")).toBeNull();
   });
 
-  it("offers お気に入りの本に登録 for unregistered targets and calls onToggleFavoriteBooks(paths, true)", async () => {
+  it("offers 本棚に入れる for unregistered targets and calls onToggleFavoriteBooks(paths, true)", async () => {
     const user = await renderList([`${FOLDER}/a2.zip`]);
     await user.click(item("a1.zip"));
     await user.keyboard("{Meta>}");
     await user.click(item("a2.zip"));
     await user.keyboard("{/Meta}");
     await user.pointer({ keys: "[MouseRight]", target: item("a1.zip") });
-    await user.click(menuItem("お気に入りの本に登録"));
+    await user.click(menuItem("本棚に入れる"));
     // 登録済みの a2 は含めず、未登録の a1 だけを渡す
     expect(onToggleFavoriteBooks).toHaveBeenCalledWith([`${FOLDER}/a1.zip`], true);
   });
 
-  it("offers お気に入りの本から外す（読んだ位置も消えます） when every target is registered", async () => {
+  it("offers 本棚から出す（読んだ位置も消えます） when every target is registered", async () => {
     const user = await renderList([`${FOLDER}/a1.zip`]);
     await user.pointer({ keys: "[MouseRight]", target: item("a1.zip") });
-    expect(screen.queryByRole("button", { name: "お気に入りの本に登録" })).toBeNull();
-    await user.click(menuItem("お気に入りの本から外す（読んだ位置も消えます）"));
+    expect(screen.queryByRole("button", { name: "本棚に入れる" })).toBeNull();
+    await user.click(menuItem("本棚から出す（読んだ位置も消えます）"));
     expect(onToggleFavoriteBooks).toHaveBeenCalledWith([`${FOLDER}/a1.zip`], false);
   });
 
@@ -358,9 +358,7 @@ describe("favorite books", () => {
     const user = await renderList([`${FOLDER}/a1.zip`]);
     await user.click(item("a1.zip"));
     await user.keyboard("{Delete}");
-    expect(
-      within(dialog() as HTMLElement).getByText("お気に入りの本 1 冊の登録も外します"),
-    ).toBeTruthy();
+    expect(within(dialog() as HTMLElement).getByText("本棚から 1 冊を出します")).toBeTruthy();
     await user.click(within(dialog() as HTMLElement).getByRole("button", { name: "ゴミ箱に移動" }));
     await waitFor(() => expect(removeFavoriteBooksAt).toHaveBeenCalledWith([`${FOLDER}/a1.zip`]));
   });
@@ -379,7 +377,7 @@ describe("favorite books", () => {
     const user = await renderList();
     await user.click(item("a1.zip"));
     await user.keyboard("{Delete}");
-    expect(within(dialog() as HTMLElement).queryByText(/お気に入りの本/)).toBeNull();
+    expect(within(dialog() as HTMLElement).queryByText(/本棚の本/)).toBeNull();
   });
 });
 
@@ -436,7 +434,7 @@ describe("bookshelf and recent folders", () => {
     };
   }
 
-  const shelf = () => screen.queryByRole("list", { name: "お気に入りの本" });
+  const shelf = () => screen.queryByRole("list", { name: "本棚" });
   const recentList = () => screen.queryByRole("button", { name: /^B/ });
   const toggle = (name: "本" | "最近") => screen.queryByRole("button", { name });
 

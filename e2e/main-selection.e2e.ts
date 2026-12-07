@@ -54,6 +54,46 @@ test.describe("ファイル一覧の選択", () => {
   });
 });
 
+test.describe("ファイル一覧の見た目", () => {
+  test("ファイル名はフォルダツリーと同じ文字の色で、選んだ行は背景のほかに左の帯でも分かる（ツリーとお気に入りの列も同じ）", async ({
+    main,
+  }) => {
+    await main.openAuthorA();
+    const style = (locator: ReturnType<typeof main.file>) =>
+      locator.evaluate((el) => {
+        const s = getComputedStyle(el);
+        return { color: s.color, shadow: s.boxShadow };
+      });
+    const treeColor = await main
+      .treeNode("作者A")
+      .locator(".tree-node__name")
+      .evaluate((el) => getComputedStyle(el).color);
+    const name = main.file("a2.zip").locator(".file-list__name");
+    expect(await name.evaluate((el) => getComputedStyle(el).color)).toBe(treeColor);
+
+    await main.file("a1.zip").click();
+    await main.page.mouse.move(0, 0);
+    const selected = await style(main.file("a1.zip"));
+    const other = await style(main.file("a2.zip"));
+    expect(selected.shadow).not.toBe("none");
+    expect(other.shadow).toBe("none");
+    expect(
+      await main
+        .file("a1.zip")
+        .locator(".file-list__name")
+        .evaluate((el) => getComputedStyle(el).color),
+    ).toBe(treeColor);
+    // フォルダツリーの選んだ行も、同じ見た目にそろえる
+    expect(await main.treeNode("作者A").evaluate((el) => getComputedStyle(el).boxShadow)).toBe(
+      selected.shadow,
+    );
+    // お気に入りの列の選んだ行も同じ
+    expect(await main.favorite("manga").evaluate((el) => getComputedStyle(el).boxShadow)).toBe(
+      selected.shadow,
+    );
+  });
+});
+
 test.describe("Enter で開く", () => {
   test("1 件のときは、位置を指定せずにビューワーを開く", async ({ main }) => {
     await main.openAuthorA();

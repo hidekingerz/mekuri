@@ -279,6 +279,31 @@ test.describe("表示モード", () => {
     expect((await viewer.savedSettings())?.viewMode).toBe("fit");
   });
 
+  test("いまの表示モードのボタンだけが、マウスを乗せなくても塗りつぶしで見える", async ({
+    viewer,
+  }) => {
+    const modes = ["単ページ表示", "見開き表示", "3ページ表示", "ウィンドウ追従表示"];
+    const backgrounds = async () => {
+      // マウスを乗せたときの見た目と混ざらないよう、ボタンから離しておく
+      await viewer.page.mouse.move(0, 0);
+      const result: Record<string, string> = {};
+      for (const name of modes) {
+        result[name] = await viewer
+          .button(name)
+          .evaluate((el) => getComputedStyle(el).backgroundColor);
+      }
+      return result;
+    };
+    for (const active of modes) {
+      await viewer.button(active).click();
+      const bg = await backgrounds();
+      for (const other of modes.filter((m) => m !== active)) {
+        expect(bg[other], `${other} は ${active} と違う背景`).not.toBe(bg[active]);
+        expect(bg[other]).toBe(bg[modes.find((m) => m !== active && m !== other) ?? other]);
+      }
+    }
+  });
+
   test.describe("保存された表示モードが知らない値のとき", () => {
     test.use({
       mockOptions: { viewerSettings: { width: 1200, height: 900, viewMode: "bogus" } },

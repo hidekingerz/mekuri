@@ -310,8 +310,9 @@ body {
   padding: 4px 8px;
 }
 
-/* Active mode: filled so the current state is visible at a glance */
-.spread-viewer__mode-toggle--active,
+/* Active mode: filled so the current state is visible at a glance.
+   .spread-viewer__nav button を上書きするため、同じ詳細度以上で書く */
+.spread-viewer__nav button.spread-viewer__mode-toggle--active,
 .spread-viewer__nav button.spread-viewer__mode-toggle--active:hover:not(:disabled) {
   background: var(--viewer-color-text);
   border-color: var(--viewer-color-text);

@@ -12,6 +12,9 @@ use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 #[derive(Default)]
 pub struct LaunchState {
     pub opened_via_file: AtomicBool,
+    /// アプリメニューの「アップデートを確認…」が選ばれ、メインウィンドウがまだ確認していない。
+    /// メインウィンドウを作り直したときはイベントを受け取れないので、開いたあとに読み取って確認する
+    pub update_check_requested: AtomicBool,
 }
 
 /// mekuri が開ける拡張子（ASCII 大文字小文字無視）。
@@ -160,7 +163,7 @@ mod macos {
     }
 
     /// メインウィンドウを表示する。破棄済みなら tauri.conf.json の定義から再生成。
-    fn show_main_window(app: &AppHandle) {
+    pub fn show_main_window(app: &AppHandle) {
         if let Some(win) = app.get_webview_window("main") {
             let _ = win.show();
             let _ = win.set_focus();
@@ -191,7 +194,7 @@ mod macos {
 }
 
 #[cfg(target_os = "macos")]
-pub use macos::handle_run_event;
+pub use macos::{handle_run_event, show_main_window};
 
 #[cfg(test)]
 mod tests {

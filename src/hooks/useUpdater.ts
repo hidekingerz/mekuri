@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
-import { checkForUpdate, downloadAndInstall, relaunch } from "../api/updater";
+import {
+  checkForUpdate,
+  downloadAndInstall,
+  onUpdateCheckRequested,
+  relaunch,
+  takeUpdateCheckRequest,
+} from "../api/updater";
 import { errorToString } from "../utils/errorToString";
 import { INITIAL_UPDATE_STATE, type UpdateState, updateReducer } from "../utils/updateState";
 
@@ -18,6 +24,7 @@ export type UpdaterControls = {
 /**
  * アプリ内アップデートの状態と操作。メインウィンドウでのみ使う。
  * マウント 3 秒後に自動確認を 1 回行う (失敗しても何も表示しない)。
+ * アプリメニューの「アップデートを確認…」の要求は、開いたときと知らせを受けたときに受け取り、手動の確認として行う。
  */
 export function useUpdater(): UpdaterControls {
   const [state, dispatch] = useReducer(updateReducer, INITIAL_UPDATE_STATE);
@@ -59,6 +66,23 @@ export function useUpdater(): UpdaterControls {
 
   const checkNow = useCallback(() => {
     void runCheck(true);
+  }, [runCheck]);
+
+  // 要求は受け取った時点で消えるので、受け取ったら（StrictMode の 1 回目の後始末のあとでも）確認する。
+  // 確認中に重ねて受け取っても、runCheck が 2 回目を始めない
+  useEffect(() => {
+    const takeRequest = async () => {
+      try {
+        if (await takeUpdateCheckRequest()) void runCheck(true);
+      } catch (err) {
+        console.error("Failed to read the update check request:", err);
+      }
+    };
+    void takeRequest();
+    const unlisten = onUpdateCheckRequested(() => void takeRequest());
+    return () => {
+      void unlisten.then((fn) => fn());
+    };
   }, [runCheck]);
 
   const install = useCallback(() => {

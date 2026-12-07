@@ -131,7 +131,7 @@ mekuri/
 │   │   │   ├── archive.rs         #       アーカイブ操作コマンド
 │   │   │   ├── covers.rs          #       本の表紙の保存・読み出し・削除コマンド (filesystem へ委譲)
 │   │   │   └── viewer.rs          #       ビューワーウィンドウの割り当て・表示中のファイルの通知
-│   │   ├── settings_window.rs     #     設定ウィンドウを開く・アプリメニューの「設定…」
+│   │   ├── settings_window.rs     #     設定ウィンドウを開く・アプリメニューの「設定…」「アップデートを確認…」
 │   │   ├── viewer_registry.rs     #     ビューワーのラベルと表示中のファイルの対応 (Tauri 非依存)
 │   │   ├── window_label.rs        #     ビューワーのラベルとファイル名の計算
 │   │   ├── filesystem/            #     ファイルシステム操作ロジック (Tauri 非依存)

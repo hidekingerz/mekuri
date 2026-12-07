@@ -47,6 +47,8 @@ export type MockOptions = {
   updateEvents?: unknown[];
   holdDownload?: boolean;
   openedViaFile?: boolean;
+  /** アプリメニューの「アップデートを確認…」が、メインウィンドウを開く前に選ばれていた */
+  updateCheckRequested?: boolean;
   /** 値を読んでから応答を遅らせる（plugin:store|get） */
   latency?: Record<string, number>;
 };

@@ -22,6 +22,8 @@
   --color-favorite-book: #d97706; /* 白地で約 3.2:1。記号なので非テキストの 3:1 を満たす */
   --color-done: #15803d; /* 5.0:1 on white */
   --color-progress-track: rgba(0, 0, 0, 0.08);
+  /* 選んだ行の左の帯。淡い背景だけでは白地との差が小さい（約 1.2:1）ので、3:1 以上の印を足す */
+  --selected-row-bar: inset 3px 0 0 var(--color-accent);
 
   /* Icon colors */
   --icon-folder-fill: #fbbf24;
@@ -291,6 +293,7 @@ body {
 
 .favorites-sidebar__item--selected {
   background-color: var(--color-bg-selected);
+  box-shadow: var(--selected-row-bar);
 }
 
 .favorites-sidebar__item--selected:hover {
@@ -665,7 +668,7 @@ body {
   gap: 8px;
   padding: 6px 12px;
   cursor: pointer;
-  color: var(--color-text-link);
+  color: var(--color-text);
   transition: background-color 0.1s ease;
   border: none;
   background: none;
@@ -675,17 +678,17 @@ body {
 }
 
 .file-list__item:hover {
-  background-color: var(--color-bg-link-hover);
+  background-color: var(--color-bg-hover);
 }
 
-.file-list__item--selected,
-.file-list__item--selected:hover {
+/* 選んだ行は、フォルダツリーと同じ見た目（淡い青の背景と、左の帯）にする */
+.file-list__item--selected {
   background-color: var(--color-bg-selected);
+  box-shadow: var(--selected-row-bar);
 }
 
-/* 選択中の背景の上でも読めるよう、文字を一段濃くする（コントラスト 4.5:1 以上） */
-.file-list__item--selected .file-list__name {
-  color: #1d4ed8;
+.file-list__item--selected:hover {
+  background-color: var(--color-bg-selected-hover);
 }
 
 .file-list__name {
@@ -799,6 +802,7 @@ body {
 
 .tree-node--selected {
   background-color: var(--color-bg-selected);
+  box-shadow: var(--selected-row-bar);
 }
 
 .tree-node--selected:hover {

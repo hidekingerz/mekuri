@@ -267,7 +267,8 @@ function App() {
 
   return (
     <div className="app">
-      <div className="toolbar">
+      <header className="toolbar">
+        <h1 className="visually-hidden">mekuri</h1>
         <button type="button" className="toolbar__btn" onClick={handleAddFolder}>
           フォルダを追加
         </button>
@@ -379,8 +380,8 @@ function App() {
             </button>
           </div>
         )}
-      </div>
-      <div
+      </header>
+      <main
         className={`app__columns ${isResizing ? "app__columns--resizing" : ""}`}
         ref={columnsRef}
       >
@@ -443,7 +444,7 @@ function App() {
             }}
           />
         </div>
-      </div>
+      </main>
       {confirmDialog}
     </div>
   );

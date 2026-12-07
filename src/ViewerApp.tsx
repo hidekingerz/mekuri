@@ -279,6 +279,7 @@ function Viewer() {
   // ゴミ箱へ移せるよう、どの画面にも置く
   const overlays = (
     <>
+      <h1 className="visually-hidden">{archivePath ? fileNameFromPath(archivePath) : "mekuri"}</h1>
       {trashDialog}
       {moveError && (
         <div className="viewer__banner" role="alert">
@@ -310,7 +311,7 @@ function Viewer() {
   if (error) {
     const described = describeOpenError(error, isPdf ? "pdf" : "archive");
     return (
-      <div className="viewer">
+      <main className="viewer">
         {overlays}
         <ViewerNotice
           tone="error"
@@ -320,23 +321,23 @@ function Viewer() {
           onClose={closeWindow}
           onBack={!isPdf && archive.hasNestedCache ? handleBackToNestedList : undefined}
         />
-      </div>
+      </main>
     );
   }
 
   if (!archivePath || loading || !bookReady) {
     return (
-      <div className="viewer viewer--loading">
+      <main className="viewer viewer--loading">
         {overlays}
         <p>読み込み中...</p>
-      </div>
+      </main>
     );
   }
 
   // Show nested archive selection (archive mode only)
   if (showsNestedList && archive.nestedArchives) {
     return (
-      <div className="viewer viewer--nested">
+      <main className="viewer viewer--nested">
         {overlays}
         <div className="nested-selector">
           <h2 className="nested-selector__title">アーカイブを選択</h2>
@@ -360,7 +361,7 @@ function Viewer() {
             ))}
           </ul>
         </div>
-      </div>
+      </main>
     );
   }
 
@@ -376,7 +377,7 @@ function Viewer() {
 
   if (pageCount === 0 || (!isPdf && archive.isEmpty)) {
     return (
-      <div className="viewer">
+      <main className="viewer">
         {overlays}
         <ViewerNotice
           tone="empty"
@@ -385,12 +386,12 @@ function Viewer() {
           onClose={closeWindow}
           onBack={!isPdf && archive.hasNestedCache ? handleBackToNestedList : undefined}
         />
-      </div>
+      </main>
     );
   }
 
   return (
-    <div className="viewer">
+    <main className="viewer">
       {overlays}
       {resumed && (
         <ResumeNotice
@@ -426,7 +427,7 @@ function Viewer() {
       {movePanelOpen && canMoveFile && (
         <SubfolderPanel archivePath={archivePath} onMove={handleMoveTo} />
       )}
-    </div>
+    </main>
   );
 }
 

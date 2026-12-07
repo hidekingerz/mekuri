@@ -4,15 +4,6 @@ body {
   overflow-y: auto;
 }
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .settings {
   max-width: 640px;
   padding: 20px 24px 28px;

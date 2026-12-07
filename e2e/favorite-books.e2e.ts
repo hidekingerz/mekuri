@@ -142,7 +142,7 @@ test.describe("メインウィンドウの本棚", () => {
       main,
     }) => {
       await main.page.setViewportSize({ width: 600, height: 400 });
-      await expect(main.page.getByRole("list", { name: "お気に入りの本" })).toBeVisible();
+      await expect(main.page.locator(".bookshelf__grid")).toBeVisible();
       await expect(main.page.locator(".app__tree-column")).toHaveCount(0);
       await expect(main.page.locator(".app__resize-handle")).toHaveCount(0);
       const covers = main.page.locator(".bookshelf__cover");

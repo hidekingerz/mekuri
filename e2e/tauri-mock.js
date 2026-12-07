@@ -465,6 +465,14 @@
           return windows.map((w) => ({ windowLabel: w, label: w }));
         case "was_opened_via_file":
           return opts.openedViaFile === true;
+        // アプリメニューの「アップデートを確認…」の要求（受け取ったら消える）。
+        // 初期値は opts.updateCheckRequested、途中の要求は __MOCK_UPDATE_CHECK_REQUESTED__ に置く
+        case "take_update_check_request": {
+          const requested =
+            window.__MOCK_UPDATE_CHECK_REQUESTED__ ?? opts.updateCheckRequested === true;
+          window.__MOCK_UPDATE_CHECK_REQUESTED__ = false;
+          return requested;
+        }
         // ---- PDF: opts.pdfs = { "<パス>": base64 }。broken にあれば、その文で失敗する ----
         case "read_file_base64": {
           if (opts.broken?.[args.path]) throw opts.broken[args.path];

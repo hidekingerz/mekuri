@@ -8,6 +8,9 @@ const SETTINGS_LABEL: &str = "settings";
 /// アプリメニューの「設定…」の id
 pub const OPEN_SETTINGS_MENU_ID: &str = "open-settings";
 
+/// アプリメニューの「アップデートを確認…」の id
+pub const CHECK_FOR_UPDATES_MENU_ID: &str = "check-for-updates";
+
 /// 設定ウィンドウを開く。すでに開いていれば前に出すだけにする（2 枚目は作らない）。
 pub fn open_or_focus<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(SETTINGS_LABEL) {
@@ -26,7 +29,8 @@ pub fn open_or_focus<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     Ok(())
 }
 
-/// 既定のメニューの、アプリ名のサブメニューの「About」の次に、区切り線と「設定…」（⌘,）を差し込む。
+/// 既定のメニューの、アプリ名のサブメニューの「About」の次に、区切り線と「設定…」（⌘,）と
+/// 「アップデートを確認…」を差し込む。
 pub fn app_menu<R: Runtime>(handle: &AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R>> {
     use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 
@@ -40,9 +44,16 @@ pub fn app_menu<R: Runtime>(handle: &AppHandle<R>) -> tauri::Result<tauri::menu:
             true,
             Some("CmdOrCtrl+,"),
         )?;
-        // About、区切り線、設定…、（既存の）区切り線、サービス… の順にする
+        let check_for_updates = MenuItem::with_id(
+            handle,
+            CHECK_FOR_UPDATES_MENU_ID,
+            "アップデートを確認…",
+            true,
+            None::<&str>,
+        )?;
+        // About、区切り線、設定…、アップデートを確認…、（既存の）区切り線、サービス… の順にする
         let separator = PredefinedMenuItem::separator(handle)?;
-        app_submenu.insert_items(&[&separator, &settings], 1)?;
+        app_submenu.insert_items(&[&separator, &settings, &check_for_updates], 1)?;
     }
     Ok(menu)
 }

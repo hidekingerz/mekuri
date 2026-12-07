@@ -29,7 +29,11 @@ import { selectionAfterRemoval } from "./utils/folderTree";
 import { isSameOrInside } from "./utils/paths";
 import type { ResolvedRecentFolder } from "./utils/recentFolders";
 import { folderTrashConfirmLines, folderTrashConfirmTitle } from "./utils/trashConfirm";
+import { isMacUserAgent } from "./utils/trashShortcut";
 import { appTitle, fileNameFromPath } from "./utils/windowLabel";
+
+/** macOS ではアップデートの確認をアプリメニューに置く（ツールバーには出さない） */
+const IS_MAC = isMacUserAgent(navigator.userAgent);
 
 function App() {
   const [selectedFavorite, setSelectedFavorite] = useState<string | null>(null);
@@ -275,14 +279,17 @@ function App() {
         >
           再読み込み
         </button>
-        <button
-          type="button"
-          className="toolbar__btn"
-          onClick={updater.checkNow}
-          disabled={updaterBusy}
-        >
-          アップデートを確認
-        </button>
+        {/* macOS ではアプリメニューの「アップデートを確認…」から確かめる */}
+        {!IS_MAC && (
+          <button
+            type="button"
+            className="toolbar__btn"
+            onClick={updater.checkNow}
+            disabled={updaterBusy}
+          >
+            アップデートを確認
+          </button>
+        )}
         <UpdateBanner
           state={updater.state}
           onInstall={updater.install}

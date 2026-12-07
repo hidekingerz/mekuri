@@ -12,7 +12,7 @@ pub mod window_label;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
-    // 設定ウィンドウの入口は macOS のアプリメニューだけ
+    // 設定ウィンドウとアップデートの確認の入口は macOS のアプリメニュー
     #[cfg(target_os = "macos")]
     let builder = builder
         .menu(settings_window::app_menu)
@@ -20,6 +20,17 @@ pub fn run() {
             if event.id() == settings_window::OPEN_SETTINGS_MENU_ID {
                 if let Err(err) = settings_window::open_or_focus(app) {
                     eprintln!("mekuri: failed to open the settings window: {err}");
+                }
+            } else if event.id() == settings_window::CHECK_FOR_UPDATES_MENU_ID {
+                use std::sync::atomic::Ordering;
+                use tauri::{Emitter, Manager};
+                // 結果はメインウィンドウのバナーに出すので、閉じていれば開き直してから確認させる
+                app.state::<launch::LaunchState>()
+                    .update_check_requested
+                    .store(true, Ordering::Relaxed);
+                launch::show_main_window(app);
+                if let Err(err) = app.emit_to("main", "update-check-requested", ()) {
+                    eprintln!("mekuri: failed to request an update check: {err}");
                 }
             }
         });
@@ -50,6 +61,7 @@ pub fn run() {
             commands::archive::analyze_archive_contents,
             commands::archive::extract_nested_archive,
             commands::launch::was_opened_via_file,
+            commands::launch::take_update_check_request,
             commands::viewer::claim_viewer_label,
             commands::viewer::viewer_showing,
         ])

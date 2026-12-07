@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { relaunch as processRelaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import {
@@ -39,4 +41,17 @@ export async function downloadAndInstall(
 /** アプリを再起動して新バージョンを立ち上げる。 */
 export async function relaunch(): Promise<void> {
   await processRelaunch();
+}
+
+/**
+ * アプリメニューの「アップデートを確認…」の要求を受け取る（受け取ったら消える）。
+ * メインウィンドウを作り直して開いたときは、イベントより先にウィンドウが無いので、開いたあとにこれで知る。
+ */
+export async function takeUpdateCheckRequest(): Promise<boolean> {
+  return invoke<boolean>("take_update_check_request");
+}
+
+/** アプリメニューの「アップデートを確認…」が選ばれたことを知らせる。 */
+export function onUpdateCheckRequested(listener: () => void): Promise<UnlistenFn> {
+  return listen("update-check-requested", listener);
 }

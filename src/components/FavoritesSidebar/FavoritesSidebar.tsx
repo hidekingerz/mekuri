@@ -62,7 +62,7 @@ export function FavoritesSidebar({
   }, [contextMenu, closeContextMenu, loadFavorites, onFavoriteRemoved, onFavoriteError]);
 
   return (
-    <div className="favorites-sidebar">
+    <nav className="favorites-sidebar" aria-label="お気に入り">
       <div className="favorites-sidebar__header">お気に入り</div>
       <div className="favorites-sidebar__list">
         {favorites.length === 0 ? (
@@ -118,6 +118,6 @@ export function FavoritesSidebar({
           </button>
         </div>
       )}
-    </div>
+    </nav>
   );
 }

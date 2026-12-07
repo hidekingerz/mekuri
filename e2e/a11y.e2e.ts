@@ -51,3 +51,57 @@ test.describe("アクセシビリティ（axe）", () => {
     expect(await seriousViolations(main.page)).toEqual([]);
   });
 });
+
+/** ランドマークと見出しの違反（axe の moderate を含む）。 */
+async function landmarkViolations(page: Page) {
+  const results = await new AxeBuilder({ page })
+    .withRules([
+      "region",
+      "landmark-one-main",
+      "page-has-heading-one",
+      "landmark-unique",
+      "landmark-no-duplicate-main",
+      "landmark-main-is-top-level",
+      "landmark-banner-is-top-level",
+      "landmark-contentinfo-is-top-level",
+    ])
+    .analyze();
+  return results.violations.map(
+    (v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`,
+  );
+}
+
+test.describe("ランドマークと見出し", () => {
+  test("メインウィンドウは、ホーム・フォルダ・検索のどれでも、中身がランドマークに入り h1 がある", async ({
+    main,
+  }) => {
+    await expect(main.page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    await expect(main.page.getByRole("main")).toHaveCount(1);
+    await expect(main.page.getByRole("navigation", { name: "お気に入り" })).toBeVisible();
+    expect(await landmarkViolations(main.page)).toEqual([]);
+
+    await main.openAuthorA();
+    expect(await landmarkViolations(main.page)).toEqual([]);
+
+    await main.searchBox().fill("作者");
+    await expect(main.matchedFolder("作者B")).toBeVisible();
+    expect(await landmarkViolations(main.page)).toEqual([]);
+  });
+
+  test("ビューワーは、ページと下のバーがランドマークに入り h1 がある", async ({ viewer }) => {
+    await expect(viewer.page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    await expect(viewer.page.getByRole("main")).toHaveCount(1);
+    expect(await landmarkViolations(viewer.page)).toEqual([]);
+  });
+
+  test.describe("ビューワーで開けなかったとき", () => {
+    test.use({
+      mockOptions: { broken: { "/m/manga/作者A/a1.zip": "壊れたアーカイブ" } },
+      expectedConsoleError: /壊れたアーカイブ/,
+    });
+    test("知らせの画面もランドマークに入る", async ({ viewer }) => {
+      await expect(viewer.page.locator(".viewer-notice")).toBeVisible();
+      expect(await landmarkViolations(viewer.page)).toEqual([]);
+    });
+  });
+});

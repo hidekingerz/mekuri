@@ -40,7 +40,7 @@ export function folderTrashConfirmLines(
   return lines;
 }
 
-/** ゴミ箱へ移す本のうち、お気に入りの本の登録も外すことを伝える一文。0 冊なら null。 */
+/** ゴミ箱へ移す本のうち、本棚の本の登録も外すことを伝える一文。0 冊なら null。 */
 export function favoriteBooksLine(count: number): string | null {
-  return count > 0 ? `お気に入りの本 ${count} 冊の登録も外します` : null;
+  return count > 0 ? `本棚から ${count} 冊を出します` : null;
 }

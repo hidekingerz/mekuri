@@ -58,7 +58,7 @@ export async function trashFiles(paths: string[]): Promise<void> {
 
 export type MoveFilesResult = {
   moved: string[];
-  /** 移す前と移したあとのパスの組（お気に入りの本の付け替えに使う） */
+  /** 移す前と移したあとのパスの組（本棚の本の付け替えに使う） */
   pairs: { from: string; to: string }[];
   errors: string[];
 };

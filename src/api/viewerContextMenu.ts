@@ -16,13 +16,13 @@ const VIEW_MODE_ITEMS: ReadonlyArray<readonly [ViewMode, string]> = [
   ["fit", "ウィンドウ追従表示"],
 ];
 
-/** お気に入りの本の登録の状態と、登録・解除の切り替え */
+/** 本棚の本の登録の状態と、登録・解除の切り替え */
 export type ViewerMenuFavorite = { active: boolean; onToggle: () => void };
 
 /**
  * ビューワーのネイティブコンテキストメニューを表示する
- * (表示モード・前後ファイル・読み方向・お気に入りの本・ゴミ箱・閉じる)。
- * favorite が null（登録を調べ終えていない）なら、お気に入りの本の項目は出さない。
+ * (表示モード・前後ファイル・読み方向・本棚の本・ゴミ箱・閉じる)。
+ * favorite が null（登録を調べ終えていない）なら、本棚の本の項目は出さない。
  */
 export async function showViewerContextMenu(
   state: ViewerMenuState | null,
@@ -68,9 +68,7 @@ export async function showViewerContextMenu(
   const favoriteItems = favorite
     ? [
         await MenuItem.new({
-          text: favorite.active
-            ? "お気に入りの本から外す（読んだ位置も消えます）"
-            : "お気に入りの本に登録",
+          text: favorite.active ? "本棚から出す（読んだ位置も消えます）" : "本棚に入れる",
           action: favorite.onToggle,
         }),
         await separator(),

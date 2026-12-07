@@ -83,7 +83,7 @@ mod macos {
                     .opened_via_file
                     .store(true, Ordering::Relaxed);
                 // Finder は濁点を分けた形でパスを渡すことがある。ファイル一覧と同じ形にそろえないと、
-                // 同じファイルが二重に開き、お気に入りの本や最近開いたフォルダとも一致しない
+                // 同じファイルが二重に開き、本棚の本や最近開いたフォルダとも一致しない
                 let paths: Vec<PathBuf> = urls
                     .iter()
                     .filter_map(|u| u.to_file_path().ok())

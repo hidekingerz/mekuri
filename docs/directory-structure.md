@@ -26,7 +26,7 @@ mekuri/
 │   │   ├── FileList/              #     ファイルリスト（アーカイブと PDF の一覧、検索結果）
 │   │   │   ├── FileList.tsx
 │   │   │   └── FileList.test.tsx  #       選択・キー操作・ゴミ箱・並び順のコンポーネントテスト
-│   │   ├── Bookshelf/             #     お気に入りの本の本棚（表紙の格子）
+│   │   ├── Bookshelf/             #     本棚（表紙の格子）
 │   │   │   ├── Bookshelf.tsx
 │   │   │   └── Bookshelf.test.tsx #       状態の表示・表紙の代わり・右クリックメニューのコンポーネントテスト
 │   │   ├── RecentFolders/         #     最近開いたフォルダの一覧
@@ -94,7 +94,7 @@ mekuri/
 │   │   ├── paths.test.ts          #     paths テスト
 │   │   ├── fileSort.ts            #     ファイル一覧の並べ替え
 │   │   ├── naturalOrder.ts        #     自然順の比較（Rust と同じ結果）
-│   │   ├── favoriteBooks.ts       #     お気に入りの本と位置の検証・再開と保存の判定・本棚の状態
+│   │   ├── favoriteBooks.ts       #     本棚の本と位置の検証・再開と保存の判定・本棚の状態
 │   │   ├── recentFolders.ts       #     最近開いたフォルダの記録と解決
 │   │   ├── favorites.ts           #     フォルダの中にあるお気に入りの抽出
 │   │   ├── settingsValues.ts      #     settings.json から読んだ値の検証

@@ -27,7 +27,7 @@ function statusText(status: ShelfStatus): string | null {
   }
 }
 
-const REMOVE_LABEL = "お気に入りの本から外す（読んだ位置も消えます）";
+const REMOVE_LABEL = "本棚から出す（読んだ位置も消えます）";
 
 // 格子の左右は、一覧の上下と同じく前後の本へ動かす
 const GRID_KEYS: Record<string, string> = { ArrowLeft: "ArrowUp", ArrowRight: "ArrowDown" };
@@ -40,7 +40,7 @@ function progressPercent(status: ShelfStatus): number | null {
 }
 
 /**
- * お気に入りの本を表紙の格子で並べる。並び順は items のまま。
+ * 本棚の本を表紙の格子で並べる。並び順は items のまま。
  * 選び方と開き方はファイル一覧と同じ（クリックで選ぶ、⌘ / Ctrl で足し引き、Shift で範囲、ダブルクリックか Enter で開く）
  */
 export function Bookshelf({ items, onOpen, onRemove, onRelocate }: BookshelfProps) {
@@ -133,7 +133,7 @@ export function Bookshelf({ items, onOpen, onRemove, onRelocate }: BookshelfProp
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: keyboard shortcuts for the shelf
     <div className="bookshelf" tabIndex={-1} onKeyDown={handleKeyDown}>
-      <ul className="bookshelf__grid" aria-label="お気に入りの本" ref={gridRef}>
+      <ul className="bookshelf__grid" aria-label="本棚" ref={gridRef}>
         {items.map((item) => {
           const { book, progress, exists, cover } = item;
           const title = bookTitle(book, progress);

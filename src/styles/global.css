@@ -390,7 +390,7 @@ body {
   color: var(--color-text-muted);
 }
 
-/* Bookshelf（ファイル一覧の位置に出す、お気に入りの本の表紙の格子） */
+/* Bookshelf（ファイル一覧の位置に出す、本棚の本の表紙の格子） */
 .bookshelf {
   flex: 1;
   overflow-y: auto;

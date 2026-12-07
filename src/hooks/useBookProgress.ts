@@ -29,12 +29,12 @@ export type BookProgressState = {
   progress: BookProgress | null;
   /** 登録と解除を切り替える。切り替えの途中に呼んでも何もしない */
   toggleFavorite: () => Promise<void>;
-  /** 表示している見開きを知らせる。お気に入りの本なら位置を保存する */
+  /** 表示している見開きを知らせる。本棚の本なら位置を保存する */
   recordView: (view: View) => void;
 };
 
 /**
- * 開いているファイルがお気に入りの本かどうかと、その本の位置の保存。
+ * 開いているファイルが本棚の本かどうかと、その本の位置の保存。
  * 別のウィンドウで登録・解除されたら調べ直す。
  */
 export function useBookProgress(archivePath: string | null): BookProgressState {

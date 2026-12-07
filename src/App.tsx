@@ -388,32 +388,31 @@ function App() {
           onFavoriteRemoved={handleFavoriteRemoved}
           onFavoriteError={setFavoriteError}
         />
-        <div className="app__tree-column" style={{ width: treeColumnWidth, flexShrink: 0 }}>
-          {selectedFavorite ? (
-            <FolderTree
-              // お気に入りごとに作り直す。読み込みの途中で切り替えても、前のお気に入りの結果が混ざらない
-              key={selectedFavorite}
-              rootPath={selectedFavorite}
-              selectedPath={selectedFolder}
-              onFolderSelect={handleFolderSelect}
-              onFavoriteAdded={handleFavoriteAdded}
-              onFavoriteError={setFavoriteError}
-              searchFolders={searchFolders}
-              searchError={searchError}
-              revealPath={revealPath}
-              onRevealComplete={handleRevealComplete}
-              onFileDrop={handleFileDrop}
-              onTrashFolder={handleTrashFolder}
-              reloadTrigger={reloadTrigger}
-            />
-          ) : (
-            <div className="column-empty">
-              <p>左の一覧からお気に入りのフォルダを選ぶと、ここにフォルダツリーが表示されます</p>
+        {/* お気に入りを選ぶまでは、ツリーの列を出さずに本棚（や最近）へ幅を回す */}
+        {selectedFavorite && (
+          <>
+            <div className="app__tree-column" style={{ width: treeColumnWidth, flexShrink: 0 }}>
+              <FolderTree
+                // お気に入りごとに作り直す。読み込みの途中で切り替えても、前のお気に入りの結果が混ざらない
+                key={selectedFavorite}
+                rootPath={selectedFavorite}
+                selectedPath={selectedFolder}
+                onFolderSelect={handleFolderSelect}
+                onFavoriteAdded={handleFavoriteAdded}
+                onFavoriteError={setFavoriteError}
+                searchFolders={searchFolders}
+                searchError={searchError}
+                revealPath={revealPath}
+                onRevealComplete={handleRevealComplete}
+                onFileDrop={handleFileDrop}
+                onTrashFolder={handleTrashFolder}
+                reloadTrigger={reloadTrigger}
+              />
             </div>
-          )}
-        </div>
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: resize handle is mouse-only UI */}
-        <div className="app__resize-handle" onMouseDown={startResize} />
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: resize handle is mouse-only UI */}
+            <div className="app__resize-handle" onMouseDown={startResize} />
+          </>
+        )}
         <div className="app__file-column">
           <FileList
             folderPath={selectedFolder || selectedFavorite}

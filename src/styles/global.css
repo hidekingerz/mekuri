@@ -215,18 +215,6 @@ body {
   background-color: var(--color-bg-surface);
 }
 
-.column-empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  padding: 24px;
-  text-align: center;
-  line-height: 1.6;
-  color: var(--color-text-muted);
-  font-size: 13px;
-}
-
 /* Favorites Sidebar */
 .favorites-sidebar {
   width: 180px;

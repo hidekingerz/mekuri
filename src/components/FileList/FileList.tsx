@@ -668,7 +668,7 @@ export function FileList({
       <div className="file-list">
         {homeHeader("ファイル", null)}
         <div className="file-list__message file-list__message--empty">
-          <p>フォルダを選んでください</p>
+          <p>左の一覧からお気に入りのフォルダを選んでください</p>
         </div>
       </div>
     );

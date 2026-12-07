@@ -138,6 +138,28 @@ test.describe("メインウィンドウの本棚", () => {
       }
     });
 
+    test("お気に入りのフォルダを選ぶまではツリーの列を出さず、最小のウィンドウでも表紙が 2 冊以上横に並ぶ", async ({
+      main,
+    }) => {
+      await main.page.setViewportSize({ width: 600, height: 400 });
+      await expect(main.page.locator(".bookshelf__grid")).toBeVisible();
+      await expect(main.page.locator(".app__tree-column")).toHaveCount(0);
+      await expect(main.page.locator(".app__resize-handle")).toHaveCount(0);
+      const covers = main.page.locator(".bookshelf__cover");
+      await expect.poll(() => covers.count()).toBeGreaterThanOrEqual(2);
+      const [first, second] = [
+        await covers.nth(0).boundingBox(),
+        await covers.nth(1).boundingBox(),
+      ];
+      expect(first && second).toBeTruthy();
+      if (first && second) expect(second.y).toBe(first.y);
+
+      // お気に入りを選ぶと、ツリーの列が出る
+      await main.favorite("manga").click();
+      await expect(main.page.locator(".app__tree-column")).toBeVisible();
+      await expect(main.page.locator(".app__resize-handle")).toBeVisible();
+    });
+
     test("ビューワーで読み進めたあと、メインウィンドウに戻ると本棚の位置が新しくなる", async ({
       main,
     }) => {

@@ -161,6 +161,7 @@ test.describe("設定ウィンドウ", () => {
     await expect(intervalField(page)).toHaveValue("200");
     expect(await seriousViolations(page)).toEqual([]);
     await intervalField(page).fill("300");
+    await intervalField(page).press("Enter");
     await expect.poll(async () => (await store(page)).wheelIntervalMs).toBe(300);
     await expect(notice).toHaveCount(0);
   });
@@ -169,18 +170,42 @@ test.describe("設定ウィンドウ", () => {
     await openSettings(page);
     await expect(intervalField(page)).toHaveValue("200");
     await intervalField(page).fill("350");
+    await intervalField(page).press("Enter");
     await expect.poll(async () => (await store(page)).wheelIntervalMs).toBe(350);
     expect(await emitted(page)).toContain("viewer-input-changed");
 
     await intervalField(page).fill("1200");
+    await intervalField(page).press("Enter");
     await expect(page.getByText("0 から 1000 の整数で入れてください")).toBeVisible();
     await expect(intervalField(page)).toHaveAttribute("aria-invalid", "true");
     expect((await store(page)).wheelIntervalMs).toBe(350);
   });
 
+  test("間隔の欄: 1 文字ずつ打っても途中の値は保存せず、欄を離れたときに保存する", async ({
+    page,
+  }) => {
+    await openSettings(page);
+    await intervalField(page).fill("");
+    await expect(page.getByText("0 から 1000 の整数で入れてください")).toHaveCount(0);
+    await intervalField(page).pressSequentially("1200");
+    await page.waitForTimeout(200);
+    expect((await store(page)).wheelIntervalMs).toBeUndefined();
+    await expect(page.getByText("0 から 1000 の整数で入れてください")).toHaveCount(0);
+
+    await intervalField(page).press("Enter");
+    await expect(page.getByText("0 から 1000 の整数で入れてください")).toBeVisible();
+    expect((await store(page)).wheelIntervalMs).toBeUndefined();
+
+    await intervalField(page).fill("120");
+    await intervalField(page).press("Tab");
+    await expect.poll(async () => (await store(page)).wheelIntervalMs).toBe(120);
+    await expect(page.getByText("0 から 1000 の整数で入れてください")).toHaveCount(0);
+  });
+
   test("間隔の欄: 全角の数字も受け付ける", async ({ page }) => {
     await openSettings(page);
     await intervalField(page).fill("３５０");
+    await intervalField(page).blur();
     await expect.poll(async () => (await store(page)).wheelIntervalMs).toBe(350);
     await expect(intervalField(page)).toHaveAttribute("aria-invalid", "false");
   });
@@ -217,6 +242,7 @@ test.describe("設定ウィンドウ", () => {
     await page.keyboard.press("Backspace");
     // 200 → 2|00 → 25|00 → 250|0 → 25|0
     await expect(intervalField(page)).toHaveValue("250");
+    await page.keyboard.press("Enter");
     await expect.poll(async () => (await store(page)).wheelIntervalMs).toBe(250);
     await expectKeys(row(page, "左のページへ"), ["←"]);
   });
@@ -233,6 +259,7 @@ test.describe("設定ウィンドウ", () => {
 
     await page.keyboard.press("Escape");
     await intervalField(page).fill("abc");
+    await intervalField(page).press("Enter");
     await expect(page.getByText("0 から 1000 の整数で入れてください")).toBeVisible();
     expect(await serious()).toEqual([]);
   });

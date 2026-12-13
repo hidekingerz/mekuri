@@ -396,7 +396,7 @@ settings.json のキー。項目ごとに別のキーにしてある（本棚の
 | `api/favoriteBooks`（フックではない） | 本棚の本の登録・解除・付け替え・位置の保存と、変更を知らせる `favorite-books-changed` イベントの送受信。解除は外す前の保存値を返し、`restoreFavoriteBooks` で同じ id・登録・位置のまま戻せる（表紙は解除したときに消し、戻した本は本棚を読み込むときに作り直す）。登録を変える操作は、ウィンドウの中で 1 つずつ順に行う。同じパスの登録が重なったときは、いちばん古い登録だけを返す |
 | `api/windowFocus`（フックではない） | ウィンドウが前面に来た（フォーカスを得た）ことの購読 |
 | `useFavoriteBooks` | 本棚の読み込み（登録・位置・存在の確認・表紙）。`favorite-books-changed`・ファイルの移動と削除・メインウィンドウが前面に来たとき（ビューワーでの読み進みは知らせが来ないため）に読み直す。読んだ表紙は id ごとに覚え、読み直しでは読み込まない（表紙が無かった本・パスが変わった本・外した本は読み直す）。表紙の画像が無く、ファイルが見つかった本は `regenerateMissingCovers` に渡して作り直させる（読み込みに失敗しただけの本は渡さない）。登録・解除・場所の選び直しは `App.tsx` が行う |
-| `useBookProgress` | ビューワーで開いている本が本棚の本かどうかと、位置の読み込み・保存・読了の判定（本棚の本はその本に、ほかは `api/readingPositions` に） |
+| `useBookProgress` | ビューワーで開いている本が本棚の本かどうかと、位置の読み込み・保存・読了の判定（本棚の本はその本に、ほかは `api/readingPositions` に）。開くファイルが変わるたびに、開いた日時を `api/lastOpened` に記録する |
 | `useContextMenu` | コンテキストメニューの開閉（外側のクリック・別の場所の右クリック・Esc・フォーカス喪失で閉じる）。メニューキー・Shift+F10 で項目の位置に開く `openContextMenuFromKey` と、Esc で戻すフォーカスの先（開いた項目）も持つ。表示は `components/ContextMenu`（`role="menu"`、矢印キーで項目を動く） |
 | `useArchiveLoader` | アーカイブの読み込み・内容分析・ネストアーカイブ展開 |
 | `usePdfLoader` | PDF ファイルの読み込み・ページレンダリング（pdfjs-dist 経由） |
@@ -405,6 +405,8 @@ settings.json のキー。項目ごとに別のキーにしてある（本棚の
 | `api/viewerInputSettings`（フックではない） | キー割り当てとホイールの間隔の読み書き（`tauri-plugin-store`）と、変更を知らせる `viewer-input-changed` イベントの送受信 |
 | `useViewerInputSettings` | ビューワーのキー割り当てとホイールの間隔。読み込むまでは既定で、`viewer-input-changed` で読み直す |
 | `api/readingPositions`（フックではない） | 本棚に入れていない本の最後の位置（`readingPosition:<パス>`）の読み書き。初めて覚える本を保存したときに、最近読んだ 100 冊を超えた分を古い順に忘れる。動かしたとき・ゴミ箱へ移したとき・本棚に入れたときの付け替えと削除は、`api/favoriteBooks` の付け替え・削除・登録の中で行う |
+| `api/lastOpened`（フックではない） | 本ごとの最後に開いた日時（`lastOpened:<パス>`、ミリ秒）の読み書き。件数の上限なし。動かしたとき・ゴミ箱へ移したときの付け替えと削除は、`api/favoriteBooks` の付け替え・削除の中で行う |
+| `api/seedLastOpened`（フックではない） | 記録を始める前に読んだ本の開いた日時を、本棚の本と本棚の外の位置の `readAt` から 1 回だけ補う（印は `lastOpenedSeeded`）。メインウィンドウの起動時に呼ぶ |
 | `useUndo` | 直前の操作（ファイルを移した・本棚から出した）を少しのあいだ元に戻す知らせの状態。新しい操作で前の操作は確定する。元に戻すのに失敗したら理由を持つ。戻し方は呼ぶ側が渡す（`api/moveBack` の `moveFilesBack`、`api/favoriteBooks` の `restoreFavoriteBooks`） |
 | `useUpdater` | アプリ内アップデートの状態管理・自動確認・ダウンロード/インストール・再起動（メインウィンドウのみ）。アプリメニューの「アップデートを確認…」の要求を、開いたときと `update-check-requested` イベントのときに `take_update_check_request` で受け取り、手動の確認として行う |
 

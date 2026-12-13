@@ -17,6 +17,14 @@ const FAVORITE_BOOKS_CHANGED = "favorite-books-changed";
 
 export type ShelfItem = { book: FavoriteBook; progress: BookProgress | null };
 
+/**
+ * 外した本の、外す前の保存値（元に戻すのに使う）。表紙は外したときに消すので持たない
+ * （戻した本の表紙は、メインウィンドウが本棚を読み込むときに作り直す）
+ */
+export type RemovedBooks = {
+  entries: { id: string; path: string; registration: unknown; progress: unknown }[];
+};
+
 /** 本ごとに別のキーへ保存する（まとめて読み書きすると、同時の保存で片方が消える） */
 async function readAllBooks(): Promise<FavoriteBook[]> {
   const store = await getStore();
@@ -233,26 +241,63 @@ async function deleteCoverQuietly(id: string): Promise<void> {
   }
 }
 
-export function removeFavoriteBook(id: string): Promise<void> {
+export function removeFavoriteBook(id: string): Promise<RemovedBooks> {
   return removeFavoriteBooks([id]);
 }
 
-/** ids の本をまとめて外す。何冊でも変更通知は 1 回だけ送る（1 冊ずつ送ると、本棚がそのたびに読み直す） */
-export function removeFavoriteBooks(ids: string[]): Promise<void> {
+/**
+ * ids の本をまとめて外し、外す前の保存値を返す（restoreFavoriteBooks で元に戻せる）。
+ * 何冊でも変更通知は 1 回だけ送る（1 冊ずつ送ると、本棚がそのたびに読み直す）
+ */
+export function removeFavoriteBooks(ids: string[]): Promise<RemovedBooks> {
   return serialized(() => removeBooks(ids));
 }
 
-async function removeBooks(ids: string[]): Promise<void> {
-  if (ids.length === 0) return;
+async function removeBooks(ids: string[]): Promise<RemovedBooks> {
+  const removed: RemovedBooks = { entries: [] };
+  if (ids.length === 0) return removed;
   const all = await readAllBooks();
   const paths = new Set(all.filter((b) => ids.includes(b.id)).map((b) => b.path));
   // 同じパスの重複した登録も一緒に外す（残すと、外したはずの本が本棚に戻ってくる）
   const targets = new Set([...ids, ...all.filter((b) => paths.has(b.path)).map((b) => b.id)]);
+  const store = await getStore();
   for (const target of targets) {
+    const registration = await store.get(BOOK_PREFIX + target);
+    const book = parseFavoriteBook(target, registration);
+    if (book !== null) {
+      removed.entries.push({
+        id: target,
+        path: book.path,
+        registration,
+        progress: (await store.get(PROGRESS_PREFIX + target)) ?? null,
+      });
+    }
     await deleteBook(target);
     await deleteCoverQuietly(target);
   }
   await emitFavoriteBooksChanged();
+  return removed;
+}
+
+/**
+ * 外した本を、同じ id・登録・位置のまま戻す。外したあとに同じパスが登録し直されていたら、その本は戻さない
+ * （登録し直した方を残す）
+ */
+export function restoreFavoriteBooks(removed: RemovedBooks): Promise<void> {
+  return serialized(async () => {
+    if (removed.entries.length === 0) return;
+    const registered = new Set((await readAllBooks()).map((b) => b.path));
+    const store = await getStore();
+    let restored = 0;
+    for (const entry of removed.entries) {
+      if (registered.has(entry.path)) continue;
+      await store.set(BOOK_PREFIX + entry.id, entry.registration);
+      if (entry.progress !== null) await store.set(PROGRESS_PREFIX + entry.id, entry.progress);
+      registered.add(entry.path);
+      restored += 1;
+    }
+    if (restored > 0) await emitFavoriteBooksChanged();
+  });
 }
 
 /** paths それぞれのパス自身か、その下にある登録を外し、外した数を返す。 */

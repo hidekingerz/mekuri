@@ -4,16 +4,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { countFiles, moveFiles, trashFolder } from "./api/directory";
 import {
   addFavoriteBooks,
+  type RemovedBooks,
   relocateFavoriteBook,
   removeFavoriteBooks,
   removeFavoriteBooksAt,
+  restoreFavoriteBooks,
 } from "./api/favoriteBooks";
 import { addFavorite, getFavorites, removeFavorites } from "./api/favorites";
 import { emitFileMoved, emitFileTrashed, onFileChanged } from "./api/fileEvents";
+import { moveFilesBack } from "./api/moveBack";
 import { openViewerWindow, openViewerWindows } from "./api/viewerWindow";
 import { FavoritesSidebar } from "./components/FavoritesSidebar/FavoritesSidebar";
 import { FileList } from "./components/FileList/FileList";
 import { FolderTree } from "./components/FolderTree/FolderTree";
+import { UndoNotice } from "./components/UndoNotice/UndoNotice";
 import { UpdateBanner } from "./components/UpdateBanner/UpdateBanner";
 import { useColumnResize } from "./hooks/useColumnResize";
 import { useConfirmDialog } from "./hooks/useConfirmDialog";
@@ -21,15 +25,18 @@ import { type ShelfItem, useFavoriteBooks } from "./hooks/useFavoriteBooks";
 import { useFolderSearch } from "./hooks/useFolderSearch";
 import { useMainWindowSetup } from "./hooks/useMainWindowSetup";
 import { useRecentFolders } from "./hooks/useRecentFolders";
+import { useUndo } from "./hooks/useUndo";
 import { useUpdater } from "./hooks/useUpdater";
 import { DEFAULT_TREE_COLUMN_WIDTH } from "./utils/constants";
 import { errorToString } from "./utils/errorToString";
+import { bookTitle } from "./utils/favoriteBooks";
 import { favoritesInside } from "./utils/favorites";
 import { selectionAfterRemoval } from "./utils/folderTree";
 import { isSameOrInside } from "./utils/paths";
 import type { ResolvedRecentFolder } from "./utils/recentFolders";
 import { folderTrashConfirmLines, folderTrashConfirmTitle } from "./utils/trashConfirm";
 import { isMacUserAgent } from "./utils/trashShortcut";
+import { movedFilesMessage, removedBooksMessage } from "./utils/undoMessages";
 import { appTitle, fileNameFromPath } from "./utils/windowLabel";
 
 /** macOS ではアップデートの確認をアプリメニューに置く（ツールバーには出さない） */
@@ -45,6 +52,7 @@ function App() {
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const [favoriteBookError, setFavoriteBookError] = useState<string | null>(null);
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
+  const undo = useUndo();
   const [reloadTrigger, setReloadTrigger] = useState(0);
   const columnsRef = useRef<HTMLDivElement>(null);
   const { treeColumnWidth, setWidth, isResizing, startResize } = useColumnResize(
@@ -157,24 +165,51 @@ function App() {
     });
   }, []);
 
-  const handleFileDrop = useCallback(async (srcPaths: string[], destDir: string) => {
-    setMoveError(null);
-    const { moved, pairs, errors } = await moveFiles(srcPaths, destDir);
-    if (errors.length > 0) {
-      setMoveError(errors.join(" / "));
-    }
-    if (moved.length === 0) return;
-    // 動かした本の登録は、新しい場所へ付け替える。失敗しても移動は済んでいる
-    for (const { from, to } of pairs) {
-      try {
-        await relocateFavoriteBook(from, to);
-      } catch (err) {
-        console.error("Failed to relocate a favorite book:", err);
+  const { offerUndo } = undo;
+
+  const handleFileDrop = useCallback(
+    async (srcPaths: string[], destDir: string) => {
+      setMoveError(null);
+      const { moved, pairs, errors } = await moveFiles(srcPaths, destDir);
+      if (errors.length > 0) {
+        setMoveError(errors.join(" / "));
       }
-    }
-    // 表示中の検索結果は、この通知を受けた上の購読が取り直す（そのときの検索語で）
-    await emitFileMoved();
-  }, []);
+      if (moved.length === 0) return;
+      // 動かした本の登録は、新しい場所へ付け替える。失敗しても移動は済んでいる
+      for (const { from, to } of pairs) {
+        try {
+          await relocateFavoriteBook(from, to);
+        } catch (err) {
+          console.error("Failed to relocate a favorite book:", err);
+        }
+      }
+      // 表示中の検索結果は、この通知を受けた上の購読が取り直す（そのときの検索語で）
+      await emitFileMoved();
+      offerUndo(
+        movedFilesMessage(
+          pairs.map((p) => p.from),
+          destDir,
+        ),
+        async () => {
+          const failed = await moveFilesBack(pairs);
+          await emitFileMoved();
+          if (failed.length > 0) throw new Error(failed.join(" / "));
+        },
+      );
+    },
+    [offerUndo],
+  );
+
+  // 本棚から出した本を、少しのあいだ元に戻せるようにする
+  const offerRestoreBooks = useCallback(
+    (removed: RemovedBooks, items: ShelfItem[]) => {
+      if (removed.entries.length === 0) return;
+      offerUndo(removedBooksMessage(items.map((item) => bookTitle(item.book, item.progress))), () =>
+        restoreFavoriteBooks(removed),
+      );
+    },
+    [offerUndo],
+  );
 
   const handleTrashFolder = useCallback(
     async (path: string) => {
@@ -229,27 +264,30 @@ function App() {
         if (register) {
           await addFavoriteBooks(paths);
         } else {
-          await removeFavoriteBooks(
-            favoriteBooks.items
-              .filter((item) => paths.includes(item.book.path))
-              .map((item) => item.book.id),
-          );
+          const items = favoriteBooks.items.filter((item) => paths.includes(item.book.path));
+          const removed = await removeFavoriteBooks(items.map((item) => item.book.id));
+          offerRestoreBooks(removed, items);
         }
       } catch (err) {
         setFavoriteBookError(errorToString(err));
       }
     },
-    [favoriteBooks.items],
+    [favoriteBooks.items, offerRestoreBooks],
   );
 
-  const handleRemoveFavoriteBooks = useCallback(async (ids: string[]) => {
-    setFavoriteBookError(null);
-    try {
-      await removeFavoriteBooks(ids);
-    } catch (err) {
-      setFavoriteBookError(errorToString(err));
-    }
-  }, []);
+  const handleRemoveFavoriteBooks = useCallback(
+    async (ids: string[]) => {
+      setFavoriteBookError(null);
+      try {
+        const items = favoriteBooks.items.filter((item) => ids.includes(item.book.id));
+        const removed = await removeFavoriteBooks(ids);
+        offerRestoreBooks(removed, items);
+      } catch (err) {
+        setFavoriteBookError(errorToString(err));
+      }
+    },
+    [favoriteBooks.items, offerRestoreBooks],
+  );
 
   // 見つからない本の場所を選び直す。位置と表紙は付け替え先へ引き継がれる
   const handleRelocateFavoriteBook = useCallback(async (item: ShelfItem) => {
@@ -328,6 +366,19 @@ function App() {
             </button>
           )}
         </div>
+        {undo.error && (
+          <div className="toolbar__banner toolbar__banner--error" role="alert">
+            <span title={undo.error}>元に戻せませんでした: {undo.error}</span>
+            <button
+              type="button"
+              className="toolbar__banner-close"
+              aria-label="閉じる"
+              onClick={undo.clearError}
+            >
+              ×
+            </button>
+          </div>
+        )}
         {moveError && (
           <div className="toolbar__banner toolbar__banner--error" role="alert">
             <span title={moveError}>移動できませんでした: {moveError}</span>
@@ -381,6 +432,16 @@ function App() {
           </div>
         )}
       </header>
+      {/* ツールバーは狭いと詰まるので、ウィンドウの下の中央に浮かせて出す */}
+      {undo.offer && (
+        <UndoNotice
+          key={undo.offer.id}
+          className="undo-notice--main"
+          message={undo.offer.message}
+          onUndo={() => void undo.undo()}
+          onClose={undo.close}
+        />
+      )}
       <main
         className={`app__columns ${isResizing ? "app__columns--resizing" : ""}`}
         ref={columnsRef}

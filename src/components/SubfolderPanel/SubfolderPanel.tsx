@@ -65,6 +65,7 @@ export function SubfolderPanel({ archivePath, onMove }: SubfolderPanelProps) {
 
   return (
     <div className="subfolder-panel">
+      <p className="subfolder-panel__hint">押すと、このファイルをそのフォルダへ移します</p>
       {hasParentTarget && (
         <button
           type="button"

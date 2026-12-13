@@ -621,3 +621,26 @@ describe("reading positions of books that are not on the bookshelf", () => {
     expect(remembered("/b/a.zip")).toBeUndefined();
   });
 });
+
+describe("last-opened records", () => {
+  it("moves the last-opened record with the file, whether or not it is on the bookshelf", async () => {
+    store.set("lastOpened:/m/a.zip", 10);
+    await relocateFavoriteBook("/m/a.zip", "/n/a.zip");
+    expect(store.has("lastOpened:/m/a.zip")).toBe(false);
+    expect(store.get("lastOpened:/n/a.zip")).toBe(10);
+
+    await addFavoriteBook("/n/b.zip");
+    store.set("lastOpened:/n/b.zip", 20);
+    await relocateFavoriteBook("/n/b.zip", "/o/b.zip");
+    expect(store.has("lastOpened:/n/b.zip")).toBe(false);
+    expect(store.get("lastOpened:/o/b.zip")).toBe(20);
+  });
+
+  it("forgets last-opened records at and inside trashed paths", async () => {
+    store.set("lastOpened:/m/dir/a.zip", 1);
+    store.set("lastOpened:/m/b.zip", 2);
+    await removeFavoriteBooksAt(["/m/dir"]);
+    expect(store.has("lastOpened:/m/dir/a.zip")).toBe(false);
+    expect(store.get("lastOpened:/m/b.zip")).toBe(2);
+  });
+});

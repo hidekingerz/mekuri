@@ -37,6 +37,31 @@ test.describe("キーの割り当てを変えたビューワー", () => {
     });
   });
 
+  test.describe("前のページが無かった版で保存した割り当て", () => {
+    test.use({
+      mockOptions: {
+        viewerInput: {
+          keyBindings: {
+            nextPage: [key(" ")],
+            pageLeft: [key("ArrowLeft")],
+            pageRight: [key("ArrowRight")],
+            firstPage: [key("Home")],
+            lastPage: [key("End")],
+            nextFile: [{ ...key("ArrowDown"), alt: true }],
+            prevFile: [{ ...key("ArrowUp"), alt: true }],
+          },
+        },
+      },
+    });
+
+    test("既定の Shift+Space で前の見開きへ戻る", async ({ viewer }) => {
+      await viewer.page.keyboard.press("Space");
+      await expect(viewer.position()).toHaveText("2–3 / 10");
+      await viewer.page.keyboard.press("Shift+Space");
+      await expect(viewer.position()).toHaveText("1 / 10");
+    });
+  });
+
   test.describe("次のファイルを N にしたとき", () => {
     test.use({
       mockOptions: {

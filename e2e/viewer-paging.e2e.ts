@@ -102,11 +102,39 @@ test.describe("キーボードでのページ送り", () => {
     expect((await viewer.savedSettings())?.readingDirection).toBe("ltr");
   });
 
+  test("Shift+Space は、右綴じでも左綴じでも前の見開きへ戻る", async ({ viewer }) => {
+    await viewer.page.keyboard.press("Space");
+    await viewer.page.keyboard.press("Space");
+    await expect(viewer.position()).toHaveText("4–5 / 10");
+    await viewer.page.keyboard.press("Shift+Space");
+    await expect(viewer.position()).toHaveText("2–3 / 10");
+
+    await viewer.directionButton().click();
+    await expect(viewer.directionButton()).toHaveAttribute("aria-label", /^読み方向: 左から右/);
+    await viewer.page.keyboard.press("Shift+Space");
+    await expect(viewer.position()).toHaveText("1 / 10");
+    // 最初の見開きでは戻らず、案内を出す（このフォルダに前の本は無い）
+    await viewer.page.keyboard.press("Shift+Space");
+    await expect(viewer.page.locator(".edge-notice")).toContainText("このフォルダの最初の本です");
+    await expect(viewer.position()).toHaveText("1 / 10");
+  });
+
+  test("ボタンにフォーカスがあっても、Shift+Space は前の見開きへ戻り、ボタンを押さない", async ({
+    viewer,
+  }) => {
+    await viewer.page.keyboard.press("Space");
+    await viewer.button("単ページ表示").focus();
+    await viewer.page.keyboard.press("Shift+Space");
+    await expect(viewer.position()).toHaveText("1 / 10");
+    await expect(viewer.button("単ページ表示")).toHaveAttribute("aria-pressed", "false");
+  });
+
   test("修飾キーを押しながらでは、ページを送らない", async ({ viewer }) => {
     await viewer.page.keyboard.press("Space");
     await expect(viewer.position()).toHaveText("2–3 / 10");
     for (const combo of [
-      "Shift+Space",
+      "Control+Space",
+      "Shift+Alt+Space",
       "Alt+Space",
       "Shift+ArrowLeft",
       "Alt+ArrowLeft",
@@ -128,7 +156,7 @@ test.describe("キーボードでのページ送り", () => {
     await viewer.page.keyboard.press("Space");
     for (const name of ["次の見開き", "単ページ表示"]) {
       await viewer.button(name).focus();
-      for (const combo of ["Shift+Space", "Alt+Space", "Control+Space", "Meta+Space"]) {
+      for (const combo of ["Shift+Meta+Space", "Alt+Space", "Control+Space", "Meta+Space"]) {
         await viewer.page.keyboard.press(combo);
         await expect(viewer.position(), `${name} ${combo}`).toHaveText("2–3 / 10");
       }

@@ -28,7 +28,7 @@ const plain = (key: string, mods: Record<string, boolean> = {}) => ({
 async function openSettings(page: Page, options: MockOptions = {}) {
   await openWithMock(page, "/settings.html", options, "settings");
   await expect(page.getByRole("heading", { name: "キーの割り当て" })).toBeVisible();
-  await expect(rows(page)).toHaveCount(7);
+  await expect(rows(page)).toHaveCount(8);
 }
 
 const rows = (page: Page) => page.getByRole("list").getByRole("listitem");
@@ -58,11 +58,12 @@ const seriousViolations = async (page: Page) =>
 const intervalField = (page: Page) => page.getByRole("textbox", { name: "ページを送る間隔" });
 
 test.describe("設定ウィンドウ", () => {
-  test("既定の 7 行とキーキャップが並ぶ", async ({ page }) => {
+  test("既定の 8 行とキーキャップが並ぶ", async ({ page }) => {
     await openSettings(page);
     await expect(page).toHaveTitle("設定");
     const expected: [string, string][] = [
       ["次のページ", "Space"],
+      ["前のページ", "⇧Space"],
       ["左のページへ", "←"],
       ["右のページへ", "→"],
       ["最初のページ", "Home"],
@@ -122,6 +123,7 @@ test.describe("設定ウィンドウ", () => {
       .poll(async () => (await store(page)).viewerKeyBindings)
       .toEqual({
         nextPage: [plain(" ")],
+        prevPage: [plain(" ", { shift: true })],
         pageLeft: [plain("ArrowLeft")],
         pageRight: [plain("ArrowRight")],
         firstPage: [plain("Home")],

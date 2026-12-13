@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -59,7 +59,7 @@ describe("SettingsApp: repaired saved values", () => {
     expect(line.previousElementSibling?.tagName).toBe("H1");
   });
 
-  it("sums up every action instead of listing all seven names", async () => {
+  it("sums up every action instead of listing all their names", async () => {
     loads([...VIEWER_ACTIONS], false);
     render(<SettingsApp />);
     expect((await screen.findByRole("status")).textContent).toBe(
@@ -142,5 +142,16 @@ describe("SettingsApp: saving fails", () => {
     await user.click(screen.getByRole("button", { name: "Home の割り当てを外す" }));
     await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     errors.mockRestore();
+  });
+});
+
+describe("SettingsApp: rows", () => {
+  it("lists 前のページ (⇧Space) right after 次のページ", async () => {
+    render(<SettingsApp />);
+    const items = within(await screen.findByRole("list")).getAllByRole("listitem");
+    expect(items).toHaveLength(VIEWER_ACTIONS.length);
+    expect(items[0].textContent).toContain("次のページ");
+    expect(items[1].textContent).toContain("前のページ");
+    expect(within(items[1]).getByRole("button", { name: "⇧Space の割り当てを外す" })).toBeTruthy();
   });
 });

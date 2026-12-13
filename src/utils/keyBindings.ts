@@ -3,6 +3,7 @@ import { isTrashShortcut } from "./trashShortcut";
 
 export type ViewerAction =
   | "nextPage"
+  | "prevPage"
   | "pageLeft"
   | "pageRight"
   | "firstPage"
@@ -13,6 +14,7 @@ export type ViewerAction =
 // 画面の並びと、重複判定の優先順
 export const VIEWER_ACTIONS: readonly ViewerAction[] = [
   "nextPage",
+  "prevPage",
   "pageLeft",
   "pageRight",
   "firstPage",
@@ -24,6 +26,7 @@ export const VIEWER_ACTIONS: readonly ViewerAction[] = [
 // 設定画面に出す操作の名前
 export const VIEWER_ACTION_LABELS: Record<ViewerAction, string> = {
   nextPage: "次のページ",
+  prevPage: "前のページ",
   pageLeft: "左のページへ",
   pageRight: "右のページへ",
   firstPage: "最初のページ",
@@ -61,6 +64,7 @@ const binding = (key: string, mods: Partial<Omit<KeyBinding, "key">> = {}): KeyB
 
 export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   nextPage: [binding(" ")],
+  prevPage: [binding(" ", { shift: true })],
   pageLeft: [binding("ArrowLeft")],
   pageRight: [binding("ArrowRight")],
   firstPage: [binding("Home")],
@@ -220,6 +224,7 @@ export type KeyBindingsReadResult = {
  * 保存値を検証する。不正・予約済み・先の操作と重なる割り当ては捨てる。
  * 保存されていた要素がすべて捨てられた操作は既定に戻す（[] はキーなしのまま）。
  * 値が無い（undefined）操作は既定を使い、修復には数えない（新しい版で増えた操作など）。
+ * その既定は、保存されていた割り当てのあとに取る（増えた操作の既定のキーを、利用者がすでにほかの操作に割り当てていれば、そちらを残す）。
  */
 export function readKeyBindings(value: unknown): KeyBindingsReadResult {
   const isObject = typeof value === "object" && value !== null && !Array.isArray(value);
@@ -250,19 +255,24 @@ export function readKeyBindings(value: unknown): KeyBindingsReadResult {
     return dropped;
   };
 
+  const withoutArray: ViewerAction[] = [];
   for (const action of VIEWER_ACTIONS) {
     const stored = raw[action];
     const result: KeyBinding[] = [];
     bindings[action] = result;
-    if (Array.isArray(stored)) {
-      const dropped = take(stored, result);
-      if (dropped) repairedActions.push(action);
-      if (stored.length > 0 && result.length === 0) take(DEFAULT_KEY_BINDINGS[action], result);
+    if (!Array.isArray(stored)) {
+      withoutArray.push(action);
       continue;
     }
-    if (wholeBroken || stored !== undefined) repairedActions.push(action);
-    take(DEFAULT_KEY_BINDINGS[action], result);
+    const dropped = take(stored, result);
+    if (dropped) repairedActions.push(action);
+    if (stored.length > 0 && result.length === 0) take(DEFAULT_KEY_BINDINGS[action], result);
   }
+  for (const action of withoutArray) {
+    if (wholeBroken || raw[action] !== undefined) repairedActions.push(action);
+    take(DEFAULT_KEY_BINDINGS[action], bindings[action]);
+  }
+  repairedActions.sort((a, b) => VIEWER_ACTIONS.indexOf(a) - VIEWER_ACTIONS.indexOf(b));
   return { bindings, repaired: repairedActions.length > 0, repairedActions };
 }
 
@@ -286,12 +296,14 @@ export function formatBinding(b: KeyBinding): string {
 }
 
 export function pageMoveFor(
-  action: "nextPage" | "pageLeft" | "pageRight" | "firstPage" | "lastPage",
+  action: "nextPage" | "prevPage" | "pageLeft" | "pageRight" | "firstPage" | "lastPage",
   isRtl: boolean,
 ): NavigationAction {
   switch (action) {
     case "nextPage":
       return "next";
+    case "prevPage":
+      return "prev";
     case "firstPage":
       return "first";
     case "lastPage":

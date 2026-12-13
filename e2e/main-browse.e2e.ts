@@ -1,4 +1,4 @@
-import { expect, test } from "./helpers";
+import { expect, openWithMock, test } from "./helpers";
 
 test.describe("お気に入りの登録と削除", () => {
   test.describe("フォルダ選択ダイアログ", () => {
@@ -995,5 +995,53 @@ test.describe("長いファイル名", () => {
     )) {
       expect(box).toBeGreaterThanOrEqual(14);
     }
+  });
+});
+
+test.describe("空の状態の案内", () => {
+  test.describe("お気に入りが 1 つも無い初回", () => {
+    test("ファイルの列で、何を追加すればよいかと「フォルダを追加」を出す", async ({ page }) => {
+      // main のフィクスチャはお気に入りが出るまで待つので、ここでは直接開く
+      await openWithMock(page, "/index.html", { favorites: [], recentFolders: [] });
+      const column = page.locator(".file-list");
+      await expect(column).toContainText(
+        "漫画や PDF（ZIP・CBZ・RAR・PDF）の入ったフォルダを追加すると、ここに並びます",
+      );
+      await expect(column).not.toContainText("左の一覧からお気に入りのフォルダを選んでください");
+      await column.getByRole("button", { name: "フォルダを追加" }).click();
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              (window as unknown as { __MOCK_CALLS__: { cmd: string }[] }).__MOCK_CALLS__.filter(
+                (c) => c.cmd === "plugin:dialog|open",
+              ).length,
+          ),
+        )
+        .toBe(1);
+    });
+  });
+
+  test.describe("お気に入りはあるが、何も選んでいない", () => {
+    test.use({ mockOptions: { recentFolders: [] } });
+
+    test("左の一覧からお気に入りを選ぶよう案内する", async ({ main }) => {
+      await expect(main.page.locator(".file-list")).toContainText(
+        "左の一覧からお気に入りのフォルダを選んでください",
+      );
+    });
+  });
+
+  test("直下にサブフォルダしか無いときは、左のツリーでフォルダを選ぶよう案内する", async ({
+    main,
+  }) => {
+    await main.favorite("manga").click();
+    await expect(main.page.locator(".file-list__message")).toHaveText(
+      "このフォルダの直下にはアーカイブや PDF がありません。左のツリーでフォルダを選ぶと、その中のファイルが出ます",
+    );
+    await main.treeNode("空フォルダ").click();
+    await expect(main.page.locator(".file-list__message")).toHaveText(
+      "このフォルダにアーカイブや PDF はありません",
+    );
   });
 });

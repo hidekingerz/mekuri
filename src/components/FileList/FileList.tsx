@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { readDirectoryFiles, trashFiles } from "../../api/directory";
+import { readDirectoryListing, trashFiles } from "../../api/directory";
 import { removeFavoriteBooksAt } from "../../api/favoriteBooks";
 import { readDroppedPaths } from "../../api/fileDrop";
 import { emitFileTrashed, onFileChanged } from "../../api/fileEvents";
@@ -49,7 +49,11 @@ type FileListProps = {
   favoriteBookPaths?: ReadonlySet<string>;
   /** register が true なら登録、false なら外す。登録済みか未登録かは呼び出し側が分ける */
   onToggleFavoriteBooks?: (paths: string[], register: boolean) => void;
-  /** 本棚。見出しの「本」で、ファイル一覧の位置に出す */
+  /** 本棚。見出しの切り替えの「本棚」で、ファイル一覧の位置に出す */
+  /** お気に入りが 1 つ以上あるか（無ければ、何も選んでいない画面でフォルダの追加を勧める）。分からないあいだは true */
+  hasFavorites?: boolean;
+  /** 「フォルダを追加」（お気に入りが無いときの案内から押す） */
+  onAddFolder?: () => void;
   bookshelf?: {
     items: ShelfItem[];
     /** 最初の読み込みが済んだか。済むまでは、何も選んでいない画面に本棚も最近も出さない */
@@ -78,6 +82,8 @@ export function FileList({
   onTrashError,
   favoriteBookPaths = NO_FAVORITE_BOOKS,
   onToggleFavoriteBooks,
+  hasFavorites = true,
+  onAddFolder,
   bookshelf,
 }: FileListProps) {
   const [files, setFiles] = useState<DirectoryEntry[]>([]);
@@ -85,6 +91,8 @@ export function FileList({
   // （「読み込み中」に差し替えると、スクロールの位置とフォーカスを失う）
   const [loadedPath, setLoadedPath] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // 表示中のフォルダの直下にフォルダがあるか（ファイルが無いときの案内を変える）
+  const [hasSubfolders, setHasSubfolders] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { contextMenu, openContextMenu, openContextMenuFromKey, closeContextMenu } =
     useContextMenu();
@@ -121,9 +129,10 @@ export function FileList({
     setLoading(true);
     setError(null);
     try {
-      const entries = await readDirectoryFiles(path);
+      const listing = await readDirectoryListing(path);
       if (isCurrent()) {
-        setFiles(entries);
+        setFiles(listing.files);
+        setHasSubfolders(listing.hasSubfolders);
         setLoadedPath(path);
       }
     } catch (err) {
@@ -652,7 +661,18 @@ export function FileList({
       <div className="file-list">
         {homeHeader("ファイル", null)}
         <div className="file-list__message file-list__message--empty">
-          <p>左の一覧からお気に入りのフォルダを選んでください</p>
+          {hasFavorites ? (
+            <p>左の一覧からお気に入りのフォルダを選んでください</p>
+          ) : (
+            <>
+              <p>漫画や PDF（ZIP・CBZ・RAR・PDF）の入ったフォルダを追加すると、ここに並びます</p>
+              {onAddFolder && (
+                <button type="button" className="file-list__add-folder" onClick={onAddFolder}>
+                  フォルダを追加
+                </button>
+              )}
+            </>
+          )}
         </div>
       </div>
     );
@@ -663,7 +683,12 @@ export function FileList({
       if (folderPath) void loadFiles(folderPath);
     });
   if (files.length === 0) {
-    return renderMessage("このフォルダにアーカイブや PDF はありません", "empty");
+    return renderMessage(
+      hasSubfolders
+        ? "このフォルダの直下にはアーカイブや PDF がありません。左のツリーでフォルダを選ぶと、その中のファイルが出ます"
+        : "このフォルダにアーカイブや PDF はありません",
+      "empty",
+    );
   }
 
   const sortedFiles = sortEntries(files, sortKey, sortDirection);

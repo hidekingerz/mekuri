@@ -50,6 +50,8 @@ function App() {
   const [moveError, setMoveError] = useState<string | null>(null);
   const [trashError, setTrashError] = useState<string | null>(null);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
+  // お気に入りの件数（読み込むまでは null）。0 件なら、何も選んでいない画面でフォルダの追加を勧める
+  const [favoriteCount, setFavoriteCount] = useState<number | null>(null);
   const [favoriteBookError, setFavoriteBookError] = useState<string | null>(null);
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const undo = useUndo();
@@ -455,6 +457,7 @@ function App() {
           onAddFolder={handleAddFolder}
           onFavoriteRemoved={handleFavoriteRemoved}
           onFavoriteError={setFavoriteError}
+          onFavoritesLoaded={setFavoriteCount}
         />
         {/* お気に入りを選ぶまでは、ツリーの列を出さずに本棚（や最近）へ幅を回す */}
         {selectedFavorite && (
@@ -491,6 +494,8 @@ function App() {
             searchError={searchError}
             searchPendingTerm={searchPending ? searchQuery.trim() : null}
             searchRoot={selectedFavorite}
+            hasFavorites={favoriteCount !== 0}
+            onAddFolder={handleAddFolder}
             reloadTrigger={reloadTrigger}
             onFileDrop={handleFileDrop}
             recentFolders={recentFolders}

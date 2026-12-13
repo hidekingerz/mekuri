@@ -13,9 +13,19 @@ export async function readDirectoryFolders(path: string): Promise<DirectoryEntry
   return entries.filter((entry) => entry.is_dir);
 }
 
+const isListedFile = (entry: DirectoryEntry) => !entry.is_dir && (entry.is_archive || entry.is_pdf);
+
 export async function readDirectoryFiles(path: string): Promise<DirectoryEntry[]> {
   const entries = await readDirectory(path);
-  return entries.filter((entry) => !entry.is_dir && (entry.is_archive || entry.is_pdf));
+  return entries.filter(isListedFile);
+}
+
+/** ファイル一覧に出すファイルと、直下にフォルダがあるか（ファイルが無いときの案内を変えるのに使う） */
+export async function readDirectoryListing(
+  path: string,
+): Promise<{ files: DirectoryEntry[]; hasSubfolders: boolean }> {
+  const entries = await readDirectory(path);
+  return { files: entries.filter(isListedFile), hasSubfolders: entries.some((e) => e.is_dir) };
 }
 
 export async function searchDirectory(path: string, query: string): Promise<DirectoryEntry[]> {

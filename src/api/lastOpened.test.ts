@@ -51,14 +51,26 @@ describe("the time each book was last opened", () => {
     expect((await readAllLastOpened()).size).toBe(500);
   });
 
-  it("moves a record to the new path and overwrites the destination", async () => {
+  it("moves a record to the new path", async () => {
     await recordOpened("/b/a.zip", 10);
-    await recordOpened("/c/a.zip", 99);
     await moveLastOpened("/b/a.zip", "/c/a.zip");
     expect(store.has("lastOpened:/b/a.zip")).toBe(false);
     expect(store.get("lastOpened:/c/a.zip")).toBe(10);
     await moveLastOpened("/none.zip", "/d/none.zip");
     expect(store.has("lastOpened:/d/none.zip")).toBe(false);
+  });
+
+  it("keeps the newer record when the destination already has one (re-linking a missing book)", async () => {
+    await recordOpened("/old/a.zip", 10);
+    await recordOpened("/new/a.zip", 99);
+    await moveLastOpened("/old/a.zip", "/new/a.zip");
+    expect(store.has("lastOpened:/old/a.zip")).toBe(false);
+    expect(store.get("lastOpened:/new/a.zip")).toBe(99);
+
+    await recordOpened("/old/b.zip", 50);
+    store.set("lastOpened:/new/b.zip", "broken");
+    await moveLastOpened("/old/b.zip", "/new/b.zip");
+    expect(store.get("lastOpened:/new/b.zip")).toBe(50);
   });
 
   it("removes records at and inside the paths only", async () => {

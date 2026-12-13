@@ -43,7 +43,7 @@
   - `recordOpened(path: string, now?: number): Promise<void>` — `now` の既定は `Date.now()`
   - `findLastOpened(path: string): Promise<number | null>` — 読めない値は null
   - `readAllLastOpened(): Promise<Map<string, number>>` — パス → 日時。読めない値は含めない（3 回目の平台で使う）
-  - `moveLastOpened(from: string, to: string): Promise<void>` — 記録が無ければ何もしない。行き先の記録は上書き
+  - `moveLastOpened(from: string, to: string): Promise<void>` — 記録が無ければ何もしない。行き先にもっと新しい記録があれば残す（最終レビューで変更）
   - `removeLastOpenedAt(paths: string[]): Promise<void>` — 各パス自身とその下（`utils/paths` の `isSameOrInside`）
   - `setLastOpenedIfNewer(path: string, at: number): Promise<void>` — 既存の記録より新しいときだけ書く（Task 4 の補いで使う）
 

@@ -37,12 +37,17 @@ export async function readAllLastOpened(): Promise<Map<string, number>> {
   return records;
 }
 
-/** ファイルを動かしたとき、記録も新しいパスへ移す（行き先にあった記録は捨てる）。記録が無ければ何もしない */
+/**
+ * ファイルを動かしたとき、記録も新しいパスへ移す。記録が無ければ何もしない。
+ * 行き先にもっと新しい記録があれば、そちらを残す（見つからない本の場所を選び直す前に、新しい場所で開いていたとき）
+ */
 export async function moveLastOpened(from: string, to: string): Promise<void> {
   const store = await getStore();
   const value = await store.get(keyOf(from));
   if (value === undefined) return;
-  await store.set(keyOf(to), value);
+  const moved = parseTime(value);
+  const existing = parseTime(await store.get(keyOf(to)));
+  if (existing === null || (moved !== null && moved > existing)) await store.set(keyOf(to), value);
   await store.delete(keyOf(from));
 }
 

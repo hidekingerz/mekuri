@@ -825,6 +825,26 @@ test.describe("検索", () => {
     await expect(main.page.locator(".file-list__message")).toHaveText("一致するものがありません");
   });
 
+  test("結果が届くまでは「検索中…」を出し、前のフォルダの一覧を結果のように見せない", async ({
+    main,
+  }) => {
+    await main.openAuthorA();
+    await expect(main.file("a1.zip")).toBeVisible();
+    await main.setMock("delay", "search_directory", 1500);
+    await main.searchBox().fill("a1");
+    const pending = main.page.locator(".file-list__message--loading");
+    await expect(pending).toHaveText("「a1」を検索中…");
+    await expect(main.page.locator(".file-list__header")).toContainText("検索結果");
+    await expect(main.file("a2.zip")).toHaveCount(0);
+    await expect(main.fileNames()).toHaveText(["a1.zip", "a1.zip"], { timeout: 5000 });
+    await expect(pending).toHaveCount(0);
+
+    // 結果が出たあとに検索語を変えたときも、前の結果を新しい結果のように見せない
+    await main.searchBox().fill("シリーズ");
+    await expect(pending).toHaveText("「シリーズ」を検索中…");
+    await expect(main.resultFolder("シリーズX")).toBeVisible({ timeout: 5000 });
+  });
+
   test("別のフォルダにある同じ名前のファイルは、場所で見分けられる", async ({ main }) => {
     await main.favorite("manga").click();
     await main.searchBox().fill("a1");

@@ -32,6 +32,8 @@ type FileListProps = {
   searchResults: DirectoryEntry[] | null;
   /** 検索の失敗。検索していないか、成功していれば null */
   searchError?: string | null;
+  /** 結果を待っている検索語（入力を待っているあいだも含む）。待っていなければ null */
+  searchPendingTerm?: string | null;
   /** 検索の対象のお気に入り。検索結果のファイルに、そこからの場所を添えるのに使う */
   searchRoot?: string | null;
   reloadTrigger?: number;
@@ -66,6 +68,7 @@ export function FileList({
   onFolderSelect,
   searchResults,
   searchError = null,
+  searchPendingTerm = null,
   searchRoot = null,
   reloadTrigger,
   onFileDrop,
@@ -515,6 +518,19 @@ export function FileList({
         {renderHeader("本棚", bookCount, "冊")}
         {renderRecentPopover()}
         {renderBookshelf()}
+      </div>
+    );
+  }
+
+  // 検索語の結果を待っているあいだは、前のフォルダの一覧や前の検索結果を、結果のように見せない
+  if (searchPendingTerm !== null) {
+    return (
+      <div className="file-list" aria-busy="true">
+        {renderHeader("検索結果", null)}
+        {renderRecentPopover()}
+        <div className="file-list__message file-list__message--loading">
+          <p>「{searchPendingTerm}」を検索中…</p>
+        </div>
       </div>
     );
   }

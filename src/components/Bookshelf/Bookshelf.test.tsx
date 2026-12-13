@@ -201,6 +201,53 @@ describe("Bookshelf", () => {
     expect(onOpen).not.toHaveBeenCalled();
   });
 
+  it("says a missing book cannot be found when opening it, and offers to relocate or remove it", async () => {
+    const user = renderShelf([inProgress, missing]);
+    await user.dblClick(book("古い設計メモ"));
+    expect(onOpen).not.toHaveBeenCalled();
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("「古い設計メモ」が見つかりません");
+
+    await user.click(within(alert).getByRole("button", { name: "場所を選び直す" }));
+    expect(onRelocate).toHaveBeenCalledExactlyOnceWith(missing);
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    await user.dblClick(book("古い設計メモ"));
+    await user.click(
+      within(screen.getByRole("alert")).getByRole("button", { name: "本棚から出す" }),
+    );
+    expect(onRemove).toHaveBeenCalledExactlyOnceWith(["id-古い設計メモ"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says so with Enter too, and closes the message without doing anything", async () => {
+    const user = renderShelf([missing]);
+    await user.click(book("古い設計メモ"));
+    await user.keyboard("{Enter}");
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("「古い設計メモ」が見つかりません");
+    await user.click(within(alert).getByRole("button", { name: "閉じる" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(onRelocate).not.toHaveBeenCalled();
+  });
+
+  it("opens the found books and counts the missing ones when opening several", async () => {
+    const other = shelfItem("消えた本", { exists: false });
+    const user = renderShelf([inProgress, missing, other]);
+    await user.keyboard("{Meta>}");
+    await user.click(book("海辺の工房"));
+    await user.click(book("古い設計メモ"));
+    await user.click(book("消えた本"));
+    await user.keyboard("{/Meta}{Enter}");
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(["/m/海辺の工房.zip"]);
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("2 冊が見つかりません");
+    expect(within(alert).queryByRole("button", { name: "場所を選び直す" })).toBeNull();
+    await user.click(within(alert).getByRole("button", { name: "本棚から出す" }));
+    expect(onRemove).toHaveBeenCalledExactlyOnceWith(["id-古い設計メモ", "id-消えた本"]);
+  });
+
   it("removes one book from the context menu and offers 場所を選び直す only for a missing one", async () => {
     const user = renderShelf([inProgress, missing]);
 

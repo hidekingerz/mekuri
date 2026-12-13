@@ -7,7 +7,7 @@ import { isListKeySource, moveListIndex } from "../../utils/listKeyboard";
 
 type BookshelfProps = {
   items: ShelfItem[];
-  /** 開く本のパス（本棚の並び順）。見つからない本は含めない */
+  /** 開く本のパス（本棚の並び順）。見つからない本は含めない（開こうとしたら、見つからないことを知らせる） */
   onOpen: (paths: string[]) => void;
   /** 外す本の登録 id（本棚の並び順） */
   onRemove: (ids: string[]) => void;
@@ -52,6 +52,8 @@ export function Bookshelf({ items, onOpen, onRemove, onRelocate }: BookshelfProp
   const gridRef = useRef<HTMLUListElement>(null);
   // 読み込めなかった表紙（data URL）。壊れた画像の代わりに書名を出す。表紙が作り直されれば別の値になる
   const [brokenCovers, setBrokenCovers] = useState<ReadonlySet<string>>(new Set());
+  // 開こうとして見つからなかった本（知らせを出しているあいだ）
+  const [notFound, setNotFound] = useState<ShelfItem[]>([]);
 
   const order = useMemo(() => items.map((item) => item.book.id), [items]);
   // 本棚から消えた本（別の場所で外したもの）を選択から外す
@@ -69,10 +71,16 @@ export function Bookshelf({ items, onOpen, onRemove, onRelocate }: BookshelfProp
     : [];
   const relocateTarget = menuTargets.length === 1 && !menuTargets[0].exists ? menuTargets[0] : null;
 
+  // 見つかる本だけを開き、見つからない本があれば知らせる（何も起きないように見せない）
   const openBooks = (books: ShelfItem[]) => {
     const paths = books.filter((item) => item.exists).map((item) => item.book.path);
     if (paths.length > 0) onOpen(paths);
+    setNotFound(books.filter((item) => !item.exists));
   };
+
+  const notFoundIds = notFound.map((item) => item.book.id);
+  // 本棚から消えた・見つかるようになった本は、知らせから外す
+  const shownNotFound = items.filter((item) => !item.exists && notFoundIds.includes(item.book.id));
 
   const focusBook = (index: number) => {
     const el = gridRef.current?.querySelectorAll<HTMLElement>("[data-path]")[index];
@@ -133,6 +141,45 @@ export function Bookshelf({ items, onOpen, onRemove, onRelocate }: BookshelfProp
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: keyboard shortcuts for the shelf
     <div className="bookshelf" tabIndex={-1} onKeyDown={handleKeyDown}>
+      {shownNotFound.length > 0 && (
+        <div className="bookshelf__notice" role="alert">
+          <span>
+            {shownNotFound.length === 1
+              ? `「${bookTitle(shownNotFound[0].book, shownNotFound[0].progress)}」が見つかりません。mekuri の外で動かしたか、消した可能性があります`
+              : `${shownNotFound.length} 冊が見つかりません。mekuri の外で動かしたか、消した可能性があります`}
+          </span>
+          {shownNotFound.length === 1 && (
+            <button
+              type="button"
+              className="bookshelf__notice-btn"
+              onClick={() => {
+                setNotFound([]);
+                onRelocate(shownNotFound[0]);
+              }}
+            >
+              場所を選び直す
+            </button>
+          )}
+          <button
+            type="button"
+            className="bookshelf__notice-btn"
+            onClick={() => {
+              setNotFound([]);
+              onRemove(shownNotFound.map((item) => item.book.id));
+            }}
+          >
+            本棚から出す
+          </button>
+          <button
+            type="button"
+            className="bookshelf__notice-close"
+            aria-label="閉じる"
+            onClick={() => setNotFound([])}
+          >
+            ×
+          </button>
+        </div>
+      )}
       <ul className="bookshelf__grid" aria-label="本棚" ref={gridRef}>
         {items.map((item) => {
           const { book, progress, exists, cover } = item;

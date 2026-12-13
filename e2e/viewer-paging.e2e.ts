@@ -6,22 +6,22 @@ const W = LANDSCAPE;
 test.describe("見開き表示（既定は右綴じ）", () => {
   test("表紙は 1 ページ、以降は 2 ページずつで、若いページが右に出る", async ({ viewer }) => {
     // 10 ページ → 表紙 + 4 組 + 最後の 1 ページ
-    await expect(viewer.position()).toHaveText("1 / 6");
+    await expect(viewer.position()).toHaveText("1 / 10");
     await expect(viewer.button("見開き表示")).toHaveAttribute("aria-pressed", "true");
     expect(await viewer.settledPages()).toEqual([1]);
     await expect(viewer.directionButton()).toHaveAttribute("aria-label", /^読み方向: 右から左/);
 
     await viewer.page.keyboard.press("Space");
-    await expect(viewer.position()).toHaveText("2 / 6");
+    await expect(viewer.position()).toHaveText("2–3 / 10");
     expect(await viewer.settledPages()).toEqual([3, 2]);
   });
 
   test("タイトルとプログレスバーが、いまの位置を示す", async ({ viewer }) => {
-    await expect.poll(() => viewer.title()).toBe("a1.zip [1/6] - mekuri");
+    await expect.poll(() => viewer.title()).toBe("a1.zip [1/10] - mekuri");
     await viewer.page.keyboard.press("Space");
-    await expect.poll(() => viewer.title()).toBe("a1.zip [2/6] - mekuri");
+    await expect.poll(() => viewer.title()).toBe("a1.zip [2–3/10] - mekuri");
     await expect(viewer.progress()).toHaveAttribute("aria-valuenow", "2");
-    await expect(viewer.progress()).toHaveAttribute("aria-valuemax", "6");
+    await expect(viewer.progress()).toHaveAttribute("aria-valuemax", "10");
   });
 
   for (const [count, expected] of [
@@ -43,7 +43,12 @@ test.describe("見開き表示（既定は右綴じ）", () => {
           await viewer.page.keyboard.press("Space");
         }
         expect(seen).toEqual(expected);
-        await expect(viewer.position()).toHaveText(`${expected.length} / ${expected.length}`);
+        // 最後の組の位置（ページ単位）
+        const last = expected[expected.length - 1];
+        const [lo, hi] = [Math.min(...last), Math.max(...last)];
+        await expect(viewer.position()).toHaveText(
+          lo === hi ? `${lo} / ${count}` : `${lo}–${hi} / ${count}`,
+        );
         await expect(viewer.button("次の見開き")).toBeDisabled();
       });
     });
@@ -54,25 +59,25 @@ test.describe("キーボードでのページ送り", () => {
   test("Space・Home・End と、右綴じの ← →。端より先へは進まない", async ({ viewer }) => {
     await expect(viewer.button("前の見開き")).toBeDisabled();
     await viewer.page.keyboard.press("ArrowRight"); // 右綴じでは → が「前」
-    await expect(viewer.position()).toHaveText("1 / 6");
+    await expect(viewer.position()).toHaveText("1 / 10");
 
     await viewer.page.keyboard.press("Space");
-    await expect(viewer.position()).toHaveText("2 / 6");
+    await expect(viewer.position()).toHaveText("2–3 / 10");
     await viewer.page.keyboard.press("ArrowLeft");
-    await expect(viewer.position()).toHaveText("3 / 6");
+    await expect(viewer.position()).toHaveText("4–5 / 10");
     await viewer.page.keyboard.press("ArrowRight");
-    await expect(viewer.position()).toHaveText("2 / 6");
+    await expect(viewer.position()).toHaveText("2–3 / 10");
 
     await viewer.page.keyboard.press("End");
-    await expect(viewer.position()).toHaveText("6 / 6");
+    await expect(viewer.position()).toHaveText("10 / 10");
     await expect(viewer.button("次の見開き")).toBeDisabled();
     // 端で 1 回送っても進まず、案内を出す（もう一度送ると次のファイルを開く。viewer-files.e2e.ts）
     await viewer.page.keyboard.press("ArrowLeft");
     await expect(viewer.page.locator(".edge-notice")).toContainText("最後のページです");
-    await expect(viewer.position()).toHaveText("6 / 6");
+    await expect(viewer.position()).toHaveText("10 / 10");
 
     await viewer.page.keyboard.press("Home");
-    await expect(viewer.position()).toHaveText("1 / 6");
+    await expect(viewer.position()).toHaveText("1 / 10");
   });
 
   test("左綴じに切り替えると ← → の向きが逆になり、Space・Home・End は変わらない", async ({
@@ -81,25 +86,25 @@ test.describe("キーボードでのページ送り", () => {
     await viewer.page.keyboard.press("Space");
     await viewer.directionButton().click();
     await expect(viewer.directionButton()).toHaveAttribute("aria-label", /^読み方向: 左から右/);
-    await expect(viewer.position()).toHaveText("2 / 6");
+    await expect(viewer.position()).toHaveText("2–3 / 10");
     expect(await viewer.settledPages()).toEqual([2, 3]);
 
     await viewer.page.keyboard.press("ArrowRight");
-    await expect(viewer.position()).toHaveText("3 / 6");
+    await expect(viewer.position()).toHaveText("4–5 / 10");
     await viewer.page.keyboard.press("ArrowLeft");
-    await expect(viewer.position()).toHaveText("2 / 6");
+    await expect(viewer.position()).toHaveText("2–3 / 10");
     await viewer.page.keyboard.press("Space");
-    await expect(viewer.position()).toHaveText("3 / 6");
+    await expect(viewer.position()).toHaveText("4–5 / 10");
     await viewer.page.keyboard.press("End");
-    await expect(viewer.position()).toHaveText("6 / 6");
+    await expect(viewer.position()).toHaveText("10 / 10");
     await viewer.page.keyboard.press("Home");
-    await expect(viewer.position()).toHaveText("1 / 6");
+    await expect(viewer.position()).toHaveText("1 / 10");
     expect((await viewer.savedSettings())?.readingDirection).toBe("ltr");
   });
 
   test("修飾キーを押しながらでは、ページを送らない", async ({ viewer }) => {
     await viewer.page.keyboard.press("Space");
-    await expect(viewer.position()).toHaveText("2 / 6");
+    await expect(viewer.position()).toHaveText("2–3 / 10");
     for (const combo of [
       "Shift+Space",
       "Alt+Space",
@@ -113,7 +118,7 @@ test.describe("キーボードでのページ送り", () => {
       "Meta+Home",
     ]) {
       await viewer.page.keyboard.press(combo);
-      await expect(viewer.position(), combo).toHaveText("2 / 6");
+      await expect(viewer.position(), combo).toHaveText("2–3 / 10");
     }
   });
 
@@ -125,7 +130,7 @@ test.describe("キーボードでのページ送り", () => {
       await viewer.button(name).focus();
       for (const combo of ["Shift+Space", "Alt+Space", "Control+Space", "Meta+Space"]) {
         await viewer.page.keyboard.press(combo);
-        await expect(viewer.position(), `${name} ${combo}`).toHaveText("2 / 6");
+        await expect(viewer.position(), `${name} ${combo}`).toHaveText("2–3 / 10");
       }
     }
     await expect(viewer.button("見開き表示")).toHaveAttribute("aria-pressed", "true");
@@ -134,7 +139,7 @@ test.describe("キーボードでのページ送り", () => {
   test("フッターのボタンにフォーカスがあっても、Space はページ送りになる", async ({ viewer }) => {
     await viewer.button("単ページ表示").focus();
     await viewer.page.keyboard.press("Space");
-    await expect(viewer.position()).toHaveText("2 / 6");
+    await expect(viewer.position()).toHaveText("2–3 / 10");
     await expect(viewer.button("単ページ表示")).toHaveAttribute("aria-pressed", "false");
   });
 
@@ -147,36 +152,36 @@ test.describe("キーボードでのページ送り", () => {
     await viewer.page.keyboard.press("ArrowLeft");
     await viewer.page.keyboard.press("End");
     await viewer.wheelBurst(1, 0);
-    await expect(viewer.position()).toHaveText("2 / 6");
+    await expect(viewer.position()).toHaveText("2–3 / 10");
 
     // フォーカスはキャンセルにある
     await viewer.page.keyboard.press("Space");
     await expect(viewer.dialog()).toHaveCount(0);
-    await expect(viewer.position()).toHaveText("2 / 6");
+    await expect(viewer.position()).toHaveText("2–3 / 10");
   });
 });
 
 test.describe("クリックとホイールでのページ送り", () => {
   test("右綴じでは左半分が次、左綴じでは右半分が次", async ({ viewer }) => {
     await viewer.clickHalf("left");
-    await expect(viewer.position()).toHaveText("2 / 6");
+    await expect(viewer.position()).toHaveText("2–3 / 10");
     await viewer.clickHalf("right");
-    await expect(viewer.position()).toHaveText("1 / 6");
+    await expect(viewer.position()).toHaveText("1 / 10");
 
     await viewer.directionButton().click();
     await viewer.clickHalf("right");
-    await expect(viewer.position()).toHaveText("2 / 6");
+    await expect(viewer.position()).toHaveText("2–3 / 10");
     await viewer.clickHalf("left");
-    await expect(viewer.position()).toHaveText("1 / 6");
+    await expect(viewer.position()).toHaveText("1 / 10");
   });
 
   test("ホイールで前後に送れる", async ({ viewer }) => {
     await viewer.page.mouse.move(600, 300);
     await viewer.page.mouse.wheel(0, 120);
-    await expect(viewer.position()).toHaveText("2 / 6");
+    await expect(viewer.position()).toHaveText("2–3 / 10");
     await viewer.page.waitForTimeout(250);
     await viewer.page.mouse.wheel(0, -120);
-    await expect(viewer.position()).toHaveText("1 / 6");
+    await expect(viewer.position()).toHaveText("1 / 10");
   });
 
   test("修飾キーを押しながらのホイール（ピンチなど）や、横だけのホイールでは送らない", async ({
@@ -198,28 +203,28 @@ test.describe("クリックとホイールでのページ送り", () => {
       );
     });
     await viewer.page.waitForTimeout(100);
-    await expect(viewer.position()).toHaveText("1 / 6");
+    await expect(viewer.position()).toHaveText("1 / 10");
     // 横だけのホイールは、次の縦のホイールを止めない
     await viewer.wheelBurst(1, 0);
-    await expect(viewer.position()).toHaveText("2 / 6");
+    await expect(viewer.position()).toHaveText("2–3 / 10");
   });
 
   test("端で送れなかったホイールは、反対向きのホイールを止めない", async ({ viewer }) => {
     await viewer.page.keyboard.press("End");
-    await expect(viewer.position()).toHaveText("6 / 6");
+    await expect(viewer.position()).toHaveText("10 / 10");
     await viewer.wheelBurst(1, 0, 120); // 最後の見開きなので進めない
     await viewer.wheelBurst(1, 0, -120);
-    await expect(viewer.position()).toHaveText("5 / 6");
+    await expect(viewer.position()).toHaveText("8–9 / 10");
   });
 
   test("200ms のあいだに続けて届いたホイールでは、1 回ぶんだけ進む", async ({ viewer }) => {
     await viewer.wheelBurst(4, 20);
     await viewer.page.waitForTimeout(100);
-    await expect(viewer.position()).toHaveText("2 / 6");
+    await expect(viewer.position()).toHaveText("2–3 / 10");
     // 間隔が空けば、また進める
     await viewer.page.waitForTimeout(250);
     await viewer.wheelBurst(1, 0);
-    await expect(viewer.position()).toHaveText("3 / 6");
+    await expect(viewer.position()).toHaveText("4–5 / 10");
   });
 });
 
@@ -240,13 +245,13 @@ test.describe("プログレスバー", () => {
     expect((await edges()).left).toBeGreaterThan(0);
 
     await viewer.clickProgress(0.2); // 右端から 80% → 6 組のうち 5 つ目
-    await expect(viewer.position()).toHaveText("5 / 6");
+    await expect(viewer.position()).toHaveText("8–9 / 10");
     await viewer.clickProgress(0.999);
-    await expect(viewer.position()).toHaveText("1 / 6");
+    await expect(viewer.position()).toHaveText("1 / 10");
 
     await viewer.directionButton().click();
     await viewer.clickProgress(0.2);
-    await expect(viewer.position()).toHaveText("2 / 6");
+    await expect(viewer.position()).toHaveText("2–3 / 10");
     expect((await edges()).left).toBe(0);
   });
 });
@@ -263,7 +268,7 @@ test.describe("表示モード", () => {
     expect(await viewer.settledPages()).toEqual([6]);
 
     await viewer.button("3ページ表示").click();
-    await expect(viewer.position()).toHaveText("2 / 4");
+    await expect(viewer.position()).toHaveText("4–6 / 10");
     expect(await viewer.settledPages()).toEqual([6, 5, 4]);
 
     await viewer.button("見開き表示").click();
@@ -311,7 +316,7 @@ test.describe("表示モード", () => {
     });
 
     test("見開き表示として開き、見開きのボタンが押された表示になる", async ({ viewer }) => {
-      await expect(viewer.position()).toHaveText("1 / 6");
+      await expect(viewer.position()).toHaveText("1 / 10");
       await expect(viewer.button("見開き表示")).toHaveAttribute("aria-pressed", "true");
     });
   });
@@ -461,7 +466,7 @@ test.describe("横長のページ", () => {
       await viewer.page.mouse.move(600, 300);
       await viewer.page.mouse.wheel(0, 120);
       expect(await viewer.settledPages()).toEqual([3, 2]);
-      await expect(viewer.position()).toHaveText("2 / 6");
+      await expect(viewer.position()).toHaveText("2–3 / 10");
       await viewer.page.keyboard.press("Space");
       expect(await viewer.settledPages()).toEqual([5, 4]);
     });
@@ -477,14 +482,14 @@ test.describe("横長のページ", () => {
     test("End は最後の見開き（横長の 11 ページ目）に着く", async ({ viewer }) => {
       await viewer.page.keyboard.press("End");
       expect(await viewer.settledPages()).toEqual([11]);
-      await expect(viewer.position()).toHaveText("7 / 7");
+      await expect(viewer.position()).toHaveText("11 / 11");
       await expect(viewer.button("次の見開き")).toBeDisabled();
     });
 
     test("プログレスバーの端のクリックも、最後の見開きに着く", async ({ viewer }) => {
       await viewer.clickProgress(0.001); // 右綴じでは左端が最後
       expect(await viewer.settledPages()).toEqual([11]);
-      await expect(viewer.position()).toHaveText("7 / 7");
+      await expect(viewer.position()).toHaveText("11 / 11");
     });
   });
 

@@ -330,22 +330,24 @@ test.describe("ビューワーで続きから読む", () => {
       await expect(viewer.notice()).toHaveCount(0);
       const resume = viewer.page.getByRole("status").filter({ hasText: "ページから開きました" });
       await expect(resume).toContainText("28 ページから開きました");
-      await expect.poll(() => viewer.title()).toMatch(/^v2\.zip \[\d+\/21\] - mekuri$/);
+      // 知らせとフッターの位置は、同じページ単位で示す
+      await expect(viewer.position()).toHaveText("28–29 / 40");
+      await expect.poll(() => viewer.title()).toMatch(/^v2\.zip \[\d+(–\d+)?\/40\] - mekuri$/);
       expect(await viewer.settledPages()).toContain(28);
       expect(await seriousViolations(viewer.page)).toEqual([]);
 
       await resume.getByRole("button", { name: "最初から読む" }).click();
       await expect(resume).toHaveCount(0);
-      await expect(viewer.position()).toHaveText("1 / 21");
+      await expect(viewer.position()).toHaveText("1 / 40");
       expect(await viewer.settledPages()).toEqual([1]);
-      await expect.poll(() => viewer.title()).toBe("v2.zip [1/21] - mekuri");
+      await expect.poll(() => viewer.title()).toBe("v2.zip [1/40] - mekuri");
     });
 
     test("ページを送ると、位置が保存される", async ({ viewer }) => {
       await expect(viewer.page.getByText("28 ページから開きました")).toBeVisible();
       await viewer.page.keyboard.press("Home");
       await viewer.page.keyboard.press("Space");
-      await expect(viewer.position()).toHaveText("2 / 21");
+      await expect(viewer.position()).toHaveText("2–3 / 40");
       await expect
         .poll(async () => (await stored(viewer.page, "bookProgress:b1")) as { position: unknown })
         .toMatchObject({ position: { page: 1, pageCount: 40, entry: null }, finished: false });
@@ -364,7 +366,7 @@ test.describe("ビューワーで続きから読む", () => {
     });
 
     test("表紙から開き、知らせは出さない", async ({ viewer }) => {
-      await expect(viewer.position()).toHaveText("1 / 21");
+      await expect(viewer.position()).toHaveText("1 / 40");
       await expect(viewer.page.getByText("ページから開きました")).toHaveCount(0);
     });
   });
@@ -380,7 +382,7 @@ test.describe("ビューワーで続きから読む", () => {
     test("読了になり、次に開くときは表紙から始まる", async ({ viewer }) => {
       await expect(viewer.page.getByText("11 ページから開きました")).toBeVisible();
       await viewer.page.keyboard.press("End");
-      await expect(viewer.position()).toHaveText("21 / 21");
+      await expect(viewer.position()).toHaveText("40 / 40");
       await expect
         .poll(async () => (await stored(viewer.page, "bookProgress:b1")) as { finished: boolean })
         .toMatchObject({ finished: true });
@@ -390,7 +392,7 @@ test.describe("ビューワーで続きから読む", () => {
       await expect.poll(() => viewer.currentFile()).toBe("v3.zip");
       await viewer.page.keyboard.press("Alt+ArrowUp");
       await expect.poll(() => viewer.currentFile()).toBe("v2.zip");
-      await expect(viewer.position()).toHaveText("1 / 21");
+      await expect(viewer.position()).toHaveText("1 / 40");
       await expect(viewer.page.getByText("ページから開きました")).toHaveCount(0);
     });
   });
@@ -401,7 +403,7 @@ test.describe("ビューワーで続きから読む", () => {
     test("★ で登録すると、そのページが保存される。もう一度押すと外れる", async ({ viewer }) => {
       await viewer.page.keyboard.press("Space");
       await viewer.page.keyboard.press("Space");
-      await expect(viewer.position()).toHaveText("3 / 21");
+      await expect(viewer.position()).toHaveText("4–5 / 40");
       await expect(viewer.page.getByText("ページから開きました")).toHaveCount(0);
 
       await viewer.button("本棚に入れる").click();

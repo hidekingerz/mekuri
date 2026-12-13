@@ -278,10 +278,10 @@ function Viewer() {
 
   const selectedEntry = archive.selectedEntry;
   const handleSpreadChange = useCallback(
-    (spreadIndex: number, totalSpreads: number, firstPage: number) => {
+    (spreadIndex: number, totalSpreads: number, firstPage: number, label: string) => {
       if (!archivePath) return;
       const fileName = fileNameFromPath(archivePath);
-      getCurrentWindow().setTitle(appTitle(`${fileName} [${spreadIndex + 1}/${totalSpreads}]`));
+      getCurrentWindow().setTitle(appTitle(`${fileName} [${label.replaceAll(" ", "")}]`));
       recordView({
         firstPage,
         isLastSpread: spreadIndex === totalSpreads - 1,

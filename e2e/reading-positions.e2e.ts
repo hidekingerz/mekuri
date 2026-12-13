@@ -58,11 +58,11 @@ test.describe("本棚に入れていない本の位置（ビューワー）", ()
     test.use({ mockOptions: base });
 
     test("表紙から開き、ページを送ると位置を覚える", async ({ viewer }) => {
-      await expect(viewer.position()).toHaveText("1 / 21");
+      await expect(viewer.position()).toHaveText("1 / 40");
       await expect(viewer.page.getByText("ページから開きました")).toHaveCount(0);
       await viewer.page.keyboard.press("Space");
       await viewer.page.keyboard.press("Space");
-      await expect(viewer.position()).toHaveText("3 / 21");
+      await expect(viewer.position()).toHaveText("4–5 / 40");
       await expect
         .poll(() => stored(viewer.page, `readingPosition:${FILE}`))
         .toMatchObject({ position: { page: 3, pageCount: 40, entry: null }, finished: false });
@@ -97,13 +97,13 @@ test.describe("本棚に入れていない、ネストしたアーカイブ", ()
   }) => {
     await viewer.nestedItems().nth(1).click();
     await viewer.page.keyboard.press("Space");
-    await expect.poll(() => viewer.title()).toBe("v2.zip [2/6] - mekuri");
+    await expect.poll(() => viewer.title()).toBe("v2.zip [2–3/10] - mekuri");
     await viewer.page.keyboard.press("Alt+ArrowDown");
     await expect.poll(() => viewer.currentFile()).toBe("v3.zip");
     await viewer.page.keyboard.press("Alt+ArrowUp");
     await expect(viewer.page.getByRole("status")).toContainText("2 ページから開きました");
     await expect(viewer.nestedItems()).toHaveCount(0);
-    await expect.poll(() => viewer.title()).toBe("v2.zip [2/6] - mekuri");
+    await expect.poll(() => viewer.title()).toBe("v2.zip [2–3/10] - mekuri");
   });
 });
 

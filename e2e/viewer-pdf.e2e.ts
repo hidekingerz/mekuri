@@ -140,7 +140,7 @@ test.describe("P3 開けない PDF", () => {
         await expect.poll(() => viewer.folderContents("/d")).not.toContain("b.pdf");
         // 次（c.pdf）へ移る
         await expect.poll(() => pdfReads(viewer)).toContain("/d/c.pdf");
-        await expect(viewer.position()).toHaveText("1 / 2");
+        await expect(viewer.position()).toHaveText("1 / 3");
         await viewer.page.getByRole("button", { name: "前のファイル", exact: true }).click();
         await expect.poll(() => viewer.currentFile()).toBe("a.zip");
       });
@@ -213,7 +213,7 @@ test.describe("P4 表示モード・横長・移動パネル", () => {
     await viewer.settledPages();
     await viewer.page.keyboard.press("ArrowRight");
     await viewer.settledPages();
-    await expect(viewer.position()).toHaveText("3 / 6");
+    await expect(viewer.position()).toHaveText("3 / 8");
     expect(await viewer.shownPages()).toEqual([3]);
     await viewer.button("ファイルを移動").click();
     await viewer.page.locator(".subfolder-panel__chip", { hasText: "sub" }).click();
@@ -229,21 +229,21 @@ test.describe("P4 表示モード・横長・移動パネル", () => {
 
 test.describe("P5 前後の移動で前の状態を出さない", () => {
   test("PDF → PDF（5 → 3 → 7 ページ）で、前のページ数を出さない", async ({ viewer }) => {
-    await expect(viewer.position()).toHaveText("1 / 3");
+    await expect(viewer.position()).toHaveText("1 / 5");
     await viewer.page.keyboard.press("Alt+ArrowDown");
-    await expect(viewer.position()).toHaveText("1 / 2");
+    await expect(viewer.position()).toHaveText("1 / 3");
     await viewer.page.keyboard.press("Alt+ArrowDown");
     await expect.poll(() => viewer.currentFile()).toBe("d.zip");
     await viewer.page.keyboard.press("Alt+ArrowDown");
-    await expect(viewer.position()).toHaveText("1 / 4");
+    await expect(viewer.position()).toHaveText("1 / 7");
     const titles = (await viewer.calls("plugin:window|set_title")).map((c) => c.value);
     // 移った先のファイル名に、前のファイルのページ数を付けたタイトルを出さない
     const withCount = titles.filter((t) => /\[/.test(String(t)));
     expect(withCount).toEqual([
-      "b.pdf [1/3] - mekuri",
-      "c.pdf [1/2] - mekuri",
-      "d.zip [1/6] - mekuri",
-      "e.pdf [1/4] - mekuri",
+      "b.pdf [1/5] - mekuri",
+      "c.pdf [1/3] - mekuri",
+      "d.zip [1/10] - mekuri",
+      "e.pdf [1/7] - mekuri",
     ]);
   });
 
@@ -251,7 +251,7 @@ test.describe("P5 前後の移動で前の状態を出さない", () => {
     page,
     viewer,
   }) => {
-    await expect(viewer.position()).toHaveText("1 / 3");
+    await expect(viewer.position()).toHaveText("1 / 5");
     await page.evaluate(() => {
       const w = window as unknown as { __SEEN__: string[] };
       w.__SEEN__ = [];
@@ -262,15 +262,15 @@ test.describe("P5 前後の移動で前の状態を出さない", () => {
     });
     // b.pdf → c.pdf → d.zip → c.pdf と動かすと、c.pdf → d.zip → c.pdf になる
     await viewer.page.keyboard.press("Alt+ArrowDown");
-    await expect(viewer.position()).toHaveText("1 / 2");
+    await expect(viewer.position()).toHaveText("1 / 3");
     await viewer.page.keyboard.press("Alt+ArrowDown");
     await expect.poll(() => viewer.currentFile()).toBe("d.zip");
-    await expect(viewer.position()).toHaveText("1 / 6");
+    await expect(viewer.position()).toHaveText("1 / 10");
     const before = await page.evaluate(
       () => (window as unknown as { __MOCK_CALLS__: unknown[] }).__MOCK_CALLS__.length,
     );
     await viewer.page.keyboard.press("Alt+ArrowUp");
-    await expect(viewer.position()).toHaveText("1 / 2");
+    await expect(viewer.position()).toHaveText("1 / 3");
     const after = await page.evaluate(
       (n) =>
         (
@@ -292,9 +292,9 @@ test.describe("P5 前後の移動で前の状態を出さない", () => {
   test("アーカイブ → PDF", async ({ viewer }) => {
     await viewer.page.keyboard.press("Alt+ArrowUp");
     await expect.poll(() => viewer.currentFile()).toBe("a.zip");
-    await expect(viewer.position()).toHaveText("1 / 6");
+    await expect(viewer.position()).toHaveText("1 / 10");
     await viewer.page.keyboard.press("Alt+ArrowDown");
-    await expect(viewer.position()).toHaveText("1 / 3");
+    await expect(viewer.position()).toHaveText("1 / 5");
   });
 
   test.describe("壊れた PDF → 正常な PDF → 壊れた PDF", () => {
@@ -302,15 +302,15 @@ test.describe("P5 前後の移動で前の状態を出さない", () => {
       mockOptions: { ...base, broken: { "/d/c.pdf": "Invalid PDF structure." } },
     });
     test("前のエラーを持ち越さず、戻ったら再びエラー", async ({ viewer }) => {
-      await expect(viewer.position()).toHaveText("1 / 3");
+      await expect(viewer.position()).toHaveText("1 / 5");
       await viewer.page.keyboard.press("Alt+ArrowDown");
       await expect(viewer.notice()).toContainText("壊れているか");
       await viewer.page.keyboard.press("Alt+ArrowDown");
-      await expect(viewer.position()).toHaveText("1 / 6");
+      await expect(viewer.position()).toHaveText("1 / 10");
       await viewer.page.keyboard.press("Alt+ArrowUp");
       await expect(viewer.notice()).toContainText("壊れているか");
       await viewer.page.keyboard.press("Alt+ArrowUp");
-      await expect(viewer.position()).toHaveText("1 / 3");
+      await expect(viewer.position()).toHaveText("1 / 5");
     });
   });
 });
@@ -338,23 +338,23 @@ test.describe("P6 文書の破棄・速いページ送り", () => {
       w.on("close", () => closed.push(w.url()));
     });
     await page.reload();
-    await expect(viewer.position()).toHaveText("1 / 7");
+    await expect(viewer.position()).toHaveText("1 / 12");
     await viewer.page.keyboard.press("Alt+ArrowDown"); // c.pdf
-    await expect(viewer.position()).toHaveText("1 / 2");
+    await expect(viewer.position()).toHaveText("1 / 3");
     await viewer.page.keyboard.press("Alt+ArrowDown"); // d.zip
-    await expect(viewer.position()).toHaveText("1 / 6");
+    await expect(viewer.position()).toHaveText("1 / 10");
     await expect.poll(() => closed.length).toBe(2);
     expect(created.length).toBe(2);
   });
 
   test("レンダリングの途中で次へ・次へ・次のファイルへ", async ({ page, viewer }) => {
-    await expect(viewer.position()).toHaveText("1 / 7");
+    await expect(viewer.position()).toHaveText("1 / 12");
     for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
-    await expect(viewer.position()).toHaveText("5 / 7");
+    await expect(viewer.position()).toHaveText("8–9 / 12");
     expect(await waitPages(viewer)).toEqual([8, 9]);
     for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Alt+ArrowDown");
-    await expect(viewer.position()).toHaveText("1 / 2");
+    await expect(viewer.position()).toHaveText("1 / 3");
     expect(await waitPages(viewer)).toEqual([1]);
     await expect(page.locator(".spread-viewer__error")).toHaveCount(0);
   });
@@ -371,11 +371,11 @@ test.describe("P6 文書の破棄・速いページ送り", () => {
 test.describe("P4 ゴミ箱（表示中の PDF）", () => {
   test("Delete → 確認 → 次の PDF（c.pdf）を 1 ページ目から開く", async ({ viewer }) => {
     await viewer.page.keyboard.press("ArrowRight");
-    await expect(viewer.position()).toHaveText("2 / 3");
+    await expect(viewer.position()).toHaveText("2–3 / 5");
     await viewer.page.keyboard.press("Delete");
     await viewer.confirmTrash();
     await expect.poll(() => viewer.folderContents("/d")).not.toContain("b.pdf");
-    await expect(viewer.position()).toHaveText("1 / 2");
-    await expect.poll(() => viewer.title()).toBe("c.pdf [1/2] - mekuri");
+    await expect(viewer.position()).toHaveText("1 / 3");
+    await expect.poll(() => viewer.title()).toBe("c.pdf [1/3] - mekuri");
   });
 });

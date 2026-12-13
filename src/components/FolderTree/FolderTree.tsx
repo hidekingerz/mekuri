@@ -55,6 +55,10 @@ export function FolderTree({
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 直下を読み込んでいるフォルダ（▶ の代わりに読み込み中を出す）
+  const [loadingPaths, setLoadingPaths] = useState<ReadonlySet<string>>(new Set());
+  // 最後に開けなかったフォルダと、その理由（ツリーの上に「再試行」と出す）
+  const [openFailure, setOpenFailure] = useState<{ path: string; message: string } | null>(null);
   // ルートの読み込みをやり直すための番号（失敗したあとの「再読み込み」で進める）
   const [rootLoadId, setRootLoadId] = useState(0);
   // 展開を終えたあとに、見える位置までスクロールする項目
@@ -132,13 +136,22 @@ export function FolderTree({
   // ほかの操作で変わったかもしれない最新のツリーへ入れる。読めなければ false
   const openNode = useCallback(async (path: string): Promise<boolean> => {
     if (!findNode(nodesRef.current, path)?.children?.length) {
+      setLoadingPaths((prev) => new Set(prev).add(path));
       try {
         const entries = await readDirectoryFolders(path);
         setNodes((prev) => replaceChildren(prev, path, entries));
+        setOpenFailure((prev) => (prev?.path === path ? null : prev));
       } catch (err) {
-        // 開いた表示にしない。次に開こうとしたときに読み直す
+        // 開いた表示にしない。理由を出し、「再試行」か次に開こうとしたときに読み直す
         console.error("Failed to load folder:", err);
+        setOpenFailure({ path, message: errorToString(err) });
         return false;
+      } finally {
+        setLoadingPaths((prev) => {
+          const next = new Set(prev);
+          next.delete(path);
+          return next;
+        });
       }
     }
     // 読んでみたらサブフォルダが無かった（隠しフォルダだけなど）なら、開いた表示にしない
@@ -304,12 +317,44 @@ export function FolderTree({
       <div className="folder-tree-error">
         <p>フォルダを読み込めませんでした</p>
         <p className="folder-tree-error__detail">{error}</p>
+        <button
+          type="button"
+          className="folder-tree-error__retry"
+          onClick={() => setRootLoadId((n) => n + 1)}
+        >
+          再読み込み
+        </button>
       </div>
     );
   }
 
+  const failedNode = openFailure ? findNode(nodes, openFailure.path) : null;
+
   return (
     <>
+      {/* ツリー（role="tree"）の中にはツリーの項目しか置けないので、開けなかった知らせはツリーの上に出す */}
+      {openFailure && failedNode && (
+        <div className="folder-tree-alert" role="alert">
+          <span title={openFailure.message}>
+            「{failedNode.entry.name}」を開けませんでした: {openFailure.message}
+          </span>
+          <button
+            type="button"
+            className="folder-tree-alert__btn"
+            onClick={() => void openNode(openFailure.path)}
+          >
+            再試行
+          </button>
+          <button
+            type="button"
+            className="folder-tree-alert__close"
+            aria-label="閉じる"
+            onClick={() => setOpenFailure(null)}
+          >
+            ×
+          </button>
+        </div>
+      )}
       <div
         className="folder-tree"
         role="tree"
@@ -323,6 +368,7 @@ export function FolderTree({
             node={node}
             depth={0}
             selectedPath={selectedPath}
+            loadingPaths={loadingPaths}
             onToggle={toggleNode}
             onSelect={onFolderSelect}
             onContextMenu={openContextMenu}

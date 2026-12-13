@@ -614,12 +614,21 @@ export function FileList({
       : undefined;
   const listClassName = `file-list${isDragOver ? " file-list--drop-target" : ""}`;
 
-  const renderMessage = (text: string, modifier: "empty" | "loading" | "error") => (
+  const renderMessage = (
+    text: string,
+    modifier: "empty" | "loading" | "error",
+    onRetry?: () => void,
+  ) => (
     <div className={listClassName} {...dropProps}>
       {renderHeader("ファイル", null)}
       {renderRecentPopover()}
       <div className={`file-list__message file-list__message--${modifier}`}>
         <p>{text}</p>
+        {onRetry && (
+          <button type="button" className="file-list__retry" onClick={onRetry}>
+            再読み込み
+          </button>
+        )}
       </div>
     </div>
   );
@@ -674,7 +683,10 @@ export function FileList({
     );
   }
   if (loading && loadedPath !== folderPath) return renderMessage("読み込み中...", "loading");
-  if (error) return renderMessage(`読み込めませんでした: ${error}`, "error");
+  if (error)
+    return renderMessage(`読み込めませんでした: ${error}`, "error", () => {
+      if (folderPath) void loadFiles(folderPath);
+    });
   if (files.length === 0) {
     return renderMessage("このフォルダにアーカイブや PDF はありません", "empty");
   }

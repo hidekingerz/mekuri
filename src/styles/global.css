@@ -244,6 +244,18 @@ body {
   padding: 8px 0;
 }
 
+/* お気に入りを読み込めなかったとき（空のときとは分ける） */
+.favorites-sidebar__error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  color: #b91c1c;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .favorites-sidebar__empty {
   display: flex;
   flex-direction: column;

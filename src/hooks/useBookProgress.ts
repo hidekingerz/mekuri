@@ -7,6 +7,7 @@ import {
   removeFavoriteBook,
   saveBookProgress,
 } from "../api/favoriteBooks";
+import { recordOpened } from "../api/lastOpened";
 import { findReadingPosition, saveReadingPosition } from "../api/readingPositions";
 import {
   type BookProgress,
@@ -44,6 +45,7 @@ export type BookProgressState = {
 /**
  * 開いているファイルが本棚の本かどうかと、位置の保存。本棚に入れていない本も、本棚の外（`api/readingPositions`）に
  * 最後の位置を覚える。別のウィンドウで登録・解除されたら調べ直す。
+ * 開くファイルが変わるたびに、開いた日時も記録する（`api/lastOpened`。位置を保存しない場合も）。
  */
 export function useBookProgress(archivePath: string | null): BookProgressState {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -60,6 +62,8 @@ export function useBookProgress(archivePath: string | null): BookProgressState {
     lastViewRef.current = null;
     if (!archivePath) return;
     const path = archivePath;
+    // 位置の保存と違い、調べ終えるのを待たない。失敗しても本は開ける
+    void recordOpened(path).catch((err) => console.error("Failed to record the opened time:", err));
     let cancelled = false;
     // 読み込みの通し番号。続けて変わったとき、古い読み込みの結果で上書きしない
     let started = 0;

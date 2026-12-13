@@ -8,6 +8,7 @@ import {
   removeFavoriteBook,
   saveBookProgress,
 } from "../api/favoriteBooks";
+import { recordOpened } from "../api/lastOpened";
 import { findReadingPosition, saveReadingPosition } from "../api/readingPositions";
 import type { BookProgress, FavoriteBook } from "../utils/favoriteBooks";
 import { useBookProgress } from "./useBookProgress";
@@ -20,11 +21,14 @@ vi.mock("../api/favoriteBooks", () => ({
   saveBookProgress: vi.fn(),
 }));
 
+vi.mock("../api/lastOpened", () => ({ recordOpened: vi.fn() }));
+
 vi.mock("../api/readingPositions", () => ({
   findReadingPosition: vi.fn(),
   saveReadingPosition: vi.fn(),
 }));
 
+const mockedRecordOpened = vi.mocked(recordOpened);
 const mockedFindPosition = vi.mocked(findReadingPosition);
 const mockedSavePosition = vi.mocked(saveReadingPosition);
 
@@ -42,6 +46,7 @@ let notifyChanged: () => void = () => {};
 
 beforeEach(() => {
   mockedSave.mockResolvedValue();
+  mockedRecordOpened.mockResolvedValue();
   mockedFindPosition.mockResolvedValue(null);
   mockedSavePosition.mockResolvedValue();
   mockedRemove.mockResolvedValue({ entries: [] });
@@ -268,5 +273,56 @@ describe("useBookProgress", () => {
     await act(async () => resolve({ book: other, progress: null }));
     await waitFor(() => expect(result.current.ready).toBe(true));
     expect(result.current.book).toEqual(other);
+  });
+
+  it("records that the book was opened, before the bookshelf lookup finishes", () => {
+    mockedFind.mockReturnValue(new Promise(() => {}));
+    renderHook(() => useBookProgress(PATH));
+    expect(mockedRecordOpened).toHaveBeenCalledTimes(1);
+    expect(mockedRecordOpened).toHaveBeenCalledWith(PATH);
+  });
+
+  it("does not record anything when no file is open", () => {
+    renderHook(() => useBookProgress(null));
+    expect(mockedRecordOpened).not.toHaveBeenCalled();
+  });
+
+  it("records again with the new path when the viewer moves to another book, but not on re-render", async () => {
+    mockedFind.mockResolvedValue(null);
+    const { result, rerender } = renderHook(({ path }) => useBookProgress(path), {
+      initialProps: { path: PATH },
+    });
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    rerender({ path: PATH });
+    act(() => notifyChanged());
+    await flush();
+    expect(mockedRecordOpened).toHaveBeenCalledTimes(1);
+    rerender({ path: "/books/b.zip" });
+    expect(mockedRecordOpened).toHaveBeenLastCalledWith("/books/b.zip");
+    expect(mockedRecordOpened).toHaveBeenCalledTimes(2);
+  });
+
+  it("records even for a finished book reopened on the cover, where no position is saved", async () => {
+    const progress: BookProgress = {
+      position: { page: 195, pageCount: 196, entry: null },
+      finished: true,
+      readAt: 5,
+    };
+    mockedFind.mockResolvedValue({ book: BOOK, progress });
+    const { result } = await renderReady();
+    act(() => result.current.recordView({ ...VIEW, firstPage: 0 }));
+    await flush();
+    expect(mockedSave).not.toHaveBeenCalled();
+    expect(mockedRecordOpened).toHaveBeenCalledWith(PATH);
+  });
+
+  it("opens the book even when recording fails", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    mockedRecordOpened.mockRejectedValueOnce(new Error("disk full"));
+    mockedFind.mockResolvedValue(null);
+    const { result } = await renderReady();
+    expect(result.current.book).toBeNull();
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
   });
 });

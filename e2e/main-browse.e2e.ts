@@ -813,13 +813,13 @@ test.describe("検索", () => {
     await main.favorite("manga").click();
     await main.searchBox().fill("A1");
     await expect(main.fileNames()).toHaveText(["a1.zip", "a1.zip"]);
-    await expect(main.page.locator(".file-list__count")).toHaveText("2 件");
+    await expect(main.page.locator(".file-list__group-label")).toHaveText(["ファイル 2 件"]);
     await expect(main.page.locator(".folder-tree__search-count")).toHaveText("0 件");
 
     await main.searchBox().fill("シリーズ");
     await expect(main.matchedFolder("シリーズX")).toContainText("作者A/完結");
     await expect(main.resultFolder("シリーズX")).toBeVisible();
-    await expect(main.page.locator(".file-list__count")).toHaveText("1 件");
+    await expect(main.page.locator(".file-list__group-label")).toHaveText(["フォルダ 1 件"]);
 
     await main.searchBox().fill("どこにも無い名前");
     await expect(main.page.locator(".file-list__message")).toHaveText("一致するものがありません");
@@ -843,6 +843,24 @@ test.describe("検索", () => {
     await main.searchBox().fill("シリーズ");
     await expect(pending).toHaveText("「シリーズ」を検索中…");
     await expect(main.resultFolder("シリーズX")).toBeVisible({ timeout: 5000 });
+  });
+
+  test("一致したフォルダとファイルは、見出しで分けて、それぞれの件数を出す", async ({ main }) => {
+    await main.favorite("manga").click();
+    await main.searchBox().fill("x");
+    const labels = main.page.locator(".file-list__group-label");
+    await expect(labels).toHaveText([/^フォルダ \d+ 件$/, /^ファイル \d+ 件$/]);
+    const [folders, files] = await labels.allTextContents();
+    expect(Number(folders.match(/\d+/)?.[0])).toBe(
+      await main.page.locator(".file-list__item:not([data-path])").count(),
+    );
+    expect(Number(files.match(/\d+/)?.[0])).toBe(await main.fileNames().count());
+    // ファイルの一覧（選べるもの）には、フォルダを入れない
+    await expect(
+      main.page
+        .getByRole("listbox", { name: "一致したファイル" })
+        .locator(".file-list__item:not([data-path])"),
+    ).toHaveCount(0);
   });
 
   test("別のフォルダにある同じ名前のファイルは、場所で見分けられる", async ({ main }) => {

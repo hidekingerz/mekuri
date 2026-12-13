@@ -26,6 +26,20 @@ export async function saveReadingPosition(path: string, progress: BookProgress):
   if (isNew) await forgetOldest();
 }
 
+/** 覚えている位置の一覧。読めない値は除く */
+export async function listReadingPositions(): Promise<
+  Array<{ path: string; progress: BookProgress }>
+> {
+  const store = await getStore();
+  const positions: Array<{ path: string; progress: BookProgress }> = [];
+  for (const [key, value] of await store.entries()) {
+    if (!key.startsWith(POSITION_PREFIX)) continue;
+    const progress = parseBookProgress(value);
+    if (progress !== null) positions.push({ path: key.slice(POSITION_PREFIX.length), progress });
+  }
+  return positions;
+}
+
 async function forgetOldest(): Promise<void> {
   const store = await getStore();
   const remembered = (await store.entries())

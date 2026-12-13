@@ -8,6 +8,7 @@ import {
 import { isSameOrInside } from "../utils/paths";
 import { createCover } from "./coverSource";
 import { deleteCover } from "./covers";
+import { moveLastOpened, removeLastOpenedAt } from "./lastOpened";
 import {
   moveReadingPosition,
   removeReadingPositionsAt,
@@ -310,13 +311,14 @@ export function restoreFavoriteBooks(removed: RemovedBooks): Promise<void> {
   });
 }
 
-/** paths それぞれのパス自身か、その下にある登録（と本棚の外の本の位置）を外し、外した登録の数を返す。 */
+/** paths それぞれのパス自身か、その下にある登録（と本棚の外の本の位置、開いた記録）を外し、外した登録の数を返す。 */
 export function removeFavoriteBooksAt(paths: string[]): Promise<number> {
   return serialized(() => removeBooksAt(paths));
 }
 
 async function removeBooksAt(paths: string[]): Promise<number> {
   await removeReadingPositionsAt(paths);
+  await removeLastOpenedAt(paths);
   const targets = (await readAllBooks()).filter((b) =>
     paths.some((p) => isSameOrInside(p, b.path)),
   );
@@ -329,14 +331,18 @@ async function removeBooksAt(paths: string[]): Promise<number> {
   return new Set(targets.map((b) => b.path)).size;
 }
 
-/** 移動・名前変更した本の登録（と本棚の外の本の位置）を新しいパスへ付け替える。登録が無ければ位置だけを動かす。 */
+/**
+ * 移動・名前変更した本の登録（と本棚の外の本の位置、開いた記録）を新しいパスへ付け替える。
+ * 登録が無ければ位置と開いた記録だけを動かす。
+ */
 export function relocateFavoriteBook(oldPath: string, newPath: string): Promise<void> {
   return serialized(() => relocateBook(oldPath, newPath));
 }
 
 async function relocateBook(oldPath: string, newPath: string): Promise<void> {
-  // 本棚の外の本の位置も、ファイルと一緒に動かす
+  // 本棚の外の本の位置と開いた記録も、ファイルと一緒に動かす
   await moveReadingPosition(oldPath, newPath);
+  await moveLastOpened(oldPath, newPath);
   const book = (await readBooks()).find((b) => b.path === oldPath);
   if (!book) return;
   // 行き先に別の本が登録されたまま（ファイルは見つからない状態）なら、動かした本が実体なので古い登録を外す。

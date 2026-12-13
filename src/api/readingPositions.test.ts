@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BookProgress } from "../utils/favoriteBooks";
 import {
   findReadingPosition,
+  listReadingPositions,
   MAX_READING_POSITIONS,
   moveReadingPosition,
   removeReadingPositionsAt,
@@ -87,5 +88,12 @@ describe("reading positions of books that are not on the bookshelf", () => {
     expect(await takeReadingPosition("/b/a.zip")).toEqual(prog(5));
     expect(await findReadingPosition("/b/a.zip")).toBeNull();
     expect(await takeReadingPosition("/b/a.zip")).toBeNull();
+  });
+
+  it("lists the remembered positions with their paths, skipping broken values", async () => {
+    await saveReadingPosition("/b/a.zip", prog(5));
+    store.set("readingPosition:/b/bad.zip", { page: "x" });
+    store.set("lastOpened:/b/a.zip", 3);
+    expect(await listReadingPositions()).toEqual([{ path: "/b/a.zip", progress: prog(5) }]);
   });
 });

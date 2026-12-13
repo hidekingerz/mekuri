@@ -79,6 +79,19 @@ type SpreadViewerProps = {
   ref?: Ref<SpreadViewerHandle>;
 };
 
+/** 本の端の案内を出しておく時間 (ms) */
+const EDGE_NOTICE_MS = 5000;
+
+/** 本の端の案内の文。target は前後のファイルの名前（無ければ null）。hasSiblings は前後のファイルへ移れる画面か */
+function edgeMessage(edge: "end" | "start", target: string | null, hasSiblings: boolean): string {
+  if (edge === "end") {
+    if (target !== null) return `最後のページです。次: ${target}（もう一度送ると開きます）`;
+    return hasSiblings ? "このフォルダの最後の本です" : "最後のページです";
+  }
+  if (target !== null) return `最初のページです。前: ${target}（もう一度送ると開きます）`;
+  return hasSiblings ? "このフォルダの最初の本です" : "最初のページです";
+}
+
 /** Assumed page aspect (width/height) until a real page is measured. A4 portrait. */
 const DEFAULT_PAGE_ASPECT = Math.SQRT1_2;
 
@@ -218,6 +231,52 @@ export function SpreadViewer({
   const goNext = useCallback(() => navigate("next"), [navigate]);
   const goPrev = useCallback(() => navigate("prev"), [navigate]);
 
+  // 本の端（最後の組で次へ・最初の組で前へ）で送ったときの案内。もう一度送ると前後のファイルを開く
+  const [edge, setEdgeState] = useState<"end" | "start" | null>(null);
+  const edgeRef = useRef(edge);
+  const setEdge = useCallback((next: "end" | "start" | null) => {
+    edgeRef.current = next;
+    setEdgeState(next);
+  }, []);
+  // 別の組へ移ったら案内を消す
+  // biome-ignore lint/correctness/useExhaustiveDependencies: groupIndex の変化を合図にする
+  useEffect(() => {
+    setEdge(null);
+  }, [groupIndex, setEdge]);
+  // 少しすると消える（消えたあとに端で送っても、すぐには開かず、もう一度案内する）
+  useEffect(() => {
+    if (edge === null) return;
+    const timer = setTimeout(() => setEdge(null), EDGE_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [edge, setEdge]);
+
+  const openAcrossEdge = useCallback(
+    (kind: "end" | "start") => {
+      if (!siblingNav) return;
+      if (kind === "end" ? !siblingNav.hasNext : !siblingNav.hasPrev) return;
+      setEdge(null);
+      if (kind === "end") siblingNav.goNext();
+      else siblingNav.goPrev();
+    },
+    [siblingNav, setEdge],
+  );
+
+  /**
+   * ページを送る。端で送れなかったときは案内を出し、案内が出ているあいだにもう一度送ると前後のファイルを開く
+   * （allowOpen が false のとき（ホイール）は案内だけ。トラックパッドの慣性で次の本へ飛ばないように）
+   */
+  const turnPage = useCallback(
+    (action: NavigationAction, allowOpen: boolean) => {
+      if (navigate(action)) return true;
+      const kind = action === "next" ? "end" : action === "prev" ? "start" : null;
+      if (kind === null) return false;
+      if (allowOpen && edgeRef.current === kind) openAcrossEdge(kind);
+      else setEdge(kind);
+      return false;
+    },
+    [navigate, openAcrossEdge, setEdge],
+  );
+
   // Keyboard navigation (direction-aware)
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -230,12 +289,12 @@ export function SpreadViewer({
         return;
       }
       e.preventDefault();
-      navigate(pageMoveFor(action, isRtl));
+      turnPage(pageMoveFor(action, isRtl), true);
     }
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [navigate, isRtl, keyBindings]);
+  }, [turnPage, isRtl, keyBindings]);
 
   // Mouse wheel navigation
   // 最後にホイールでページを送った時刻。ページを送るたびに effect が作り直されるので ref に持つ
@@ -249,12 +308,12 @@ export function SpreadViewer({
       const now = Date.now();
       if (now - lastWheelTimeRef.current < wheelIntervalMs) return;
       // 端で送れなかったときは、次のホイールを待たせない
-      if (navigate(action)) lastWheelTimeRef.current = now;
+      if (turnPage(action, false)) lastWheelTimeRef.current = now;
     }
 
     window.addEventListener("wheel", handleWheel, { passive: false });
     return () => window.removeEventListener("wheel", handleWheel);
-  }, [navigate, wheelIntervalMs]);
+  }, [turnPage, wheelIntervalMs]);
 
   const isFirst = groupIndex === 0;
   const isLast = groupIndex >= groups.length - 1;
@@ -277,9 +336,9 @@ export function SpreadViewer({
   const handlePagesClick = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       const isLeftHalf = e.clientX < window.innerWidth / 2;
-      navigate(navigationForClick(isLeftHalf, isRtl));
+      turnPage(navigationForClick(isLeftHalf, isRtl), true);
     },
-    [isRtl, navigate],
+    [isRtl, turnPage],
   );
 
   // Measure the real page aspect for the fit mode and detect wide (landscape) pages
@@ -316,8 +375,30 @@ export function SpreadViewer({
   const displaySrcs = isRtl ? [...srcs].reverse() : srcs;
   const isPair = displayPages.length === 2;
 
+  const edgeTarget =
+    edge === "end"
+      ? (siblingNav?.nextName ?? null)
+      : edge === "start"
+        ? (siblingNav?.prevName ?? null)
+        : null;
+
   return (
     <div className="spread-viewer">
+      {edge && (
+        // output は role="status" を持つ
+        <output className="edge-notice">
+          <span>{edgeMessage(edge, edgeTarget, siblingNav !== undefined)}</span>
+          {edgeTarget !== null && (
+            <button
+              type="button"
+              className="edge-notice__open"
+              onClick={() => openAcrossEdge(edge)}
+            >
+              開く
+            </button>
+          )}
+        </output>
+      )}
       {loadError && (
         <div className="spread-viewer__error">
           <p>画像を読み込めませんでした: {loadError}</p>

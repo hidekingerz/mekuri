@@ -66,8 +66,9 @@ test.describe("キーボードでのページ送り", () => {
     await viewer.page.keyboard.press("End");
     await expect(viewer.position()).toHaveText("6 / 6");
     await expect(viewer.button("次の見開き")).toBeDisabled();
-    await viewer.page.keyboard.press("Space");
+    // 端で 1 回送っても進まず、案内を出す（もう一度送ると次のファイルを開く。viewer-files.e2e.ts）
     await viewer.page.keyboard.press("ArrowLeft");
+    await expect(viewer.page.locator(".edge-notice")).toContainText("最後のページです");
     await expect(viewer.position()).toHaveText("6 / 6");
 
     await viewer.page.keyboard.press("Home");

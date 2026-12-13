@@ -895,3 +895,73 @@ test.describe("ゴミ箱のショートカットは OS に合わせる", () => {
     });
   });
 });
+
+test.describe("本の端で、前後のファイルへ案内する", () => {
+  const edgeNotice = (viewer: { page: import("@playwright/test").Page }) =>
+    viewer.page.locator(".edge-notice");
+
+  test("最後の見開きで次へ送ると次のファイルを案内し、もう一度送ると開く", async ({ viewer }) => {
+    await viewer.page.keyboard.press("End");
+    await expect(viewer.position()).toHaveText("6 / 6");
+    await viewer.page.keyboard.press("Space");
+    await expect(edgeNotice(viewer)).toContainText("最後のページです");
+    await expect(edgeNotice(viewer)).toContainText("次: v3.zip");
+    await expect(edgeNotice(viewer)).toContainText("もう一度送ると開きます");
+    expect(await viewer.currentFile()).toBe("v2.zip");
+
+    await viewer.page.keyboard.press("Space");
+    await expect.poll(() => viewer.currentFile()).toBe("v3.zip");
+    await expect(edgeNotice(viewer)).toHaveCount(0);
+  });
+
+  test("案内の「開く」でも開ける", async ({ viewer }) => {
+    await viewer.page.keyboard.press("End");
+    await viewer.page.keyboard.press("ArrowLeft");
+    await edgeNotice(viewer).getByRole("button", { name: "開く" }).click();
+    await expect.poll(() => viewer.currentFile()).toBe("v3.zip");
+  });
+
+  test("最初の見開きで前へ送ると前のファイルを案内し、もう一度送ると開く", async ({ viewer }) => {
+    // 右綴じなので → が前へ
+    await viewer.page.keyboard.press("ArrowRight");
+    await expect(edgeNotice(viewer)).toContainText("最初のページです");
+    await expect(edgeNotice(viewer)).toContainText("前: v1.zip");
+    await viewer.page.keyboard.press("ArrowRight");
+    await expect.poll(() => viewer.currentFile()).toBe("v1.zip");
+  });
+
+  test("ほかのページへ送ると案内は消え、次に端で送ってもすぐには開かない", async ({ viewer }) => {
+    await viewer.page.keyboard.press("End");
+    await viewer.page.keyboard.press("Space");
+    await expect(edgeNotice(viewer)).toBeVisible();
+    await viewer.page.keyboard.press("ArrowRight");
+    await expect(edgeNotice(viewer)).toHaveCount(0);
+    await viewer.page.keyboard.press("ArrowLeft");
+    await expect(viewer.position()).toHaveText("6 / 6");
+    await viewer.page.keyboard.press("ArrowLeft");
+    await expect(edgeNotice(viewer)).toBeVisible();
+    expect(await viewer.currentFile()).toBe("v2.zip");
+  });
+
+  test("ホイールでは案内するだけで、続けて回してもファイルは開かない", async ({ viewer }) => {
+    await viewer.page.keyboard.press("End");
+    await viewer.wheelBurst(6, 300);
+    await expect(edgeNotice(viewer)).toContainText("次: v3.zip");
+    await viewer.page.waitForTimeout(200);
+    expect(await viewer.currentFile()).toBe("v2.zip");
+  });
+
+  test.describe("フォルダの最後のファイル", () => {
+    test.use({ mockOptions: { ...base, viewerFile: "/lib/v3.zip" } });
+
+    test("最後の見開きで次へ送ると、フォルダの最後の本だと知らせる", async ({ viewer }) => {
+      await viewer.page.keyboard.press("End");
+      await viewer.page.keyboard.press("Space");
+      await expect(edgeNotice(viewer)).toContainText("このフォルダの最後の本です");
+      await expect(edgeNotice(viewer).getByRole("button", { name: "開く" })).toHaveCount(0);
+      await viewer.page.keyboard.press("Space");
+      await viewer.page.waitForTimeout(200);
+      expect(await viewer.currentFile()).toBe("v3.zip");
+    });
+  });
+});

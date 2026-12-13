@@ -532,6 +532,51 @@ body {
   line-height: 1;
 }
 
+/* 本の端の案内（最後のページで次へ・最初のページで前へ送ったとき） */
+.edge-notice {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100% - 24px);
+  padding: 8px 14px;
+  border: 1px solid var(--viewer-color-border);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.8);
+  color: var(--viewer-color-text);
+  font-size: 13px;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  z-index: 15;
+}
+
+.edge-notice span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.edge-notice__open {
+  padding: 3px 10px;
+  border: 1px solid var(--viewer-color-border-button);
+  border-radius: 4px;
+  background: var(--viewer-color-bg-elevated);
+  color: var(--viewer-color-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.edge-notice__open:hover {
+  background: var(--viewer-color-bg-hover);
+}
+
+.edge-notice__open:focus-visible {
+  outline: 2px solid var(--viewer-color-accent-hover);
+  outline-offset: 2px;
+}
+
 /* Parent-folder chip: dashed border to distinguish "up" from subfolders */
 .subfolder-panel__chip--parent {
   border-style: dashed;

@@ -163,6 +163,20 @@ body {
   color: var(--color-text-muted);
 }
 
+/* 並べ替えに使っている値（更新日時・サイズ）。場所の表示があればその右、無ければ行の右端に出す */
+.file-list__meta {
+  margin-left: auto;
+  padding-left: 12px;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.file-list__location + .file-list__meta {
+  margin-left: 0;
+}
+
 .tree-node__location {
   margin-left: 8px;
   font-size: 11px;

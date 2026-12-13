@@ -1063,3 +1063,39 @@ test.describe("空の状態の案内", () => {
     );
   });
 });
+
+test.describe("並べ替えに使っている値", () => {
+  const MB = 1024 * 1024;
+  test.use({
+    mockOptions: {
+      fileMeta: {
+        "/m/manga/作者A/a1.zip": { modified_ms: new Date(2026, 0, 5).getTime(), size: 3 * MB },
+        "/m/manga/作者A/a2.zip": { modified_ms: new Date(2026, 5, 20).getTime(), size: 12 * MB },
+        "/m/manga/作者A/a3.zip": { modified_ms: new Date(2025, 10, 1).getTime(), size: 512 * 1024 },
+        "/m/manga/作者A/a4.cbz": { modified_ms: null, size: null },
+        "/m/manga/作者A/a5.pdf": { modified_ms: new Date(2026, 11, 8).getTime(), size: 800 },
+      },
+    },
+  });
+
+  test("更新日時・サイズの順では行の右に値を出し、名前の順では出さない", async ({ main }) => {
+    await main.openAuthorA();
+    const meta = (name: string) => main.file(name).locator(".file-list__meta");
+    await expect(meta("a1.zip")).toHaveCount(0);
+
+    await main.page.getByLabel("並び順").selectOption("size");
+    await expect(meta("a1.zip")).toHaveText("3.0 MB");
+    await expect(meta("a2.zip")).toHaveText("12 MB");
+    await expect(meta("a3.zip")).toHaveText("512 KB");
+    await expect(meta("a5.pdf")).toHaveText("800 B");
+    // 値が分からないファイルには出さない
+    await expect(meta("a4.cbz")).toHaveCount(0);
+
+    await main.page.getByLabel("並び順").selectOption("modified");
+    await expect(meta("a2.zip")).toHaveText("2026/06/20");
+    await expect(meta("a3.zip")).toHaveText("2025/11/01");
+
+    await main.page.getByLabel("並び順").selectOption("name");
+    await expect(main.page.locator(".file-list__meta")).toHaveCount(0);
+  });
+});

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getFavorites, removeFavorite } from "../../api/favorites";
 import { readDroppedPaths } from "../../api/fileDrop";
 import { useContextMenu } from "../../hooks/useContextMenu";
@@ -19,6 +19,8 @@ type FavoritesSidebarProps = {
   onFavoriteRemoved?: (path: string) => void;
   /** お気に入りの保存の失敗を知らせる（null は、前の失敗の表示を消す） */
   onFavoriteError?: (message: string | null) => void;
+  /** お気に入りを読み込んだとき（件数）。何も選んでいない画面の案内を変えるのに使う */
+  onFavoritesLoaded?: (count: number) => void;
 };
 
 export function FavoritesSidebar({
@@ -29,6 +31,7 @@ export function FavoritesSidebar({
   onAddFolder,
   onFavoriteRemoved,
   onFavoriteError,
+  onFavoritesLoaded,
 }: FavoritesSidebarProps) {
   const [favorites, setFavorites] = useState<string[]>([]);
   // 読み込めなかった理由。空（まだ登録していない）とは分けて知らせる
@@ -37,10 +40,16 @@ export function FavoritesSidebar({
   const { contextMenu, openContextMenu, openContextMenuFromKey, closeContextMenu } =
     useContextMenu();
 
+  // 読み込みのたびに最新の呼び先へ知らせる（読み込みの関数を作り直さないよう ref に持つ）
+  const onFavoritesLoadedRef = useRef(onFavoritesLoaded);
+  onFavoritesLoadedRef.current = onFavoritesLoaded;
+
   const loadFavorites = useCallback(async () => {
     try {
-      setFavorites(await getFavorites());
+      const loaded = await getFavorites();
+      setFavorites(loaded);
       setLoadError(null);
+      onFavoritesLoadedRef.current?.(loaded.length);
     } catch (err) {
       console.error("Failed to load favorites:", err);
       setLoadError(errorToString(err));

@@ -2,7 +2,7 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readDirectoryFiles, trashFiles } from "../../api/directory";
+import { readDirectoryListing, trashFiles } from "../../api/directory";
 import { removeFavoriteBooksAt } from "../../api/favoriteBooks";
 import { emitFileSortChanged, onFileChanged } from "../../api/fileEvents";
 import { getFileSort, saveFileSort } from "../../api/settings";
@@ -13,7 +13,7 @@ import { FileList } from "./FileList";
 
 // Rust 側との境界（IPC）だけを差し替える。一覧・選択・確認・キー操作は本物のコンポーネントで動かす
 vi.mock("../../api/directory", () => ({
-  readDirectoryFiles: vi.fn(),
+  readDirectoryListing: vi.fn(),
   trashFiles: vi.fn(),
 }));
 vi.mock("../../api/favoriteBooks", () => ({ removeFavoriteBooksAt: vi.fn(async () => 0) }));
@@ -78,7 +78,10 @@ const dialog = () => screen.queryByRole("dialog");
 
 beforeEach(() => {
   folder = ["a1.zip", "a2.zip", "a3.zip", "a4.zip"];
-  vi.mocked(readDirectoryFiles).mockImplementation(async () => folder.map(entry));
+  vi.mocked(readDirectoryListing).mockImplementation(async () => ({
+    files: folder.map(entry),
+    hasSubfolders: false,
+  }));
   vi.mocked(getFileSort).mockResolvedValue({ key: "name", direction: "asc" });
   vi.mocked(trashFiles).mockImplementation(async (paths) => {
     folder = folder.filter((name) => !paths.includes(`${FOLDER}/${name}`));

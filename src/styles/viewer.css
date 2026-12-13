@@ -218,6 +218,14 @@ body {
   opacity: 1;
 }
 
+/* 動きを減らす設定では、ページを移ったときに塗りと丸を滑らせない */
+@media (prefers-reduced-motion: reduce) {
+  .spread-viewer__progress-fill,
+  .spread-viewer__progress-thumb {
+    transition: none;
+  }
+}
+
 /* Navigation bar: [back] [pager] [toggles] as a 3-column grid so nothing overlaps */
 .spread-viewer__nav {
   display: grid;

@@ -947,6 +947,13 @@ body {
   }
 }
 
+/* 動きを減らす設定では回さない。遅れて出す動きはそのまま残し、止まった輪を印にする */
+@media (prefers-reduced-motion: reduce) {
+  .tree-node__spinner {
+    animation: tree-node-spinner-appear 0s linear 0.3s forwards;
+  }
+}
+
 .tree-node {
   position: relative;
   display: flex;
@@ -1213,6 +1220,20 @@ body {
   }
   100% {
     transform: translateX(250%);
+  }
+}
+
+/* 動きを減らす設定では流さず、幅も滑らかに変えない。全体が分からないときは、
+   一部だけ塗ると進んだ量に読めるので、全体に縞を出して進行中を表す（min-width で style の width を上書きする） */
+@media (prefers-reduced-motion: reduce) {
+  .update-banner__progress-bar {
+    transition: none;
+  }
+
+  .update-banner__progress--indeterminate .update-banner__progress-bar {
+    animation: none;
+    min-width: 100%;
+    background: repeating-linear-gradient(-45deg, var(--color-accent) 0 3px, transparent 3px 6px);
   }
 }
 

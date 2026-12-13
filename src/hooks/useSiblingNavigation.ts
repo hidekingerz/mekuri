@@ -139,11 +139,20 @@ export function useSiblingNavigation(
   }, [archivePath, goNext, goPrev, keyBindings]);
 
   return useMemo(() => {
-    const has = (direction: "next" | "prev") => {
-      if (archivePath === null) return false;
+    const target = (direction: "next" | "prev") => {
+      if (archivePath === null) return null;
       const current = currentEntry(siblings.entries, archivePath, siblings.lastSeen);
-      return siblingPath(siblings.entries, siblings.sort, current, direction) !== null;
+      return siblingPath(siblings.entries, siblings.sort, current, direction);
     };
-    return { hasNext: has("next"), hasPrev: has("prev"), goNext, goPrev };
+    const next = target("next");
+    const prev = target("prev");
+    return {
+      hasNext: next !== null,
+      hasPrev: prev !== null,
+      nextName: next === null ? null : fileNameFromPath(next),
+      prevName: prev === null ? null : fileNameFromPath(prev),
+      goNext,
+      goPrev,
+    };
   }, [siblings, archivePath, goNext, goPrev]);
 }

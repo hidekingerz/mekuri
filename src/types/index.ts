@@ -21,6 +21,9 @@ export type TreeNodeData = {
 export type SiblingNavigation = {
   hasNext: boolean;
   hasPrev: boolean;
+  /** 次・前のファイルの名前（無ければ null） */
+  nextName: string | null;
+  prevName: string | null;
   goNext: () => void;
   goPrev: () => void;
 };

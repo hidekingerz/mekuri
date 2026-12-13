@@ -13,6 +13,7 @@ import type { DirectoryEntry } from "../../types";
 import { FILE_DRAG_MIME } from "../../utils/constants";
 import { errorToString } from "../../utils/errorToString";
 import { dragSource, encodeDragPaths } from "../../utils/fileDrag";
+import { sortValueLabel } from "../../utils/fileMeta";
 import { SORT_KEY_LABELS, type SortKey, sortEntries } from "../../utils/fileSort";
 import { relativeParent } from "../../utils/folderTree";
 import { isListKeySource, moveListIndex } from "../../utils/listKeyboard";
@@ -321,45 +322,50 @@ export function FileList({
   };
 
   // location は、検索結果で同じ名前のファイルを見分けるための、お気に入りからの場所
-  const renderFileItem = (file: DirectoryEntry, order: string[], location = "") => (
-    <button
-      key={file.path}
-      type="button"
-      className={`file-list__item${selected.has(file.path) ? " file-list__item--selected" : ""}`}
-      role="option"
-      aria-selected={selected.has(file.path)}
-      data-path={file.path}
-      onClick={(e) => handleItemClick(e, file, order)}
-      onDoubleClick={() => onArchiveSelect(file.path)}
-      onContextMenu={(e) => {
-        if (!selected.has(file.path)) selectOnly(file.path);
-        setCursorPath(file.path);
-        openContextMenu(e, file.path);
-      }}
-      onKeyDown={(e) => {
-        if (!openContextMenuFromKey(e, file.path)) return;
-        if (!selected.has(file.path)) selectOnly(file.path);
-        setCursorPath(file.path);
-      }}
-      title={file.path}
-      draggable
-      onDragStart={(e) => {
-        // Dragging a selected item carries the whole selection; otherwise only that item
-        const paths = selected.has(file.path) ? [...selected] : [file.path];
-        e.dataTransfer.setData(FILE_DRAG_MIME, encodeDragPaths(paths));
-        e.dataTransfer.effectAllowed = "move";
-      }}
-    >
-      {file.is_pdf ? <PdfIcon size={14} /> : <ArchiveIcon size={14} />}
-      <span className="file-list__name">{file.name}</span>
-      {favoriteBookPaths.has(file.path) && (
-        <span className="file-list__star" role="img" aria-label="本棚にある">
-          ★
-        </span>
-      )}
-      {location && <span className="file-list__location">{location}</span>}
-    </button>
-  );
+  const renderFileItem = (file: DirectoryEntry, order: string[], location = "") => {
+    // 並べ替えに使っている値（更新日時・サイズ）。並びが合っているかを一覧の上で確かめられるように
+    const sortValue = sortValueLabel(file, sortKey);
+    return (
+      <button
+        key={file.path}
+        type="button"
+        className={`file-list__item${selected.has(file.path) ? " file-list__item--selected" : ""}`}
+        role="option"
+        aria-selected={selected.has(file.path)}
+        data-path={file.path}
+        onClick={(e) => handleItemClick(e, file, order)}
+        onDoubleClick={() => onArchiveSelect(file.path)}
+        onContextMenu={(e) => {
+          if (!selected.has(file.path)) selectOnly(file.path);
+          setCursorPath(file.path);
+          openContextMenu(e, file.path);
+        }}
+        onKeyDown={(e) => {
+          if (!openContextMenuFromKey(e, file.path)) return;
+          if (!selected.has(file.path)) selectOnly(file.path);
+          setCursorPath(file.path);
+        }}
+        title={file.path}
+        draggable
+        onDragStart={(e) => {
+          // Dragging a selected item carries the whole selection; otherwise only that item
+          const paths = selected.has(file.path) ? [...selected] : [file.path];
+          e.dataTransfer.setData(FILE_DRAG_MIME, encodeDragPaths(paths));
+          e.dataTransfer.effectAllowed = "move";
+        }}
+      >
+        {file.is_pdf ? <PdfIcon size={14} /> : <ArchiveIcon size={14} />}
+        <span className="file-list__name">{file.name}</span>
+        {favoriteBookPaths.has(file.path) && (
+          <span className="file-list__star" role="img" aria-label="本棚にある">
+            ★
+          </span>
+        )}
+        {location && <span className="file-list__location">{location}</span>}
+        {sortValue && <span className="file-list__meta">{sortValue}</span>}
+      </button>
+    );
+  };
 
   const renderContextMenu = () =>
     contextMenu && (

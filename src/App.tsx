@@ -66,6 +66,7 @@ function App() {
     results: searchResults,
     folders: searchFolders,
     error: searchError,
+    pending: searchPending,
     isActive: searchActive,
     rerun: rerunSearch,
     clear: clearSearch,
@@ -488,6 +489,7 @@ function App() {
             onFolderSelect={handleFolderSelect}
             searchResults={searchResults}
             searchError={searchError}
+            searchPendingTerm={searchPending ? searchQuery.trim() : null}
             searchRoot={selectedFavorite}
             reloadTrigger={reloadTrigger}
             onFileDrop={handleFileDrop}

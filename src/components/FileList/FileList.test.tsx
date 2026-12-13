@@ -326,7 +326,7 @@ describe("sort order", () => {
 });
 
 describe("favorite books", () => {
-  const menuItem = (name: string) => screen.getByRole("button", { name });
+  const menuItem = (name: string) => screen.getByRole("menuitem", { name });
 
   it("shows a star on registered books", async () => {
     await renderList([`${FOLDER}/a2.zip`]);

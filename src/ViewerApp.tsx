@@ -13,6 +13,7 @@ import { recordRecentFolder } from "./api/recentFolders";
 import { saveViewerWindowSize } from "./api/settings";
 import { showViewerContextMenu, type ViewerMenuFavorite } from "./api/viewerContextMenu";
 import { reportViewerShowing } from "./api/viewerWindow";
+import { NestedSelector } from "./components/NestedSelector/NestedSelector";
 import { ResumeNotice } from "./components/SpreadViewer/ResumeNotice";
 import { SpreadViewer, type SpreadViewerHandle } from "./components/SpreadViewer/SpreadViewer";
 import { ViewerNotice } from "./components/SpreadViewer/ViewerNotice";
@@ -386,28 +387,13 @@ function Viewer() {
     return (
       <main className="viewer viewer--nested">
         {overlays}
-        <div className="nested-selector">
-          <h2 className="nested-selector__title">アーカイブを選択</h2>
-          <p className="nested-selector__desc">
-            このアーカイブには複数のアーカイブが含まれています:
-          </p>
-          <ul className="nested-selector__list">
-            {archive.nestedArchives.map((name) => (
-              <li key={name}>
-                <button
-                  type="button"
-                  className="nested-selector__item"
-                  onClick={() => {
-                    setPageOverride(0);
-                    archive.selectNestedArchive(name);
-                  }}
-                >
-                  {name.split("/").pop() || name}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <NestedSelector
+          names={archive.nestedArchives}
+          onSelect={(name) => {
+            setPageOverride(0);
+            archive.selectNestedArchive(name);
+          }}
+        />
       </main>
     );
   }

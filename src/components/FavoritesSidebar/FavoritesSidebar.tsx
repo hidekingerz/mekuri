@@ -5,6 +5,7 @@ import { useContextMenu } from "../../hooks/useContextMenu";
 import { errorToString } from "../../utils/errorToString";
 import { dragSource } from "../../utils/fileDrag";
 import { fileNameFromPath } from "../../utils/windowLabel";
+import { ContextMenu, ContextMenuItem } from "../ContextMenu/ContextMenu";
 import { FolderIcon } from "../Icons/Icons";
 
 type FavoritesSidebarProps = {
@@ -33,7 +34,8 @@ export function FavoritesSidebar({
   // 読み込めなかった理由。空（まだ登録していない）とは分けて知らせる
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dragOverPath, setDragOverPath] = useState<string | null>(null);
-  const { contextMenu, openContextMenu, closeContextMenu } = useContextMenu();
+  const { contextMenu, openContextMenu, openContextMenuFromKey, closeContextMenu } =
+    useContextMenu();
 
   const loadFavorites = useCallback(async () => {
     try {
@@ -97,6 +99,7 @@ export function FavoritesSidebar({
               aria-current={selectedPath === path ? "true" : undefined}
               onClick={() => onSelect(path)}
               onContextMenu={(e) => openContextMenu(e, path)}
+              onKeyDown={(e) => openContextMenuFromKey(e, path)}
               onDragOver={(e) => {
                 if (onFileDrop && dragSource(e.dataTransfer.types)) {
                   e.preventDefault();
@@ -123,11 +126,14 @@ export function FavoritesSidebar({
       </div>
 
       {contextMenu && (
-        <div className="context-menu" style={{ left: contextMenu.x, top: contextMenu.y }}>
-          <button type="button" className="context-menu__item" onClick={handleRemove}>
-            お気に入りから削除
-          </button>
-        </div>
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          anchor={contextMenu.anchor}
+          onClose={closeContextMenu}
+        >
+          <ContextMenuItem onSelect={handleRemove}>お気に入りから削除</ContextMenuItem>
+        </ContextMenu>
       )}
     </nav>
   );

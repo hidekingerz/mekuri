@@ -2,8 +2,13 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getArchiveImage } from "./api/archive";
 import { getSiblingFiles, moveFile, trashFile } from "./api/directory";
-import { relocateFavoriteBook, removeFavoriteBooksAt } from "./api/favoriteBooks";
+import {
+  relocateFavoriteBook,
+  removeFavoriteBooksAt,
+  restoreFavoriteBooks,
+} from "./api/favoriteBooks";
 import { emitFileMoved, emitFileTrashed } from "./api/fileEvents";
+import { moveFilesBack } from "./api/moveBack";
 import { recordRecentFolder } from "./api/recentFolders";
 import { saveViewerWindowSize } from "./api/settings";
 import { showViewerContextMenu, type ViewerMenuFavorite } from "./api/viewerContextMenu";
@@ -12,21 +17,24 @@ import { ResumeNotice } from "./components/SpreadViewer/ResumeNotice";
 import { SpreadViewer, type SpreadViewerHandle } from "./components/SpreadViewer/SpreadViewer";
 import { ViewerNotice } from "./components/SpreadViewer/ViewerNotice";
 import { SubfolderPanel } from "./components/SubfolderPanel/SubfolderPanel";
+import { UndoNotice } from "./components/UndoNotice/UndoNotice";
 import { useArchiveLoader } from "./hooks/useArchiveLoader";
 import { useBookProgress } from "./hooks/useBookProgress";
 import { usePdfLoader } from "./hooks/usePdfLoader";
 import { useSiblingNavigation } from "./hooks/useSiblingNavigation";
 import { useTrashConfirm } from "./hooks/useTrashConfirm";
+import { useUndo } from "./hooks/useUndo";
 import { useViewerInputSettings } from "./hooks/useViewerInputSettings";
 import { useWindowResize } from "./hooks/useWindowResize";
 import { errorToString } from "./utils/errorToString";
-import { pickNestedEntry, resumePageFor } from "./utils/favoriteBooks";
+import { bookTitle, pickNestedEntry, resumePageFor } from "./utils/favoriteBooks";
 import { detectFileType } from "./utils/fileType";
 import { describeOpenError } from "./utils/openErrorMessage";
 import type { ReadingDirection } from "./utils/spreadLayout";
 import { currentEntry, siblingPath } from "./utils/spreadNavigation";
 import { favoriteBooksLine } from "./utils/trashConfirm";
 import { isMacUserAgent, isTrashShortcut } from "./utils/trashShortcut";
+import { movedFilesMessage, removedBooksMessage } from "./utils/undoMessages";
 import { appTitle, fileNameFromPath } from "./utils/windowLabel";
 
 function Viewer() {
@@ -38,6 +46,8 @@ function Viewer() {
   // 開くページの指定。null なら、本棚の本の保存した位置（無ければ表紙）から開く
   const [pageOverride, setPageOverride] = useState<number | null>(null);
   const spreadViewerRef = useRef<SpreadViewerHandle>(null);
+  const undo = useUndo();
+  const { offerUndo } = undo;
   const { confirm: confirmTrash, dialog: trashDialog } = useTrashConfirm();
   const { keyBindings, wheelIntervalMs } = useViewerInputSettings();
 
@@ -86,11 +96,18 @@ function Viewer() {
 
   const handleToggleFavorite = useCallback(() => {
     setFavoriteError(null);
-    toggleFavorite().catch((err) => {
-      console.error("Failed to toggle the favorite book:", err);
-      setFavoriteError(errorToString(err));
-    });
-  }, [toggleFavorite]);
+    // 書名は外す前の登録から作る（外したあとは book が null になる）
+    const title = book ? bookTitle(book, bookProgress) : null;
+    toggleFavorite()
+      .then((removed) => {
+        if (removed === null || removed.entries.length === 0 || title === null) return;
+        offerUndo(removedBooksMessage([title]), () => restoreFavoriteBooks(removed));
+      })
+      .catch((err) => {
+        console.error("Failed to toggle the favorite book:", err);
+        setFavoriteError(errorToString(err));
+      });
+  }, [toggleFavorite, book, bookProgress, offerUndo]);
 
   const favorite: ViewerMenuFavorite | null = useMemo(
     () => (bookReady ? { active: book !== null, onToggle: handleToggleFavorite } : null),
@@ -159,26 +176,39 @@ function Viewer() {
     setMovePanelOpen((v) => !v);
   }, []);
 
-  const handleMoveTo = useCallback(async (destDir: string) => {
-    const currentPath = archivePathRef.current;
-    if (!currentPath) return;
-    setMoveError(null);
-    try {
-      const newPath = await moveFile(currentPath, destDir);
-      // 移動を知らせる前・新しいパスで開き直す前に付け替える（本棚が「見つかりません」を出さず、
-      // 開き直したときに本棚の本として見つかるように）
-      await relocateFavoriteBook(currentPath, newPath).catch((err) =>
-        console.error("Failed to relocate the favorite book:", err),
-      );
-      await emitFileMoved();
-      // 新パスで再読込しても同じページ位置から再開する
-      setPageOverride(spreadViewerRef.current?.currentPage ?? 0);
-      setMovePanelOpen(false);
-      setArchivePath(newPath);
-    } catch (err) {
-      setMoveError(errorToString(err));
-    }
-  }, []);
+  const handleMoveTo = useCallback(
+    async (destDir: string) => {
+      const currentPath = archivePathRef.current;
+      if (!currentPath) return;
+      setMoveError(null);
+      try {
+        const newPath = await moveFile(currentPath, destDir);
+        // 移動を知らせる前・新しいパスで開き直す前に付け替える（本棚が「見つかりません」を出さず、
+        // 開き直したときに本棚の本として見つかるように）
+        await relocateFavoriteBook(currentPath, newPath).catch((err) =>
+          console.error("Failed to relocate the favorite book:", err),
+        );
+        await emitFileMoved();
+        // 新パスで再読込しても同じページ位置から再開する
+        setPageOverride(spreadViewerRef.current?.currentPage ?? 0);
+        setMovePanelOpen(false);
+        setArchivePath(newPath);
+        offerUndo(movedFilesMessage([currentPath], destDir), async () => {
+          const failed = await moveFilesBack([{ from: currentPath, to: newPath }]);
+          if (failed.length > 0) throw new Error(failed.join(" / "));
+          await emitFileMoved();
+          // まだ移した先を開いているなら、元のパスで開き直す（同じページから）
+          if (archivePathRef.current === newPath) {
+            setPageOverride(spreadViewerRef.current?.currentPage ?? 0);
+            setArchivePath(currentPath);
+          }
+        });
+      } catch (err) {
+        setMoveError(errorToString(err));
+      }
+    },
+    [offerUndo],
+  );
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -281,6 +311,23 @@ function Viewer() {
     <>
       <h1 className="visually-hidden">{archivePath ? fileNameFromPath(archivePath) : "mekuri"}</h1>
       {trashDialog}
+      {undo.offer && (
+        <UndoNotice
+          key={undo.offer.id}
+          className="undo-notice--viewer"
+          message={undo.offer.message}
+          onUndo={() => void undo.undo()}
+          onClose={undo.close}
+        />
+      )}
+      {undo.error && (
+        <div className="viewer__banner" role="alert">
+          <span>元に戻せませんでした: {undo.error}</span>
+          <button type="button" aria-label="閉じる" onClick={undo.clearError}>
+            ×
+          </button>
+        </div>
+      )}
       {moveError && (
         <div className="viewer__banner" role="alert">
           <span>ファイルを移動できませんでした: {moveError}</span>

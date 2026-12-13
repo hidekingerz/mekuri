@@ -45,6 +45,9 @@ mekuri/
 │   │   │   ├── KeyBindingRow.tsx  #       操作ごとのキーの一覧・追加・削除
 │   │   │   ├── KeyBindingRow.test.tsx #   KeyBindingRow のコンポーネントテスト
 │   │   │   └── WheelIntervalField.tsx #   ホイールの間隔の入力
+│   │   ├── UndoNotice/            #     元に戻せる操作の知らせ（移した・本棚から出した）
+│   │   │   ├── UndoNotice.tsx
+│   │   │   └── UndoNotice.test.tsx #      UndoNotice のコンポーネントテスト
 │   │   ├── UpdateBanner/          #     アップデート状態バナー
 │   │   │   └── UpdateBanner.tsx
 │   │   └── Icons/                 #     カスタム SVG アイコン
@@ -66,6 +69,7 @@ mekuri/
 │   │   ├── useFileSort.ts         #     ファイル一覧の並び順の復元と保存
 │   │   ├── useFolderSearch.ts     #     お気に入り配下のデバウンス付き検索
 │   │   ├── useMainWindowSetup.ts  #     メインウィンドウの設定復元・表示・リサイズ保存
+│   │   ├── useUndo.ts             #     直前の操作を元に戻す知らせの状態
 │   │   ├── useUpdater.ts          #     アプリ内アップデートの状態と操作
 │   │   ├── useViewerInputSettings.ts #  ビューワーのキー割り当て・ホイールの間隔の読み込みと追従
 │   │   ├── useViewerSettings.ts   #     表示モード・読み方向の復元と永続化
@@ -79,6 +83,8 @@ mekuri/
 │   │   ├── spreadNavigation.test.ts #   spreadNavigation テスト
 │   │   ├── trashConfirm.ts        #     ゴミ箱移動の確認メッセージ
 │   │   ├── trashConfirm.test.ts   #     trashConfirm テスト
+│   │   ├── undoMessages.ts        #     元に戻せる操作の知らせの文
+│   │   ├── undoMessages.test.ts   #     undoMessages テスト
 │   │   ├── pdf.ts                 #     PDF 読み込み・レンダリング（pdfjs-dist）
 │   │   ├── fileType.ts            #     ファイル種別判定
 │   │   ├── fileType.test.ts       #     fileType テスト

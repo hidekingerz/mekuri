@@ -33,7 +33,7 @@ let notifyChanged: () => void = () => {};
 
 beforeEach(() => {
   mockedSave.mockResolvedValue();
-  mockedRemove.mockResolvedValue();
+  mockedRemove.mockResolvedValue({ entries: [] });
   mockedListen.mockImplementation(async (listener) => {
     notifyChanged = listener;
     return () => {};
@@ -151,8 +151,8 @@ describe("useBookProgress", () => {
       }),
     );
     const { result } = await renderReady();
-    let first: Promise<void> = Promise.resolve();
-    let second: Promise<void> = Promise.resolve();
+    let first: Promise<unknown> = Promise.resolve();
+    let second: Promise<unknown> = Promise.resolve();
     act(() => {
       first = result.current.toggleFavorite();
       second = result.current.toggleFavorite();
@@ -187,6 +187,23 @@ describe("useBookProgress", () => {
     act(() => result.current.recordView(VIEW));
     await flush();
     expect(mockedSave).not.toHaveBeenCalled();
+  });
+
+  it("hands back what was removed (to undo) and nothing when registering", async () => {
+    const removed = { entries: [{ id: "b1", path: PATH, registration: {}, progress: null }] };
+    mockedRemove.mockResolvedValue(removed);
+    mockedFind.mockResolvedValue({ book: BOOK, progress: null });
+    const { result } = await renderReady();
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await result.current.toggleFavorite();
+    });
+    expect(outcome).toBe(removed);
+    mockedAdd.mockResolvedValue(BOOK);
+    await act(async () => {
+      outcome = await result.current.toggleFavorite();
+    });
+    expect(outcome).toBeNull();
   });
 
   it("looks the book up again for a new path and is not ready meanwhile", async () => {

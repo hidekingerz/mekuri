@@ -407,6 +407,13 @@ body {
   background: var(--viewer-color-bg-hover);
 }
 
+.subfolder-panel__hint {
+  flex-basis: 100%;
+  color: var(--viewer-color-text-muted);
+  font-size: 12px;
+  padding: 0 4px;
+}
+
 .subfolder-panel__empty {
   color: var(--viewer-color-text-muted);
   font-size: 12px;
@@ -473,6 +480,56 @@ body {
 
 .resume-notice__restart:hover {
   background: var(--viewer-color-bg-hover);
+}
+
+/* 元に戻せる操作の知らせ。移動パネルを閉じたあとの、操作の帯のすぐ上に出す */
+.undo-notice--viewer {
+  position: absolute;
+  bottom: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100% - 24px);
+  padding: 8px 14px;
+  border: 1px solid var(--viewer-color-border);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.8);
+  color: var(--viewer-color-text);
+  font-size: 13px;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  z-index: 15;
+}
+
+.undo-notice--viewer span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.undo-notice--viewer .undo-notice__undo {
+  padding: 3px 10px;
+  border: 1px solid var(--viewer-color-border-button);
+  border-radius: 4px;
+  background: var(--viewer-color-bg-elevated);
+  color: var(--viewer-color-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.undo-notice--viewer .undo-notice__undo:hover {
+  background: var(--viewer-color-bg-hover);
+}
+
+.undo-notice--viewer .undo-notice__close {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 14px;
+  padding: 0;
+  line-height: 1;
 }
 
 /* Parent-folder chip: dashed border to distinguish "up" from subfolders */
@@ -549,7 +606,8 @@ body {
 .nested-selector__item:focus-visible,
 .subfolder-panel__chip:focus-visible,
 .viewer__banner button:focus-visible,
-.resume-notice__restart:focus-visible {
+.resume-notice__restart:focus-visible,
+.undo-notice--viewer button:focus-visible {
   outline: 2px solid var(--viewer-color-accent-hover);
   outline-offset: 2px;
 }

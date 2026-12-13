@@ -12,6 +12,7 @@ import {
   removeFavoriteBook,
   removeFavoriteBooks,
   removeFavoriteBooksAt,
+  restoreFavoriteBooks,
   saveBookProgress,
 } from "./favoriteBooks";
 
@@ -539,5 +540,45 @@ describe("regenerating missing covers", () => {
     regenerateMissingCovers(await booksOf());
     await vi.waitFor(() => expect(createCover).toHaveBeenCalledTimes(2));
     expect(createCover).toHaveBeenLastCalledWith(a.id, "/c/a.zip");
+  });
+});
+
+describe("undoing a removal", () => {
+  it("brings back the removed books with the same id, registration and progress", async () => {
+    const a = await addFavoriteBook("/b/a.zip");
+    const b = await addFavoriteBook("/b/b.zip");
+    await saveBookProgress(a.id, prog(7));
+    const before = new Map(store);
+    const removed = await removeFavoriteBooks([a.id, b.id]);
+    expect(store.size).toBe(0);
+
+    emit.mockClear();
+    await restoreFavoriteBooks(removed);
+    expect(new Map(store)).toEqual(before);
+    expect((await findFavoriteBook("/b/a.zip"))?.progress?.position?.page).toBe(7);
+    expect(emit).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns the removed books from removeFavoriteBook too", async () => {
+    const a = await addFavoriteBook("/b/a.zip");
+    const removed = await removeFavoriteBook(a.id);
+    await restoreFavoriteBooks(removed);
+    expect((await findFavoriteBook("/b/a.zip"))?.book.id).toBe(a.id);
+  });
+
+  it("does not bring back a book whose path was registered again meanwhile", async () => {
+    const a = await addFavoriteBook("/b/a.zip");
+    await saveBookProgress(a.id, prog(7));
+    const removed = await removeFavoriteBook(a.id);
+    const again = await addFavoriteBook("/b/a.zip");
+    await restoreFavoriteBooks(removed);
+    const listed = await listFavoriteBooks();
+    expect(listed.map((item) => item.book.id)).toEqual([again.id]);
+  });
+
+  it("does not notify when there is nothing to bring back", async () => {
+    emit.mockClear();
+    await restoreFavoriteBooks(await removeFavoriteBooks([]));
+    expect(emit).not.toHaveBeenCalled();
   });
 });

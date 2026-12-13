@@ -59,9 +59,10 @@ src/                    # フロントエンド (React/TypeScript)
     RecentFolders/      #   最近開いたフォルダの一覧
     SpreadViewer/       #   見開きビューワーUI
     Settings/           #   設定ウィンドウ（ビューワーのキー割り当て・ホイールの間隔）
+    UndoNotice/         #   元に戻せる操作の知らせ
     UpdateBanner/       #   アップデート状態バナー
     Icons/              #   カスタム SVG アイコン
-  api/                  #   Tauri IPC ラッパー (archive, directory, favorites, fileDrop, fileEvents, launch, recentFolders, settings, store, updater, viewerContextMenu, viewerInputSettings, viewerWindow)
+  api/                  #   Tauri IPC ラッパー (archive, directory, favorites, fileDrop, fileEvents, launch, moveBack, recentFolders, settings, store, updater, viewerContextMenu, viewerInputSettings, viewerWindow)
   hooks/                #   React カスタムフック (useFolderSearch, useMainWindowSetup, useViewerSettings, useUpdater など)
   utils/                #   ユーティリティ (spreadLayout, spreadNavigation, folderTree, paths, windowLabel など)
   types/                #   型定義

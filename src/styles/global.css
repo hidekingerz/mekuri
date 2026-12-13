@@ -942,6 +942,57 @@ body {
   background: var(--color-bg-active);
 }
 
+/* 元に戻せる操作の知らせ。ウィンドウの下の中央に浮かせる */
+.undo-notice--main {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100% - 32px);
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: #1f2937;
+  color: #f9fafb;
+  font-size: 13px;
+  white-space: nowrap;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  z-index: 50;
+}
+
+.undo-notice--main span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.undo-notice--main .undo-notice__undo {
+  padding: 3px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.undo-notice--main .undo-notice__undo:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.undo-notice__close {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 14px;
+  padding: 0;
+  line-height: 1;
+}
+
 .update-banner__progress {
   display: block;
   width: 80px;
@@ -1035,6 +1086,11 @@ body {
 .confirm-dialog__btn:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
+}
+
+.undo-notice--main button:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
 }
 
 .confirm-dialog--danger .confirm-dialog__btn--confirm {

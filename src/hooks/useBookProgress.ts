@@ -3,6 +3,7 @@ import {
   addFavoriteBook,
   findFavoriteBook,
   onFavoriteBooksChanged,
+  type RemovedBooks,
   removeFavoriteBook,
   saveBookProgress,
 } from "../api/favoriteBooks";
@@ -27,8 +28,11 @@ export type BookProgressState = {
   ready: boolean;
   book: FavoriteBook | null;
   progress: BookProgress | null;
-  /** 登録と解除を切り替える。切り替えの途中に呼んでも何もしない */
-  toggleFavorite: () => Promise<void>;
+  /**
+   * 登録と解除を切り替える。解除したときは外す前の保存値（元に戻すのに使う）を、登録したときと
+   * 何もしなかったとき（切り替えの途中に呼んだ）は null を返す
+   */
+  toggleFavorite: () => Promise<RemovedBooks | null>;
   /** 表示している見開きを知らせる。本棚の本なら位置を保存する */
   recordView: (view: View) => void;
 };
@@ -118,21 +122,22 @@ export function useBookProgress(archivePath: string | null): BookProgressState {
   // 切り替えの途中か。続けて押したとき（ダブルクリックなど）に、同じ本を二重に登録しないように
   const togglingRef = useRef(false);
 
-  const toggle = useCallback(async () => {
+  const toggle = useCallback(async (): Promise<RemovedBooks | null> => {
     const state = loadedRef.current;
-    if (!state || state.path !== archivePath) return;
+    if (!state || state.path !== archivePath) return null;
     if (state.book) {
       const removed = state.book;
       // 外しているあいだのページ送りで書かないよう、先に止める
       bookRef.current = null;
+      let snapshot: RemovedBooks;
       try {
-        await removeFavoriteBook(removed.id);
+        snapshot = await removeFavoriteBook(removed.id);
       } catch (err) {
         bookRef.current = removed;
         throw err;
       }
       setLoaded((prev) => (prev?.path === state.path ? { ...prev, book: null } : prev));
-      return;
+      return snapshot;
     }
     // 表紙はメインウィンドウが本棚を読み込むときに作る（2 つのウィンドウで同じ本の表紙を作らない）
     const added = await addFavoriteBook(state.path, { createCover: false });
@@ -142,13 +147,14 @@ export function useBookProgress(archivePath: string | null): BookProgressState {
     setLoaded((prev) => (prev?.path === state.path ? { ...prev, book: added } : prev));
     const view = lastViewRef.current;
     if (view) save(added, view);
+    return null;
   }, [archivePath, save]);
 
   const toggleFavorite = useCallback(async () => {
-    if (togglingRef.current) return;
+    if (togglingRef.current) return null;
     togglingRef.current = true;
     try {
-      await toggle();
+      return await toggle();
     } finally {
       togglingRef.current = false;
     }

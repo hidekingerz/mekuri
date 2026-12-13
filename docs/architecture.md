@@ -393,7 +393,7 @@ settings.json のキー。項目ごとに別のキーにしてある（本棚の
 | `useMainWindowSetup` | メインウィンドウの設定復元・表示・リサイズ保存 |
 | `useColumnResize` | ツリー列の幅のドラッグ変更と保存。表示時にウィンドウ幅で制限する |
 | `useRecentFolders` | 最近開いたフォルダの読み込みと、表示用の絞り込み |
-| `api/favoriteBooks`（フックではない） | 本棚の本の登録・解除・付け替え・位置の保存と、変更を知らせる `favorite-books-changed` イベントの送受信。登録を変える操作は、ウィンドウの中で 1 つずつ順に行う。同じパスの登録が重なったときは、いちばん古い登録だけを返す |
+| `api/favoriteBooks`（フックではない） | 本棚の本の登録・解除・付け替え・位置の保存と、変更を知らせる `favorite-books-changed` イベントの送受信。解除は外す前の保存値を返し、`restoreFavoriteBooks` で同じ id・登録・位置のまま戻せる（表紙は解除したときに消し、戻した本は本棚を読み込むときに作り直す）。登録を変える操作は、ウィンドウの中で 1 つずつ順に行う。同じパスの登録が重なったときは、いちばん古い登録だけを返す |
 | `api/windowFocus`（フックではない） | ウィンドウが前面に来た（フォーカスを得た）ことの購読 |
 | `useFavoriteBooks` | 本棚の読み込み（登録・位置・存在の確認・表紙）。`favorite-books-changed`・ファイルの移動と削除・メインウィンドウが前面に来たとき（ビューワーでの読み進みは知らせが来ないため）に読み直す。読んだ表紙は id ごとに覚え、読み直しでは読み込まない（表紙が無かった本・パスが変わった本・外した本は読み直す）。表紙の画像が無く、ファイルが見つかった本は `regenerateMissingCovers` に渡して作り直させる（読み込みに失敗しただけの本は渡さない）。登録・解除・場所の選び直しは `App.tsx` が行う |
 | `useBookProgress` | ビューワーで開いている本がお気に入りかどうかと、位置の保存・読了の判定 |
@@ -404,6 +404,7 @@ settings.json のキー。項目ごとに別のキーにしてある（本棚の
 | `useFileSort` | ファイル一覧の並び順の復元と保存。変更時に `file-sort-changed` イベントを emit する（メインウィンドウのみ） |
 | `api/viewerInputSettings`（フックではない） | キー割り当てとホイールの間隔の読み書き（`tauri-plugin-store`）と、変更を知らせる `viewer-input-changed` イベントの送受信 |
 | `useViewerInputSettings` | ビューワーのキー割り当てとホイールの間隔。読み込むまでは既定で、`viewer-input-changed` で読み直す |
+| `useUndo` | 直前の操作（ファイルを移した・本棚から出した）を少しのあいだ元に戻す知らせの状態。新しい操作で前の操作は確定する。元に戻すのに失敗したら理由を持つ。戻し方は呼ぶ側が渡す（`api/moveBack` の `moveFilesBack`、`api/favoriteBooks` の `restoreFavoriteBooks`） |
 | `useUpdater` | アプリ内アップデートの状態管理・自動確認・ダウンロード/インストール・再起動（メインウィンドウのみ）。アプリメニューの「アップデートを確認…」の要求を、開いたときと `update-check-requested` イベントのときに `take_update_check_request` で受け取り、手動の確認として行う |
 
 ## ユーティリティ
@@ -425,6 +426,7 @@ settings.json のキー。項目ごとに別のキーにしてある（本棚の
 | `keyBindings` | ビューワーのキー割り当て（操作・既定・キー入力から操作の判定・予約キーと重複の判定・保存値の検証・表示用の文字列）。Tauri 非依存 |
 | `pdf` | PDF ファイルの読み込みとページレンダリング（pdfjs-dist 使用、CMap/標準フォント対応） |
 | `fileType` | ファイルパスの拡張子からファイル種別（archive/pdf/unknown）を判定 |
+| `undoMessages` | 元に戻せる操作の知らせの文（1 件なら名前、2 件以上なら件数） |
 | `updateState` | アップデート UI の状態遷移（副作用なし。`useUpdater` から利用） |
 | `updateProgress` | ダウンロード進捗イベントの累積・パーセント計算（Tauri 非依存） |
 

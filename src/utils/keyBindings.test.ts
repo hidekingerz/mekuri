@@ -13,6 +13,8 @@ import {
   removedMessage,
   resetToDefault,
   sameBinding,
+  VIEWER_ACTION_LABELS,
+  VIEWER_ACTIONS,
 } from "./keyBindings";
 
 const ev = (key: string, mods = {}) => ({
@@ -25,6 +27,44 @@ const ev = (key: string, mods = {}) => ({
 });
 
 const plain = (key: string) => ({ key, meta: false, alt: false, ctrl: false, shift: false });
+
+describe("prevPage", () => {
+  it("is listed right after nextPage as 前のページ", () => {
+    expect(VIEWER_ACTIONS.slice(0, 2)).toEqual(["nextPage", "prevPage"]);
+    expect(VIEWER_ACTION_LABELS.prevPage).toBe("前のページ");
+  });
+
+  it("is Shift+Space by default, and plain Space stays nextPage", () => {
+    expect(DEFAULT_KEY_BINDINGS.prevPage).toEqual([{ ...plain(" "), shift: true }]);
+    expect(actionForEvent(ev(" ", { shiftKey: true }), DEFAULT_KEY_BINDINGS)).toBe("prevPage");
+    expect(actionForEvent(ev(" "), DEFAULT_KEY_BINDINGS)).toBe("nextPage");
+    expect(actionForEvent(ev(" ", { shiftKey: true, metaKey: true }), DEFAULT_KEY_BINDINGS)).toBe(
+      null,
+    );
+  });
+
+  it("goes to the previous spread in either reading direction", () => {
+    expect(pageMoveFor("prevPage", true)).toBe("prev");
+    expect(pageMoveFor("prevPage", false)).toBe("prev");
+  });
+
+  it("uses the default for saved bindings from before prevPage existed, without a repair", () => {
+    const saved = Object.fromEntries(
+      VIEWER_ACTIONS.filter((a) => a !== "prevPage").map((a) => [a, DEFAULT_KEY_BINDINGS[a]]),
+    );
+    const read = readKeyBindings(saved);
+    expect(read.bindings).toEqual(DEFAULT_KEY_BINDINGS);
+    expect(read.repaired).toBe(false);
+  });
+
+  it("leaves Shift+Space with a later action that had it saved, and gives prevPage no key", () => {
+    const shiftSpace = { ...plain(" "), shift: true };
+    const read = readKeyBindings({ nextPage: [plain(" ")], lastPage: [shiftSpace] });
+    expect(read.bindings.lastPage).toEqual([shiftSpace]);
+    expect(read.bindings.prevPage).toEqual([]);
+    expect(read.repaired).toBe(false);
+  });
+});
 
 describe("actionForEvent", () => {
   it("default bindings reproduce today's keys", () => {
@@ -56,7 +96,9 @@ describe("actionForEvent", () => {
     "ctrlKey",
     "metaKey",
   ] as const)("does not match the default page keys while %s is held", (modifier) => {
-    for (const k of [" ", "ArrowLeft", "ArrowRight", "Home", "End"]) {
+    // Shift+Space は前のページの既定なので除く
+    const keys = modifier === "shiftKey" ? [] : [" "];
+    for (const k of [...keys, "ArrowLeft", "ArrowRight", "Home", "End"]) {
       expect(actionForEvent(ev(k, { [modifier]: true }), DEFAULT_KEY_BINDINGS)).toBeNull();
     }
   });
@@ -306,6 +348,7 @@ describe("readKeyBindings", () => {
       expect(read.repaired).toBe(true);
       expect(read.repairedActions).toEqual([
         "nextPage",
+        "prevPage",
         "pageLeft",
         "pageRight",
         "firstPage",

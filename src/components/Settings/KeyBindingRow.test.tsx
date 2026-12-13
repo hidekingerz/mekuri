@@ -158,6 +158,7 @@ describe("KeyBindingRow", () => {
     const taken: KeyBindings = {
       ...DEFAULT_KEY_BINDINGS,
       nextPage: [plain("j")],
+      prevPage: [],
       lastPage: [plain("End"), plain(" ")],
       prevFile: [plain(" ", { shift: true })],
     };

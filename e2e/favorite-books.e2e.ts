@@ -214,6 +214,21 @@ test.describe("メインウィンドウの本棚", () => {
       expect(await stored(main.page, "bookProgress:b2")).toBeUndefined();
     });
 
+    test("見つからない本を開こうとすると、見つからないと知らせ、そこから外せる", async ({
+      main,
+    }) => {
+      const shelf = main.page.getByRole("list", { name: "本棚" });
+      await shelf.getByRole("button", { name: /gone/ }).dblclick();
+      const alert = main.alerts().filter({ hasText: "見つかりません" });
+      await expect(alert).toContainText("「gone」が見つかりません");
+      expect(await main.openedViewers()).toHaveLength(0);
+      expect(await seriousViolations(main.page)).toEqual([]);
+
+      await alert.getByRole("button", { name: "本棚から出す" }).click();
+      await expect(alert).toHaveCount(0);
+      await expect(shelf).not.toContainText("gone");
+    });
+
     test("見つかる本のメニューには「場所を選び直す」が出ない", async ({ main }) => {
       const shelf = main.page.getByRole("list", { name: "本棚" });
       await shelf.getByRole("listitem").filter({ hasText: "28 / 196" }).click({ button: "right" });

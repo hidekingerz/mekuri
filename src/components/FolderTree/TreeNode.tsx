@@ -8,6 +8,8 @@ type TreeNodeProps = {
   node: TreeNodeData;
   depth: number;
   selectedPath: string | null;
+  /** 直下を読み込んでいるフォルダ */
+  loadingPaths: ReadonlySet<string>;
   onToggle: (path: string) => void;
   onSelect: (path: string) => void;
   onContextMenu: (e: React.MouseEvent, path: string) => void;
@@ -18,11 +20,13 @@ export function TreeNode({
   node,
   depth,
   selectedPath,
+  loadingPaths,
   onToggle,
   onSelect,
   onContextMenu,
   onFileDrop,
 }: TreeNodeProps) {
+  const isLoading = loadingPaths.has(node.entry.path);
   const { entry } = node;
   const isSelected = entry.path === selectedPath;
   const [isDragOver, setIsDragOver] = useState(false);
@@ -92,6 +96,7 @@ export function TreeNode({
         aria-selected={isSelected}
         aria-expanded={hasChildren ? node.isOpen : undefined}
         aria-level={depth + 1}
+        aria-busy={isLoading || undefined}
         tabIndex={0}
       >
         {depth > 0 && (
@@ -105,7 +110,10 @@ export function TreeNode({
             ))}
           </div>
         )}
-        {hasChildren ? (
+        {hasChildren && isLoading ? (
+          // 読み込みが少し続いたときだけ見える（すぐ届くときにちらつかせない。CSS で遅らせる）
+          <span className="tree-node__spinner" aria-hidden="true" />
+        ) : hasChildren ? (
           <button
             type="button"
             className="tree-node__chevron"
@@ -133,6 +141,7 @@ export function TreeNode({
             node={child}
             depth={depth + 1}
             selectedPath={selectedPath}
+            loadingPaths={loadingPaths}
             onToggle={onToggle}
             onSelect={onSelect}
             onContextMenu={onContextMenu}

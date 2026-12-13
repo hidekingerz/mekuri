@@ -425,7 +425,8 @@ export function FileList({
     );
   };
 
-  const renderHeader = (label: string, count: number | null, unit = "件") => (
+  // sortCount は並び順の欄を出すかを決める件数（見出しに件数を出さないときも、ファイルが 2 件以上なら出す）
+  const renderHeader = (label: string, count: number | null, unit = "件", sortCount = count) => (
     <div className="file-list__header">
       <span className="file-list__header-title">
         {label}
@@ -437,7 +438,7 @@ export function FileList({
       </span>
       <span className="file-list__header-actions">
         {renderViewSwitch()}
-        {unit === "件" && renderSort(count)}
+        {unit === "件" && renderSort(sortCount)}
       </span>
     </div>
   );
@@ -554,30 +555,44 @@ export function FileList({
         tabIndex={-1}
         onKeyDown={(e) => handleListKeyDown(e, order)}
       >
-        {renderHeader("検索結果", searchResults.length)}
-        <div
-          className="file-list__items"
-          role="listbox"
-          aria-label="検索結果"
-          aria-multiselectable="true"
-        >
-          {resultFolders.map((folder) => (
-            <button
-              key={folder.path}
-              type="button"
-              className={`file-list__item${dragOverPath === folder.path ? " file-list__item--drop-target" : ""}`}
-              role="option"
-              aria-selected={false}
-              onClick={() => onFolderSelect(folder.path)}
-              {...folderDropProps(folder.path)}
-              title={folder.path}
-            >
-              <FolderIcon size={14} />
-              <span className="file-list__name">{folder.name}</span>
-            </button>
-          ))}
-          {resultFiles.map((file) =>
-            renderFileItem(file, order, searchRoot ? relativeParent(searchRoot, file.path) : ""),
+        {renderHeader("検索結果", null, "件", resultFiles.length)}
+        {/* フォルダ（押すとそこへ移る。ファイルを落とす先にもなる）とファイル（選べる）は、見出しで分けて件数を出す */}
+        <div className="file-list__items">
+          {resultFolders.length > 0 && (
+            <section aria-labelledby="search-result-folders">
+              <h2 id="search-result-folders" className="file-list__group-label">
+                フォルダ {resultFolders.length} 件
+              </h2>
+              {resultFolders.map((folder) => (
+                <button
+                  key={folder.path}
+                  type="button"
+                  className={`file-list__item${dragOverPath === folder.path ? " file-list__item--drop-target" : ""}`}
+                  onClick={() => onFolderSelect(folder.path)}
+                  {...folderDropProps(folder.path)}
+                  title={folder.path}
+                >
+                  <FolderIcon size={14} />
+                  <span className="file-list__name">{folder.name}</span>
+                </button>
+              ))}
+            </section>
+          )}
+          {resultFiles.length > 0 && (
+            <section aria-labelledby="search-result-files">
+              <h2 id="search-result-files" className="file-list__group-label">
+                ファイル {resultFiles.length} 件
+              </h2>
+              <div role="listbox" aria-label="一致したファイル" aria-multiselectable="true">
+                {resultFiles.map((file) =>
+                  renderFileItem(
+                    file,
+                    order,
+                    searchRoot ? relativeParent(searchRoot, file.path) : "",
+                  ),
+                )}
+              </div>
+            </section>
           )}
         </div>
         {renderContextMenu()}

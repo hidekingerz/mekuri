@@ -62,7 +62,7 @@ src/                    # フロントエンド (React/TypeScript)
     UndoNotice/         #   元に戻せる操作の知らせ
     UpdateBanner/       #   アップデート状態バナー
     Icons/              #   カスタム SVG アイコン
-  api/                  #   Tauri IPC ラッパー (archive, directory, favorites, fileDrop, fileEvents, launch, moveBack, recentFolders, settings, store, updater, viewerContextMenu, viewerInputSettings, viewerWindow)
+  api/                  #   Tauri IPC ラッパー (archive, directory, favorites, fileDrop, fileEvents, launch, moveBack, readingPositions, recentFolders, settings, store, updater, viewerContextMenu, viewerInputSettings, viewerWindow)
   hooks/                #   React カスタムフック (useFolderSearch, useMainWindowSetup, useViewerSettings, useUpdater など)
   utils/                #   ユーティリティ (spreadLayout, spreadNavigation, folderTree, paths, windowLabel など)
   types/                #   型定義
@@ -162,4 +162,4 @@ npx tsc --noEmit              # TypeScript 型チェック
 - **自然順ソート**: ファイル名とアーカイブ内のページは `natural_order::compare`（`src-tauri/src/natural_order.rs`）で並べる。数字は数値として比べ（ゼロ埋めの有無は問わない）、大文字と小文字は区別しない
 - **ネストアーカイブ**: 一時ディレクトリに展開し、アプリ終了まで保持する（親が変わっていなければ、同じ展開先を使い回す）。中のアーカイブが 1 つだけなら選択 UI を出さずに開く
 - **兄弟ファイルの順**: ビューワーの前後のファイルへの移動は、メインウィンドウのファイル一覧の並び順（保存値）に合わせる
-- **設定永続化**: `tauri-plugin-store` でウィンドウサイズ（論理ピクセル）・カラム幅・お気に入り・表示モード・読み方向・ファイル一覧の並び順・最近開いたフォルダ・本棚の本と読んだ位置（本ごとに `favoriteBook:<id>` と `bookProgress:<id>`。表紙の画像は app data の `covers/<id>.jpg`）・ビューワーのキー割り当て（`viewerKeyBindings`）・ホイールの間隔（`wheelIntervalMs`）を自動保存。項目ごとに別のキーにする（まとめて読み書きすると、同時の保存で片方が消える）
+- **設定永続化**: `tauri-plugin-store` でウィンドウサイズ（論理ピクセル）・カラム幅・お気に入り・表示モード・読み方向・ファイル一覧の並び順・最近開いたフォルダ・本棚の本と読んだ位置（本ごとに `favoriteBook:<id>` と `bookProgress:<id>`。表紙の画像は app data の `covers/<id>.jpg`）・本棚に入れていない本の読んだ位置（`readingPosition:<パス>`。最近読んだ 100 冊まで）・ビューワーのキー割り当て（`viewerKeyBindings`）・ホイールの間隔（`wheelIntervalMs`）を自動保存。項目ごとに別のキーにする（まとめて読み書きすると、同時の保存で片方が消える）

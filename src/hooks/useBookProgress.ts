@@ -7,6 +7,7 @@ import {
   removeFavoriteBook,
   saveBookProgress,
 } from "../api/favoriteBooks";
+import { findReadingPosition, saveReadingPosition } from "../api/readingPositions";
 import {
   type BookProgress,
   type BookView,
@@ -19,7 +20,10 @@ type View = Omit<BookView, "now">;
 type Loaded = {
   path: string;
   book: FavoriteBook | null;
-  /** 開いたときに保存されていた位置。開く位置を決めるのに使うので、読み進めても変えない */
+  /**
+   * 開いたときに保存されていた位置（本棚の本はその本の位置、ほかは本棚の外で覚えた位置）。
+   * 開く位置を決めるのに使うので、読み進めても変えない
+   */
   progress: BookProgress | null;
 };
 
@@ -33,13 +37,13 @@ export type BookProgressState = {
    * 何もしなかったとき（切り替えの途中に呼んだ）は null を返す
    */
   toggleFavorite: () => Promise<RemovedBooks | null>;
-  /** 表示している見開きを知らせる。本棚の本なら位置を保存する */
+  /** 表示している見開きを知らせる。位置を保存する（本棚の本はその本に、ほかは本棚の外に） */
   recordView: (view: View) => void;
 };
 
 /**
- * 開いているファイルが本棚の本かどうかと、その本の位置の保存。
- * 別のウィンドウで登録・解除されたら調べ直す。
+ * 開いているファイルが本棚の本かどうかと、位置の保存。本棚に入れていない本も、本棚の外（`api/readingPositions`）に
+ * 最後の位置を覚える。別のウィンドウで登録・解除されたら調べ直す。
  */
 export function useBookProgress(archivePath: string | null): BookProgressState {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -71,15 +75,26 @@ export function useBookProgress(archivePath: string | null): BookProgressState {
         console.error("Failed to look up the favorite book:", err);
       }
       if (cancelled || id !== started) return;
+      let remembered: BookProgress | null = null;
+      if (item === null) {
+        try {
+          remembered = await findReadingPosition(path);
+        } catch (err) {
+          // 読めなくても、本は表紙から開けるようにする
+          console.error("Failed to read the reading position:", err);
+        }
+        if (cancelled || id !== started) return;
+      }
       const book = item?.book ?? null;
+      const progress = item?.progress ?? remembered;
       const prev = loadedRef.current;
       if (prev?.path === path) {
         // 開いたあとの読み直し。別の本に変わったときだけ、位置の元を読み直した値にする
-        if (prev.book?.id !== book?.id) lastProgressRef.current = item?.progress ?? null;
+        if (prev.book?.id !== book?.id) lastProgressRef.current = progress;
         setLoaded({ ...prev, book });
       } else {
-        lastProgressRef.current = item?.progress ?? null;
-        setLoaded({ path, book, progress: item?.progress ?? null });
+        lastProgressRef.current = progress;
+        setLoaded({ path, book, progress });
       }
     };
 
@@ -101,22 +116,29 @@ export function useBookProgress(archivePath: string | null): BookProgressState {
   const bookRef = useRef(book);
   bookRef.current = book;
 
-  const save = useCallback((target: FavoriteBook, view: View) => {
+  /** target は本棚の本、または本棚に入れていない本のパス */
+  const save = useCallback((target: FavoriteBook | string, view: View) => {
     const next = progressAfterView(lastProgressRef.current, { ...view, now: Date.now() });
     if (next === null) return;
     lastProgressRef.current = next;
     savingRef.current = savingRef.current
-      .then(() => saveBookProgress(target.id, next))
+      .then(() =>
+        typeof target === "string"
+          ? saveReadingPosition(target, next)
+          : saveBookProgress(target.id, next),
+      )
       .catch((err) => console.error("Failed to save the reading position:", err));
   }, []);
 
   const recordView = useCallback(
     (view: View) => {
       lastViewRef.current = view;
-      const target = bookRef.current;
-      if (target) save(target, view);
+      // 調べ終える前は、どちらに保存するか（と前の位置）が決まらないので保存しない
+      const state = loadedRef.current;
+      if (!state || state.path !== archivePath) return;
+      save(bookRef.current ?? state.path, view);
     },
-    [save],
+    [save, archivePath],
   );
 
   // 切り替えの途中か。続けて押したとき（ダブルクリックなど）に、同じ本を二重に登録しないように
@@ -127,7 +149,7 @@ export function useBookProgress(archivePath: string | null): BookProgressState {
     if (!state || state.path !== archivePath) return null;
     if (state.book) {
       const removed = state.book;
-      // 外しているあいだのページ送りで書かないよう、先に止める
+      // 外しているあいだのページ送りで、外す本の位置に書かないよう、先に止める（本棚の外へ保存する）
       bookRef.current = null;
       let snapshot: RemovedBooks;
       try {

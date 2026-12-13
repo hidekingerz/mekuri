@@ -405,14 +405,43 @@ body {
   color: var(--color-text-secondary);
   font-size: 11px;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+/* ファイル一覧の位置に出すものの切り替え（ファイル・本棚・最近）。隣り合うボタンを 1 つの組に見せる */
+.file-list__view-switch {
+  display: inline-flex;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* 最小のウィンドウでも 3 つが列に収まるよう、左右の余白を少し詰める */
+.file-list__view-switch .file-list__header-btn {
+  padding: 0 6px;
+}
+
+.file-list__view-switch .file-list__header-btn:not(:first-child) {
+  margin-left: -1px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.file-list__view-switch .file-list__header-btn:not(:last-child) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.file-list__view-switch .file-list__header-btn[aria-pressed="true"] {
+  position: relative;
 }
 
 .file-list__header-btn:hover {
   background: var(--color-bg-hover);
 }
 
-.file-list__header-btn--open,
 .file-list__header-btn[aria-pressed="true"] {
   border-color: var(--color-accent);
   background: var(--color-bg-link-hover);
@@ -624,22 +653,6 @@ body {
 
 .bookshelf__book--missing .bookshelf__status {
   color: var(--color-text-error);
-}
-
-.recent-popover {
-  position: absolute;
-  top: 40px;
-  right: 8px;
-  z-index: 20;
-  width: min(320px, calc(100% - 16px));
-  max-height: calc(100% - 48px);
-  overflow-y: auto;
-  padding: 4px;
-  border-radius: 8px;
-  background: var(--color-bg-surface);
-  box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.1),
-    0 10px 28px rgba(0, 0, 0, 0.16);
 }
 
 .recent-folders__item {

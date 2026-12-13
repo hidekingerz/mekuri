@@ -46,20 +46,20 @@ test.describe("メインウィンドウの本棚", () => {
     await main.menuItem("本棚に入れる").click();
     await expect(main.file("a1.zip").getByRole("img", { name: "本棚にある" })).toBeVisible();
 
-    await main.page.getByRole("button", { name: "本", exact: true }).click();
+    await main.page.getByRole("button", { name: "本棚", exact: true }).click();
     const shelf = main.page.getByRole("list", { name: "本棚" });
     await expect(shelf).toContainText("a1");
     await expect(shelf.locator(".bookshelf__image")).toBeVisible();
     expect(await bookKeys(main.page)).toHaveLength(1);
 
-    await main.page.getByRole("button", { name: "本", exact: true }).click();
+    await main.page.getByRole("button", { name: "ファイル", exact: true }).click();
     await main.file("a1.zip").click({ button: "right" });
     await expect(main.menuItem("本棚から出す（読んだ位置も消えます）")).toBeVisible();
   });
 
   test("本が 1 冊も登録されていないときは、最近開いたフォルダから始まる", async ({ main }) => {
     await expect(main.page.getByRole("list", { name: "本棚" })).toHaveCount(0);
-    await expect(main.page.getByRole("button", { name: "本", exact: true })).toHaveCount(0);
+    await expect(main.page.getByRole("button", { name: "本棚", exact: true })).toHaveCount(0);
   });
 
   test.describe("登録済みの本があるとき", () => {
@@ -116,26 +116,22 @@ test.describe("メインウィンドウの本棚", () => {
         expect(button.x + button.width).toBeLessThanOrEqual(col.x + col.width);
       };
       await expect(main.page.getByRole("list", { name: "本棚" })).toBeVisible();
-      await inColumn("本");
+      await inColumn("本棚");
       await inColumn("最近");
       expect(await header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
-      // フォルダを開いたときの見出し（本・最近・並び順）も同じ
+      // フォルダを開いたときの見出し（ファイル・本棚・最近・並び順）も同じ
       await main.openAuthorA();
-      await inColumn("本");
+      await inColumn("ファイル");
+      await inColumn("本棚");
       await inColumn("最近");
       expect(await header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
-      // 折り返して高くなった見出しの下に「最近」のポップオーバーが出て、ボタンを隠さない
+      // 「最近」を押すと、ファイル一覧の位置に最近開いたフォルダが出て、見出しのボタンは列に収まったまま
       await header.getByRole("button", { name: "最近", exact: true }).click();
-      const popover = main.page.getByRole("dialog", { name: "最近開いたフォルダ" });
-      await expect(popover).toBeVisible();
-      const headerBox = await header.boundingBox();
-      const popoverBox = await popover.boundingBox();
-      expect(headerBox && popoverBox).toBeTruthy();
-      if (headerBox && popoverBox) {
-        expect(popoverBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height);
-      }
+      await expect(column.locator(".file-list__recent")).toBeVisible();
+      await inColumn("ファイル");
+      await inColumn("最近");
     });
 
     test("お気に入りのフォルダを選ぶまではツリーの列を出さず、最小のウィンドウでも表紙が 2 冊以上横に並ぶ", async ({
@@ -184,22 +180,28 @@ test.describe("メインウィンドウの本棚", () => {
       await expect(shelf).toContainText("100 / 196");
     });
 
-    test("フォルダ表示中、本棚と「最近」は同時に出ない", async ({ main }) => {
+    test("フォルダ表示中、ファイル・本棚・最近はどれか 1 つだけを出し、押しているボタンで分かる", async ({
+      main,
+    }) => {
       await main.openAuthorA();
       const shelf = main.page.getByRole("list", { name: "本棚" });
-      const recent = main.page.getByRole("dialog", { name: "最近開いたフォルダ" });
-      const shelfButton = main.page.getByRole("button", { name: "本", exact: true });
-      const recentButton = main.page.getByRole("button", { name: "最近", exact: true });
+      const recent = main.page.locator(".file-list__recent");
+      const button = (name: string) => main.page.getByRole("button", { name, exact: true });
+      await expect(button("ファイル")).toHaveAttribute("aria-pressed", "true");
 
-      await shelfButton.click();
+      await button("本棚").click();
       await expect(shelf).toBeVisible();
-      await recentButton.click();
+      await expect(button("本棚")).toHaveAttribute("aria-pressed", "true");
+      await expect(button("ファイル")).toHaveAttribute("aria-pressed", "false");
+
+      await button("最近").click();
       await expect(recent).toBeVisible();
       await expect(shelf).toHaveCount(0);
-      await expect(main.file("a1.zip")).toBeVisible();
+      await expect(main.file("a1.zip")).toHaveCount(0);
 
-      await shelfButton.click();
-      await expect(shelf).toBeVisible();
+      await button("ファイル").click();
+      await expect(main.file("a1.zip")).toBeVisible();
+      await expect(shelf).toHaveCount(0);
       await expect(recent).toHaveCount(0);
     });
 
@@ -275,7 +277,7 @@ test.describe("メインウィンドウの本棚", () => {
       await expect(main.file("a1.zip")).toHaveCount(0);
       expect(await main.folderContents("/m/manga/作者B")).toContain("a1.zip");
 
-      await main.page.getByRole("button", { name: "本", exact: true }).click();
+      await main.page.getByRole("button", { name: "本棚", exact: true }).click();
       const moved = main.page
         .getByRole("list", { name: "本棚" })
         .getByRole("listitem")
@@ -300,7 +302,7 @@ test.describe("メインウィンドウの本棚", () => {
       await main.confirmTrash();
       await expect(main.file("a1.zip")).toHaveCount(0);
 
-      await main.page.getByRole("button", { name: "本", exact: true }).click();
+      await main.page.getByRole("button", { name: "本棚", exact: true }).click();
       const shelf = main.page.getByRole("list", { name: "本棚" });
       await expect(shelf.getByRole("listitem")).toHaveCount(2);
       await expect(shelf).not.toContainText("28 / 196");

@@ -8,6 +8,11 @@ import {
 import { isSameOrInside } from "../utils/paths";
 import { createCover } from "./coverSource";
 import { deleteCover } from "./covers";
+import {
+  moveReadingPosition,
+  removeReadingPositionsAt,
+  takeReadingPosition,
+} from "./readingPositions";
 import { getStore } from "./store";
 
 const BOOK_PREFIX = "favoriteBook:";
@@ -113,6 +118,9 @@ async function addBooks(paths: string[], withCovers: boolean): Promise<FavoriteB
       coverFailures: 0,
     };
     await store.set(BOOK_PREFIX + book.id, { path: book.path, addedAt: book.addedAt });
+    // 本棚に入れる前に読んでいた位置を引き継ぐ（本棚の外の位置は消す。同じ本の位置を 2 か所に持たない）
+    const remembered = await takeReadingPosition(path);
+    if (remembered !== null) await store.set(PROGRESS_PREFIX + book.id, remembered);
     result.push(book);
     added.push(book);
   }
@@ -293,6 +301,8 @@ export function restoreFavoriteBooks(removed: RemovedBooks): Promise<void> {
       if (registered.has(entry.path)) continue;
       await store.set(BOOK_PREFIX + entry.id, entry.registration);
       if (entry.progress !== null) await store.set(PROGRESS_PREFIX + entry.id, entry.progress);
+      // 外していたあいだに本棚の外の位置として覚えた分は捨てる（戻した本の位置を使う）
+      await takeReadingPosition(entry.path);
       registered.add(entry.path);
       restored += 1;
     }
@@ -300,12 +310,13 @@ export function restoreFavoriteBooks(removed: RemovedBooks): Promise<void> {
   });
 }
 
-/** paths それぞれのパス自身か、その下にある登録を外し、外した数を返す。 */
+/** paths それぞれのパス自身か、その下にある登録（と本棚の外の本の位置）を外し、外した登録の数を返す。 */
 export function removeFavoriteBooksAt(paths: string[]): Promise<number> {
   return serialized(() => removeBooksAt(paths));
 }
 
 async function removeBooksAt(paths: string[]): Promise<number> {
+  await removeReadingPositionsAt(paths);
   const targets = (await readAllBooks()).filter((b) =>
     paths.some((p) => isSameOrInside(p, b.path)),
   );
@@ -318,12 +329,14 @@ async function removeBooksAt(paths: string[]): Promise<number> {
   return new Set(targets.map((b) => b.path)).size;
 }
 
-/** 移動・名前変更した本の登録を新しいパスへ付け替える。登録が無ければ何もしない。 */
+/** 移動・名前変更した本の登録（と本棚の外の本の位置）を新しいパスへ付け替える。登録が無ければ位置だけを動かす。 */
 export function relocateFavoriteBook(oldPath: string, newPath: string): Promise<void> {
   return serialized(() => relocateBook(oldPath, newPath));
 }
 
 async function relocateBook(oldPath: string, newPath: string): Promise<void> {
+  // 本棚の外の本の位置も、ファイルと一緒に動かす
+  await moveReadingPosition(oldPath, newPath);
   const book = (await readBooks()).find((b) => b.path === oldPath);
   if (!book) return;
   // 行き先に別の本が登録されたまま（ファイルは見つからない状態）なら、動かした本が実体なので古い登録を外す。

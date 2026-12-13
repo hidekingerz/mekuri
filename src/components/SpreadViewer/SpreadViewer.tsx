@@ -131,6 +131,8 @@ export function SpreadViewer({
     srcs: [],
   });
   const [loadError, setLoadError] = useState<string | null>(null);
+  // 「再読み込み」で増やし、いまの組を読み直す合図にする
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const { viewMode, readingDirection, setViewMode, toggleReadingDirection } =
     useViewerSettings(defaultReadingDirection);
   const [pageAspect, setPageAspect] = useState<number | null>(null);
@@ -186,6 +188,7 @@ export function SpreadViewer({
   }, [groupIndex, groups.length, firstPage, positionLabel, onSpreadChange]);
 
   // Load images for the current group
+  // biome-ignore lint/correctness/useExhaustiveDependencies: loadAttempt の変化を合図に読み直す
   useEffect(() => {
     let cancelled = false;
     const pages = groupKey === "" ? [] : groupKey.split(",").map(Number);
@@ -204,7 +207,7 @@ export function SpreadViewer({
     return () => {
       cancelled = true;
     };
-  }, [getPageDataUrl, groupKey]);
+  }, [getPageDataUrl, groupKey, loadAttempt]);
 
   // 「前へ」「最後へ」で着いた組の最後のページ（それ以外の移動では null）
   const backAnchorRef = useRef<number | null>(null);
@@ -378,6 +381,7 @@ export function SpreadViewer({
   // いまの組のために読み込んだ画像だけを出す（読み込み中は空のまま）
   const srcs: (string | null)[] =
     loaded.groupKey === groupKey ? loaded.srcs : currentGroup.map(() => null);
+  const loading = loaded.groupKey !== groupKey && loadError === null && currentGroup.length > 0;
   const displayPages = isRtl ? [...currentGroup].reverse() : currentGroup;
   const displaySrcs = isRtl ? [...srcs].reverse() : srcs;
   const isPair = displayPages.length === 2;
@@ -406,15 +410,11 @@ export function SpreadViewer({
           )}
         </output>
       )}
-      {loadError && (
-        <div className="spread-viewer__error">
-          <p>画像を読み込めませんでした: {loadError}</p>
-        </div>
-      )}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: keyboard nav handled at window level */}
       <div
         className={`spread-viewer__pages${isPair ? " spread-viewer__pages--pair" : ""}`}
         ref={pagesRef}
+        aria-busy={loading}
         onClick={handlePagesClick}
         draggable={movePanel?.open ?? false}
         onDragStart={(e) => {
@@ -435,6 +435,24 @@ export function SpreadViewer({
             />
           </div>
         ))}
+        {/* 300ms たってから見えるようにする（CSS）。速く読み込めたときにちらつかないように */}
+        {loading && <span className="spread-viewer__spinner" aria-hidden="true" />}
+        {loadError && (
+          <div className="spread-viewer__error" role="alert">
+            <p>画像を読み込めませんでした: {loadError}</p>
+            <button
+              type="button"
+              className="spread-viewer__retry"
+              onClick={(e) => {
+                // ページ領域のクリック（ページ送り）にしない
+                e.stopPropagation();
+                setLoadAttempt((n) => n + 1);
+              }}
+            >
+              再読み込み
+            </button>
+          </div>
+        )}
       </div>
       <div className="spread-viewer__footer">
         {/* biome-ignore lint/a11y/useKeyWithClickEvents: keyboard page navigation is handled at window level */}

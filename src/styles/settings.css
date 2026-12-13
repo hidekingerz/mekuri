@@ -10,6 +10,40 @@ body {
 }
 
 /* 保存値を修復したことの知らせ。目立たせすぎない */
+/* 保存に失敗したときの知らせ */
+.settings__error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 8px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.settings__error span {
+  flex: 1;
+}
+
+.settings__error-close {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 14px;
+  padding: 0 2px;
+  line-height: 1;
+}
+
+.settings__error-close:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
 .settings__notice {
   display: block;
   margin-bottom: 16px;

@@ -8,6 +8,7 @@ import {
   removeFavoriteBook,
   saveBookProgress,
 } from "../api/favoriteBooks";
+import { findReadingPosition, saveReadingPosition } from "../api/readingPositions";
 import type { BookProgress, FavoriteBook } from "../utils/favoriteBooks";
 import { useBookProgress } from "./useBookProgress";
 
@@ -18,6 +19,14 @@ vi.mock("../api/favoriteBooks", () => ({
   removeFavoriteBook: vi.fn(),
   saveBookProgress: vi.fn(),
 }));
+
+vi.mock("../api/readingPositions", () => ({
+  findReadingPosition: vi.fn(),
+  saveReadingPosition: vi.fn(),
+}));
+
+const mockedFindPosition = vi.mocked(findReadingPosition);
+const mockedSavePosition = vi.mocked(saveReadingPosition);
 
 const mockedFind = vi.mocked(findFavoriteBook);
 const mockedSave = vi.mocked(saveBookProgress);
@@ -33,6 +42,8 @@ let notifyChanged: () => void = () => {};
 
 beforeEach(() => {
   mockedSave.mockResolvedValue();
+  mockedFindPosition.mockResolvedValue(null);
+  mockedSavePosition.mockResolvedValue();
   mockedRemove.mockResolvedValue({ entries: [] });
   mockedListen.mockImplementation(async (listener) => {
     notifyChanged = listener;
@@ -95,12 +106,45 @@ describe("useBookProgress", () => {
     );
   });
 
-  it("does not save for a book that is not registered", async () => {
+  it("remembers the position of a book that is not on the bookshelf, outside the bookshelf", async () => {
     mockedFind.mockResolvedValue(null);
     const { result } = await renderReady();
     act(() => result.current.recordView(VIEW));
     await flush();
     expect(mockedSave).not.toHaveBeenCalled();
+    expect(mockedSavePosition).toHaveBeenCalledWith(
+      PATH,
+      expect.objectContaining({ position: { page: 27, pageCount: 196, entry: null } }),
+    );
+  });
+
+  it("returns the remembered position of a book that is not on the bookshelf", async () => {
+    const remembered: BookProgress = {
+      position: { page: 40, pageCount: 196, entry: null },
+      finished: false,
+      readAt: 5,
+    };
+    mockedFind.mockResolvedValue(null);
+    mockedFindPosition.mockResolvedValue(remembered);
+    const { result } = await renderReady();
+    expect(result.current.book).toBeNull();
+    expect(result.current.progress).toEqual(remembered);
+    expect(mockedFindPosition).toHaveBeenCalledWith(PATH);
+  });
+
+  it("opens from the cover when the remembered position cannot be read", async () => {
+    mockedFind.mockResolvedValue(null);
+    mockedFindPosition.mockRejectedValue(new Error("boom"));
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { result } = await renderReady();
+    expect(result.current.progress).toBeNull();
+    errors.mockRestore();
+  });
+
+  it("does not look outside the bookshelf for a book on the bookshelf", async () => {
+    mockedFind.mockResolvedValue({ book: BOOK, progress: null });
+    await renderReady();
+    expect(mockedFindPosition).not.toHaveBeenCalled();
   });
 
   it("does not clear the finished mark when a finished book opens on the cover", async () => {

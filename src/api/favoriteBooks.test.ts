@@ -582,3 +582,42 @@ describe("undoing a removal", () => {
     expect(emit).not.toHaveBeenCalled();
   });
 });
+
+describe("reading positions of books that are not on the bookshelf", () => {
+  const remembered = (path: string) => store.get(`readingPosition:${path}`);
+
+  it("takes over the remembered position when the book goes onto the bookshelf", async () => {
+    store.set("readingPosition:/b/a.zip", prog(12));
+    const a = await addFavoriteBook("/b/a.zip");
+    expect((await findFavoriteBook("/b/a.zip"))?.progress).toEqual(prog(12));
+    expect(store.get(`bookProgress:${a.id}`)).toEqual(prog(12));
+    expect(remembered("/b/a.zip")).toBeUndefined();
+  });
+
+  it("moves the remembered position with a file that is not on the bookshelf", async () => {
+    store.set("readingPosition:/b/a.zip", prog(12));
+    await relocateFavoriteBook("/b/a.zip", "/c/a.zip");
+    expect(remembered("/b/a.zip")).toBeUndefined();
+    expect(remembered("/c/a.zip")).toEqual(prog(12));
+  });
+
+  it("forgets the remembered positions of trashed files and folders", async () => {
+    store.set("readingPosition:/b/a.zip", prog(1));
+    store.set("readingPosition:/c/sub/x.zip", prog(2));
+    store.set("readingPosition:/d/y.zip", prog(3));
+    await removeFavoriteBooksAt(["/b/a.zip", "/c"]);
+    expect(remembered("/b/a.zip")).toBeUndefined();
+    expect(remembered("/c/sub/x.zip")).toBeUndefined();
+    expect(remembered("/d/y.zip")).toEqual(prog(3));
+  });
+
+  it("drops a position remembered meanwhile when a removed book is brought back", async () => {
+    const a = await addFavoriteBook("/b/a.zip");
+    await saveBookProgress(a.id, prog(7));
+    const removed = await removeFavoriteBook(a.id);
+    store.set("readingPosition:/b/a.zip", prog(9));
+    await restoreFavoriteBooks(removed);
+    expect((await findFavoriteBook("/b/a.zip"))?.progress).toEqual(prog(7));
+    expect(remembered("/b/a.zip")).toBeUndefined();
+  });
+});

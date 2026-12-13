@@ -527,6 +527,13 @@ test.describe("ネストを読んでいる途中で PDF へ移って戻るとき
     await expect(viewer.notice()).toBeVisible();
     await expect.poll(() => viewer.title()).toBe("v4.pdf - mekuri");
     const imagesBefore = (await viewer.calls("get_archive_image")).length;
+    // 読んだ中身を覚えていると、戻ったときに選択の画面を飛ばして開く（FR-V21）。
+    // 選択の画面を出すため、覚えた位置を消してから戻る
+    await viewer.page.evaluate(() => {
+      delete (window as unknown as { __MOCK_STORE__: Record<string, unknown> }).__MOCK_STORE__[
+        "readingPosition:/lib/v2.zip"
+      ];
+    });
     await viewer.page.keyboard.press("Alt+ArrowUp");
     await expect(viewer.nestedItems()).toHaveCount(2);
     await viewer.page.waitForTimeout(300);

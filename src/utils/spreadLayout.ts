@@ -122,3 +122,14 @@ export function computeFitPageCount(
 export function isWidePage(aspect: number): boolean {
   return Number.isFinite(aspect) && aspect > 1;
 }
+
+/**
+ * 表示している組の位置を、ページ単位で示す（「2–3 / 10」、1 ページなら「1 / 10」）。
+ * 本棚と続きの知らせもページ単位なので、見開きの番号ではなくページでそろえる
+ */
+export function pageRangeLabel(group: readonly number[], pageCount: number): string {
+  if (group.length === 0) return `0 / ${pageCount}`;
+  const first = Math.min(...group) + 1;
+  const last = Math.max(...group) + 1;
+  return first === last ? `${first} / ${pageCount}` : `${first}–${last} / ${pageCount}`;
+}

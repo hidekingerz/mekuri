@@ -20,6 +20,7 @@ import {
   currentPageFromGroup,
   groupIndexForPage,
   isWidePage,
+  pageRangeLabel,
 } from "../../utils/spreadLayout";
 import {
   groupIndexFromRatio,
@@ -56,8 +57,13 @@ type SpreadViewerProps = {
   pageCount: number;
   pageNames: string[];
   getPageDataUrl: (pageIndex: number) => Promise<string>;
-  /** 表示する組が変わったとき。firstPage は組の中で最も前のページ index */
-  onSpreadChange?: (spreadIndex: number, totalSpreads: number, firstPage: number) => void;
+  /** 表示する組が変わったとき。firstPage は組の中で最も前のページ index、label はページ単位の位置（「2–3 / 10」） */
+  onSpreadChange?: (
+    spreadIndex: number,
+    totalSpreads: number,
+    firstPage: number,
+    label: string,
+  ) => void;
   onBack?: () => void;
   defaultReadingDirection?: ReadingDirection;
   /** マウント時に開くページ index（移動後の位置復帰用） */
@@ -174,9 +180,10 @@ export function SpreadViewer({
   }));
 
   // Notify parent of group change
+  const positionLabel = pageRangeLabel(currentGroup, pageCount);
   useEffect(() => {
-    onSpreadChange?.(groupIndex, groups.length, firstPage);
-  }, [groupIndex, groups.length, firstPage, onSpreadChange]);
+    onSpreadChange?.(groupIndex, groups.length, firstPage, positionLabel);
+  }, [groupIndex, groups.length, firstPage, positionLabel, onSpreadChange]);
 
   // Load images for the current group
   useEffect(() => {
@@ -437,8 +444,9 @@ export function SpreadViewer({
           role="progressbar"
           aria-label="読み進めた位置"
           aria-valuemin={1}
-          aria-valuemax={groups.length}
-          aria-valuenow={groupIndex + 1}
+          aria-valuemax={pageCount}
+          aria-valuenow={firstPage + 1}
+          aria-valuetext={`${positionLabel} ページ`}
         >
           <div
             className="spread-viewer__progress-fill"
@@ -480,9 +488,7 @@ export function SpreadViewer({
             >
               ←
             </button>
-            <span className="spread-viewer__info">
-              {groupIndex + 1} / {groups.length}
-            </span>
+            <span className="spread-viewer__info">{positionLabel}</span>
             <button
               type="button"
               disabled={isRtl ? isFirst : isLast}

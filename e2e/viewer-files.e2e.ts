@@ -10,8 +10,8 @@ test.describe("前後のファイルへの移動", () => {
     await viewer.page.keyboard.press("Space");
     await viewer.page.keyboard.press("Alt+ArrowDown");
     await expect.poll(() => viewer.currentFile()).toBe("v3.zip");
-    await expect(viewer.position()).toHaveText("1 / 6");
-    await expect.poll(() => viewer.title()).toBe("v3.zip [1/6] - mekuri");
+    await expect(viewer.position()).toHaveText("1 / 10");
+    await expect.poll(() => viewer.title()).toBe("v3.zip [1/10] - mekuri");
 
     await viewer.page.keyboard.press("Alt+ArrowUp");
     await expect.poll(() => viewer.currentFile()).toBe("v2.zip");
@@ -150,7 +150,7 @@ test.describe("ビューワーからゴミ箱へ", () => {
     await viewer.confirmTrash();
     await expect.poll(() => viewer.currentFile()).toBe("v3.zip");
     expect(await viewer.calls("trash_file")).toEqual([{ path: "/lib/v2.zip" }]);
-    await expect.poll(() => viewer.title()).toBe("v3.zip [1/6] - mekuri");
+    await expect.poll(() => viewer.title()).toBe("v3.zip [1/10] - mekuri");
 
     await viewer.page.keyboard.press("Delete");
     await viewer.confirmTrash();
@@ -202,7 +202,7 @@ test.describe("ファイルの移動パネル", () => {
     await expect
       .poll(() => viewer.calls("move_file"))
       .toEqual([{ src: "/lib/v2.zip", destDir: "/lib/sub" }]);
-    await expect(viewer.position()).toHaveText("3 / 6");
+    await expect(viewer.position()).toHaveText("4–5 / 10");
     await viewer.page.keyboard.press("Alt+ArrowUp");
     await expect.poll(() => viewer.currentFile()).toBe("s1.zip");
   });
@@ -220,12 +220,12 @@ test.describe("ネストしたアーカイブ", () => {
   test("選択の画面が出て、選ぶと閲覧でき、一覧へ戻れる", async ({ viewer }) => {
     await expect(viewer.nestedItems()).toHaveText(["第1話.zip", "第2話.zip"]);
     await viewer.nestedItems().nth(1).click();
-    await expect(viewer.position()).toHaveText("1 / 6");
+    await expect(viewer.position()).toHaveText("1 / 10");
     expect(await viewer.calls("extract_nested_archive")).toEqual([
       { parentPath: "/lib/v2.zip", nestedName: "inner/第2話.zip" },
     ]);
     await viewer.page.keyboard.press("Space");
-    await expect.poll(() => viewer.title()).toBe("v2.zip [2/6] - mekuri");
+    await expect.poll(() => viewer.title()).toBe("v2.zip [2–3/10] - mekuri");
 
     await viewer.button("アーカイブ一覧に戻る").click();
     await expect(viewer.nestedItems()).toHaveCount(2);
@@ -241,7 +241,7 @@ test.describe("ネストしたアーカイブ", () => {
     await viewer.button("アーカイブ一覧に戻る").click();
     await expect(viewer.nestedItems()).toHaveCount(2);
     await viewer.nestedItems().nth(1).click();
-    await expect(viewer.position()).toHaveText("1 / 6");
+    await expect(viewer.position()).toHaveText("1 / 10");
   });
 });
 
@@ -265,7 +265,7 @@ test.describe("開けないファイル", () => {
 
     await viewer.button("次のファイル").click();
     await expect.poll(() => viewer.currentFile()).toBe("v3.zip");
-    await expect(viewer.position()).toHaveText("1 / 6");
+    await expect(viewer.position()).toHaveText("1 / 10");
     await viewer.page.keyboard.press("Alt+ArrowUp");
     await expect(viewer.notice()).toBeVisible();
     await viewer.button("前のファイル").click();
@@ -283,7 +283,7 @@ test.describe("開けないファイル", () => {
     await viewer.confirmTrash();
     await expect.poll(() => viewer.calls("trash_file")).toEqual([{ path: "/lib/v2.zip" }]);
     await expect.poll(() => viewer.currentFile()).toBe("v3.zip");
-    await expect(viewer.position()).toHaveText("1 / 6");
+    await expect(viewer.position()).toHaveText("1 / 10");
     await expect(viewer.dialog()).toHaveCount(0);
   });
 });
@@ -399,12 +399,12 @@ test.describe("ネストの展開に時間がかかるとき", () => {
     await viewer.nestedItems().nth(1).click();
     await viewer.page.keyboard.press("Alt+ArrowDown");
     await expect.poll(() => viewer.currentFile()).toBe("v3.zip");
-    await expect(viewer.position()).toHaveText("1 / 6");
+    await expect(viewer.position()).toHaveText("1 / 10");
     // 展開が終わるのを待っても、v3.zip のまま
     await viewer.page.waitForTimeout(900);
-    await expect(viewer.position()).toHaveText("1 / 6");
+    await expect(viewer.position()).toHaveText("1 / 10");
     expect(await viewer.imageSource()).toBe("/lib/v3.zip");
-    expect(await viewer.title()).toBe("v3.zip [1/6] - mekuri");
+    expect(await viewer.title()).toBe("v3.zip [1/10] - mekuri");
   });
 });
 
@@ -420,7 +420,7 @@ test.describe("開けないファイルへ移ってきたとき", () => {
 
   test("タイトルに前のファイルのページ数を付けない", async ({ viewer }) => {
     await viewer.page.keyboard.press("Alt+ArrowDown");
-    await expect.poll(() => viewer.title()).toBe("v3.zip [1/6] - mekuri");
+    await expect.poll(() => viewer.title()).toBe("v3.zip [1/10] - mekuri");
     await viewer.page.keyboard.press("Alt+ArrowUp");
     await expect(viewer.notice()).toBeVisible();
     await viewer.page.waitForTimeout(300);
@@ -481,7 +481,7 @@ test.describe("ネストしたアーカイブ（選択の画面と、展開し�
   test("一覧へ戻ると、タイトルからページ数が消える", async ({ viewer }) => {
     await viewer.nestedItems().nth(1).click();
     await viewer.page.keyboard.press("Space");
-    await expect.poll(() => viewer.title()).toBe("v2.zip [2/6] - mekuri");
+    await expect.poll(() => viewer.title()).toBe("v2.zip [2–3/10] - mekuri");
     await viewer.button("アーカイブ一覧に戻る").click();
     await expect(viewer.nestedItems()).toHaveCount(2);
     await expect.poll(() => viewer.title()).toBe("v2.zip - mekuri");
@@ -521,7 +521,7 @@ test.describe("ネストを読んでいる途中で PDF へ移って戻るとき
   test("選択の画面のタイトルに、前に読んでいたページ数を付けない", async ({ viewer }) => {
     await viewer.nestedItems().nth(1).click();
     await viewer.page.keyboard.press("Space");
-    await expect.poll(() => viewer.title()).toBe("v2.zip [2/6] - mekuri");
+    await expect.poll(() => viewer.title()).toBe("v2.zip [2–3/10] - mekuri");
     // モックでは PDF は開けないファイルとして表示される
     await viewer.page.keyboard.press("Alt+ArrowDown");
     await expect(viewer.notice()).toBeVisible();
@@ -589,7 +589,7 @@ test.describe("ゴミ箱への移動の途中で、別のファイルへ移っ�
     await expect.poll(() => viewer.folderContents("/lib")).not.toContain("v2.zip");
     await viewer.page.waitForTimeout(300);
     expect(await viewer.currentFile()).toBe("v1.zip");
-    expect(await viewer.title()).toBe("v1.zip [1/6] - mekuri");
+    expect(await viewer.title()).toBe("v1.zip [1/10] - mekuri");
   });
 });
 
@@ -808,7 +808,7 @@ test.describe("中のアーカイブが 1 つだけのアーカイブ", () => {
     test.use({ mockOptions: { ...base, nested: { "/lib/v2.zip": ["inner/第1話.zip"] } } });
 
     test("選択の画面を出さずに、中のアーカイブをそのまま開く", async ({ viewer }) => {
-      await expect(viewer.position()).toHaveText("1 / 6");
+      await expect(viewer.position()).toHaveText("1 / 10");
       await expect(viewer.nestedItems()).toHaveCount(0);
       expect(await viewer.calls("extract_nested_archive")).toEqual([
         { parentPath: "/lib/v2.zip", nestedName: "inner/第1話.zip" },
@@ -816,7 +816,7 @@ test.describe("中のアーカイブが 1 つだけのアーカイブ", () => {
       expect(await viewer.imageSource()).toBe("/lib/v2.zip!/inner/第1話.zip");
       // 戻る先の一覧が無いので、戻るボタンも出さない
       await expect(viewer.button("アーカイブ一覧に戻る")).toHaveCount(0);
-      await expect.poll(() => viewer.title()).toBe("v2.zip [1/6] - mekuri");
+      await expect.poll(() => viewer.title()).toBe("v2.zip [1/10] - mekuri");
     });
 
     test("前後のファイルへ移れて、戻ってきてもそのまま開く", async ({ viewer }) => {
@@ -824,7 +824,7 @@ test.describe("中のアーカイブが 1 つだけのアーカイブ", () => {
       await expect.poll(() => viewer.currentFile()).toBe("v3.zip");
       await viewer.page.keyboard.press("Alt+ArrowUp");
       await expect.poll(() => viewer.currentFile()).toBe("v2.zip");
-      await expect(viewer.position()).toHaveText("1 / 6");
+      await expect(viewer.position()).toHaveText("1 / 10");
       await expect(viewer.nestedItems()).toHaveCount(0);
     });
 
@@ -855,7 +855,7 @@ test.describe("中のアーカイブが 1 つだけのアーカイブ", () => {
       await expect(viewer.button("アーカイブ一覧に戻る")).toHaveCount(0);
       await viewer.page.keyboard.press("Alt+ArrowDown");
       await expect.poll(() => viewer.currentFile()).toBe("v3.zip");
-      await expect(viewer.position()).toHaveText("1 / 6");
+      await expect(viewer.position()).toHaveText("1 / 10");
     });
   });
 
@@ -902,7 +902,7 @@ test.describe("本の端で、前後のファイルへ案内する", () => {
 
   test("最後の見開きで次へ送ると次のファイルを案内し、もう一度送ると開く", async ({ viewer }) => {
     await viewer.page.keyboard.press("End");
-    await expect(viewer.position()).toHaveText("6 / 6");
+    await expect(viewer.position()).toHaveText("10 / 10");
     await viewer.page.keyboard.press("Space");
     await expect(edgeNotice(viewer)).toContainText("最後のページです");
     await expect(edgeNotice(viewer)).toContainText("次: v3.zip");
@@ -937,7 +937,7 @@ test.describe("本の端で、前後のファイルへ案内する", () => {
     await viewer.page.keyboard.press("ArrowRight");
     await expect(edgeNotice(viewer)).toHaveCount(0);
     await viewer.page.keyboard.press("ArrowLeft");
-    await expect(viewer.position()).toHaveText("6 / 6");
+    await expect(viewer.position()).toHaveText("10 / 10");
     await viewer.page.keyboard.press("ArrowLeft");
     await expect(edgeNotice(viewer)).toBeVisible();
     expect(await viewer.currentFile()).toBe("v2.zip");

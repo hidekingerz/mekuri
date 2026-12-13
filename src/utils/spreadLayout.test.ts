@@ -6,6 +6,7 @@ import {
   groupIndexForPage,
   isViewMode,
   isWidePage,
+  pageRangeLabel,
 } from "./spreadLayout";
 
 describe("buildPageGroups (single)", () => {
@@ -228,5 +229,20 @@ describe("isViewMode", () => {
     for (const value of ["bogus", "SPREAD", "fit ", "", 3, null, undefined, ["spread"]]) {
       expect(isViewMode(value)).toBe(false);
     }
+  });
+});
+
+describe("pageRangeLabel", () => {
+  it("shows a single page as its number out of the page count", () => {
+    expect(pageRangeLabel([0], 10)).toBe("1 / 10");
+  });
+
+  it("shows several pages as the first and last numbers, whatever order they come in", () => {
+    expect(pageRangeLabel([1, 2], 10)).toBe("2–3 / 10");
+    expect(pageRangeLabel([5, 3, 4], 10)).toBe("4–6 / 10");
+  });
+
+  it("shows nothing but the count for an empty group", () => {
+    expect(pageRangeLabel([], 10)).toBe("0 / 10");
   });
 });

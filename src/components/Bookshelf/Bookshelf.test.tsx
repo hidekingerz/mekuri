@@ -252,13 +252,13 @@ describe("Bookshelf", () => {
     const user = renderShelf([inProgress, missing]);
 
     fireEvent.contextMenu(book("海辺の工房"));
-    expect(screen.queryByRole("button", { name: "場所を選び直す" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: REMOVE_ONE }));
+    expect(screen.queryByRole("menuitem", { name: "場所を選び直す" })).toBeNull();
+    await user.click(screen.getByRole("menuitem", { name: REMOVE_ONE }));
     expect(onRemove).toHaveBeenCalledExactlyOnceWith(["id-海辺の工房"]);
-    expect(screen.queryByRole("button", { name: REMOVE_ONE })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: REMOVE_ONE })).toBeNull();
 
     fireEvent.contextMenu(book("古い設計メモ"));
-    await user.click(screen.getByRole("button", { name: "場所を選び直す" }));
+    await user.click(screen.getByRole("menuitem", { name: "場所を選び直す" }));
     expect(onRelocate).toHaveBeenCalledWith(missing);
   });
 
@@ -270,9 +270,9 @@ describe("Bookshelf", () => {
     await user.keyboard("{/Meta}");
 
     fireEvent.contextMenu(book("古い設計メモ"));
-    expect(screen.queryByRole("button", { name: "場所を選び直す" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "場所を選び直す" })).toBeNull();
     await user.click(
-      screen.getByRole("button", { name: "2 冊を本棚から出す（読んだ位置も消えます）" }),
+      screen.getByRole("menuitem", { name: "2 冊を本棚から出す（読んだ位置も消えます）" }),
     );
     expect(onRemove).toHaveBeenCalledExactlyOnceWith(["id-海辺の工房", "id-古い設計メモ"]);
   });
@@ -286,8 +286,8 @@ describe("Bookshelf", () => {
 
     fireEvent.contextMenu(book("古い設計メモ"));
     expect(selectedNames()).toEqual(["古い設計メモ"]);
-    expect(screen.getByRole("button", { name: "場所を選び直す" })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: REMOVE_ONE }));
+    expect(screen.getByRole("menuitem", { name: "場所を選び直す" })).toBeTruthy();
+    await user.click(screen.getByRole("menuitem", { name: REMOVE_ONE }));
     expect(onRemove).toHaveBeenCalledExactlyOnceWith(["id-古い設計メモ"]);
   });
 

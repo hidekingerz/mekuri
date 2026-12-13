@@ -4,6 +4,7 @@ import type { ShelfItem } from "../../hooks/useFavoriteBooks";
 import { useFileSelection } from "../../hooks/useFileSelection";
 import { bookTitle, type ShelfStatus, shelfStatus } from "../../utils/favoriteBooks";
 import { isListKeySource, moveListIndex } from "../../utils/listKeyboard";
+import { ContextMenu, ContextMenuItem } from "../ContextMenu/ContextMenu";
 
 type BookshelfProps = {
   items: ShelfItem[];
@@ -44,7 +45,8 @@ function progressPercent(status: ShelfStatus): number | null {
  * 選び方と開き方はファイル一覧と同じ（クリックで選ぶ、⌘ / Ctrl で足し引き、Shift で範囲、ダブルクリックか Enter で開く）
  */
 export function Bookshelf({ items, onOpen, onRemove, onRelocate }: BookshelfProps) {
-  const { contextMenu, openContextMenu, closeContextMenu } = useContextMenu();
+  const { contextMenu, openContextMenu, openContextMenuFromKey, closeContextMenu } =
+    useContextMenu();
   const { selected, toggle, selectRange, selectOnly, selectAll, clear, retain } =
     useFileSelection();
   // キーボード操作の現在位置（最後にクリックまたは矢印で選んだ本）
@@ -203,6 +205,11 @@ export function Bookshelf({ items, onOpen, onRemove, onRelocate }: BookshelfProp
                   setCursorId(book.id);
                   openContextMenu(e, book.id);
                 }}
+                onKeyDown={(e) => {
+                  if (!openContextMenuFromKey(e, book.id)) return;
+                  if (!isSelected) selectOnly(book.id);
+                  setCursorId(book.id);
+                }}
               >
                 <span className="bookshelf__cover">
                   {cover && !brokenCovers.has(cover) ? (
@@ -232,30 +239,31 @@ export function Bookshelf({ items, onOpen, onRemove, onRelocate }: BookshelfProp
         })}
       </ul>
       {contextMenu && menuTargets.length > 0 && (
-        <div className="context-menu" style={{ left: contextMenu.x, top: contextMenu.y }}>
-          <button
-            type="button"
-            className="context-menu__item"
-            onClick={() => {
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          anchor={contextMenu.anchor}
+          onClose={closeContextMenu}
+        >
+          <ContextMenuItem
+            onSelect={() => {
               closeContextMenu();
               onRemove(menuTargets.map((item) => item.book.id));
             }}
           >
             {menuTargets.length > 1 ? `${menuTargets.length} 冊を${REMOVE_LABEL}` : REMOVE_LABEL}
-          </button>
+          </ContextMenuItem>
           {relocateTarget && (
-            <button
-              type="button"
-              className="context-menu__item"
-              onClick={() => {
+            <ContextMenuItem
+              onSelect={() => {
                 closeContextMenu();
                 onRelocate(relocateTarget);
               }}
             >
               場所を選び直す
-            </button>
+            </ContextMenuItem>
           )}
-        </div>
+        </ContextMenu>
       )}
     </div>
   );

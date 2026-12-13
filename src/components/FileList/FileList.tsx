@@ -20,6 +20,7 @@ import type { ResolvedRecentFolder } from "../../utils/recentFolders";
 import { favoriteBooksLine } from "../../utils/trashConfirm";
 import { isMacUserAgent, isTrashShortcut } from "../../utils/trashShortcut";
 import { Bookshelf } from "../Bookshelf/Bookshelf";
+import { ContextMenu, ContextMenuItem } from "../ContextMenu/ContextMenu";
 import { ArchiveIcon, FolderIcon, PdfIcon } from "../Icons/Icons";
 import { RecentFolderList } from "../RecentFolders/RecentFolderList";
 
@@ -85,7 +86,8 @@ export function FileList({
   const [loadedPath, setLoadedPath] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { contextMenu, openContextMenu, closeContextMenu } = useContextMenu();
+  const { contextMenu, openContextMenu, openContextMenuFromKey, closeContextMenu } =
+    useContextMenu();
   const { selected, toggle, selectRange, selectOnly, clear, retain } = useFileSelection();
   const { confirm: confirmTrash, dialog: trashDialog } = useTrashConfirm();
   // キーボード操作の現在位置（最後にクリックまたは矢印で選んだ項目）
@@ -355,6 +357,11 @@ export function FileList({
         setCursorPath(file.path);
         openContextMenu(e, file.path);
       }}
+      onKeyDown={(e) => {
+        if (!openContextMenuFromKey(e, file.path)) return;
+        if (!selected.has(file.path)) selectOnly(file.path);
+        setCursorPath(file.path);
+      }}
       title={file.path}
       draggable
       onDragStart={(e) => {
@@ -377,22 +384,23 @@ export function FileList({
 
   const renderContextMenu = () =>
     contextMenu && (
-      <div className="context-menu" style={{ left: contextMenu.x, top: contextMenu.y }}>
+      <ContextMenu
+        x={contextMenu.x}
+        y={contextMenu.y}
+        anchor={contextMenu.anchor}
+        onClose={closeContextMenu}
+      >
         {onToggleFavoriteBooks && (
-          <button type="button" className="context-menu__item" onClick={handleToggleFavoriteBooks}>
+          <ContextMenuItem onSelect={handleToggleFavoriteBooks}>
             {contextTargets.every((p) => favoriteBookPaths.has(p))
               ? "本棚から出す（読んだ位置も消えます）"
               : "本棚に入れる"}
-          </button>
+          </ContextMenuItem>
         )}
-        <button
-          type="button"
-          className="context-menu__item context-menu__item--danger"
-          onClick={handleTrashFromMenu}
-        >
+        <ContextMenuItem danger onSelect={handleTrashFromMenu}>
           {contextTargets.length > 1 ? `${contextTargets.length} 件をゴミ箱に移動` : "ゴミ箱に移動"}
-        </button>
-      </div>
+        </ContextMenuItem>
+      </ContextMenu>
     );
 
   const selectRecent = (entry: ResolvedRecentFolder) => {

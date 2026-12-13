@@ -58,6 +58,8 @@ src/                    # フロントエンド (React/TypeScript)
     FileList/           #   アーカイブファイル一覧
     RecentFolders/      #   最近開いたフォルダの一覧
     SpreadViewer/       #   見開きビューワーUI
+    ContextMenu/        #   メインウィンドウの右クリックメニュー（キーボードでも使える）
+    NestedSelector/     #   ビューワーのネストしたアーカイブの選択画面
     Settings/           #   設定ウィンドウ（ビューワーのキー割り当て・ホイールの間隔）
     UndoNotice/         #   元に戻せる操作の知らせ
     UpdateBanner/       #   アップデート状態バナー

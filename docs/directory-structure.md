@@ -33,6 +33,10 @@ mekuri/
 │   │   │   └── RecentFolderList.tsx
 │   │   ├── ConfirmDialog/         #     確認ダイアログ
 │   │   │   └── ConfirmDialog.tsx
+│   │   ├── ContextMenu/           #     メインウィンドウの右クリックメニュー（キーボードでも使える）
+│   │   │   └── ContextMenu.tsx
+│   │   ├── NestedSelector/        #     ビューワーのネストしたアーカイブの選択画面
+│   │   │   └── NestedSelector.tsx
 │   │   ├── SubfolderPanel/        #     ビューワーの移動先フォルダのパネル
 │   │   │   └── SubfolderPanel.tsx
 │   │   ├── SpreadViewer/          #     見開きビューワー

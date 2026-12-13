@@ -16,6 +16,7 @@ import {
   setNodeOpen,
 } from "../../utils/folderTree";
 import { moveListIndex } from "../../utils/listKeyboard";
+import { ContextMenu, ContextMenuItem, ContextMenuSeparator } from "../ContextMenu/ContextMenu";
 import { FolderIcon } from "../Icons/Icons";
 import { TreeNode } from "./TreeNode";
 
@@ -63,7 +64,8 @@ export function FolderTree({
   const [rootLoadId, setRootLoadId] = useState(0);
   // 展開を終えたあとに、見える位置までスクロールする項目
   const [scrollToPath, setScrollToPath] = useState<string | null>(null);
-  const { contextMenu, openContextMenu, closeContextMenu } = useContextMenu();
+  const { contextMenu, openContextMenu, openContextMenuFromKey, closeContextMenu } =
+    useContextMenu();
   // いまのツリー。読み込みを待ったあとの処理は、待つ前のツリーではなくこれを見る
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
@@ -372,6 +374,7 @@ export function FolderTree({
             onToggle={toggleNode}
             onSelect={onFolderSelect}
             onContextMenu={openContextMenu}
+            onContextMenuKey={openContextMenuFromKey}
             onFileDrop={onFileDrop}
           />
         ))}
@@ -379,19 +382,18 @@ export function FolderTree({
 
       {/* メニューはツリー（role="tree"）の外に置く。中に置くと、ツリーの子として許されない要素になる */}
       {contextMenu && (
-        <div className="context-menu" style={{ left: contextMenu.x, top: contextMenu.y }}>
-          <button type="button" className="context-menu__item" onClick={handleAddFavorite}>
-            お気に入りに追加
-          </button>
-          <hr className="context-menu__separator" />
-          <button
-            type="button"
-            className="context-menu__item context-menu__item--danger"
-            onClick={handleTrashFolder}
-          >
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          anchor={contextMenu.anchor}
+          onClose={closeContextMenu}
+        >
+          <ContextMenuItem onSelect={handleAddFavorite}>お気に入りに追加</ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem danger onSelect={handleTrashFolder}>
             ゴミ箱に移動
-          </button>
-        </div>
+          </ContextMenuItem>
+        </ContextMenu>
       )}
     </>
   );

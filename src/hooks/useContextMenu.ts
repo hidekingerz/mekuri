@@ -4,15 +4,40 @@ type ContextMenuState = {
   x: number;
   y: number;
   path: string;
+  /** メニューを開いた項目。Esc で閉じたときに、ここへフォーカスを戻す */
+  anchor: HTMLElement | null;
 };
+
+/** メニューを開くキー（メニューキー、Shift+F10）か */
+export function isContextMenuKey(e: { key: string; shiftKey: boolean }): boolean {
+  return e.key === "ContextMenu" || (e.shiftKey && e.key === "F10");
+}
 
 export function useContextMenu() {
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
 
   const openContextMenu = useCallback((e: React.MouseEvent, path: string) => {
     e.preventDefault();
-    setContextMenu({ x: e.clientX, y: e.clientY, path });
+    const anchor = e.currentTarget instanceof HTMLElement ? e.currentTarget : null;
+    setContextMenu({ x: e.clientX, y: e.clientY, path, anchor });
   }, []);
+
+  /**
+   * キー（メニューキー、Shift+F10）で、その項目の位置にメニューを開く。開いたら true
+   * （ほかのキーなら何もせず false）
+   */
+  const openContextMenuFromKey = useCallback(
+    (e: React.KeyboardEvent<HTMLElement>, path: string): boolean => {
+      if (!isContextMenuKey(e)) return false;
+      e.preventDefault();
+      e.stopPropagation();
+      const anchor = e.currentTarget;
+      const rect = anchor.getBoundingClientRect();
+      setContextMenu({ x: rect.left + 16, y: rect.bottom, path, anchor });
+      return true;
+    },
+    [],
+  );
 
   const closeContextMenu = useCallback(() => {
     setContextMenu(null);
@@ -38,5 +63,5 @@ export function useContextMenu() {
     };
   }, [contextMenu, closeContextMenu]);
 
-  return { contextMenu, openContextMenu, closeContextMenu };
+  return { contextMenu, openContextMenu, openContextMenuFromKey, closeContextMenu };
 }

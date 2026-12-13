@@ -13,6 +13,8 @@ type TreeNodeProps = {
   onToggle: (path: string) => void;
   onSelect: (path: string) => void;
   onContextMenu: (e: React.MouseEvent, path: string) => void;
+  /** キー（メニューキー、Shift+F10）でメニューを開く。開いたら true */
+  onContextMenuKey: (e: React.KeyboardEvent<HTMLElement>, path: string) => boolean;
   onFileDrop: (srcPaths: string[], destDir: string) => void;
 };
 
@@ -24,6 +26,7 @@ export function TreeNode({
   onToggle,
   onSelect,
   onContextMenu,
+  onContextMenuKey,
   onFileDrop,
 }: TreeNodeProps) {
   const isLoading = loadingPaths.has(node.entry.path);
@@ -78,6 +81,7 @@ export function TreeNode({
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         onKeyDown={(e) => {
+          if (onContextMenuKey(e, entry.path)) return;
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
             handleClick();
@@ -145,6 +149,7 @@ export function TreeNode({
             onToggle={onToggle}
             onSelect={onSelect}
             onContextMenu={onContextMenu}
+            onContextMenuKey={onContextMenuKey}
             onFileDrop={onFileDrop}
           />
         ))}

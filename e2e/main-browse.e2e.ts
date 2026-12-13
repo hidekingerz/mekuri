@@ -969,3 +969,31 @@ test.describe("検索", () => {
     });
   });
 });
+
+test.describe("長いファイル名", () => {
+  test.use({
+    mockOptions: {
+      tree: {
+        "/m": ["長い/"],
+        "/m/長い": [
+          "[作者名] とても長い作品のタイトル 第01巻 〜サブタイトルがここに入る〜 (完全版) [Digital].zip",
+          "[作者名] とても長い作品のタイトル 第02巻 〜サブタイトルがここに入る〜 (完全版) [Digital].pdf",
+        ],
+      },
+      favorites: ["/m"],
+    },
+  });
+
+  test("狭い列でも、ファイルの種類のアイコンを潰さない", async ({ main }) => {
+    await main.page.setViewportSize({ width: 800, height: 600 });
+    await main.favorite("m").click();
+    await main.treeNode("長い").first().click();
+    const icons = main.page.locator(".file-list__item[data-path] > svg");
+    await expect(icons).toHaveCount(2);
+    for (const box of await icons.evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect().width),
+    )) {
+      expect(box).toBeGreaterThanOrEqual(14);
+    }
+  });
+});

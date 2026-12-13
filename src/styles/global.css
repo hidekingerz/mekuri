@@ -785,6 +785,11 @@ body {
   background-color: var(--color-bg-selected-hover);
 }
 
+/* ファイルの種類のアイコンは、名前が長くても縮めない（ZIP と PDF を見分けられなくなる） */
+.file-list__item > svg {
+  flex-shrink: 0;
+}
+
 .file-list__name {
   overflow: hidden;
   text-overflow: ellipsis;

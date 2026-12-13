@@ -8,6 +8,7 @@ import {
 import { KeyBindingRow } from "./components/Settings/KeyBindingRow";
 import { WheelIntervalField } from "./components/Settings/WheelIntervalField";
 import { DEFAULT_WHEEL_INTERVAL_MS } from "./utils/constants";
+import { errorToString } from "./utils/errorToString";
 import {
   DEFAULT_KEY_BINDINGS,
   isDefaultFor,
@@ -26,6 +27,12 @@ type Loaded = {
 function SettingsApp() {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  // 保存に失敗したときの知らせ。次に保存できたら消す
+  const [saveError, setSaveError] = useState<string | null>(null);
+  // 最後に保存できた（または読み込んだ）キーの割り当て。保存に失敗したら画面をこれに戻す
+  const savedBindingsRef = useRef<KeyBindings | null>(null);
+  // 間隔の欄を作り直す合図。保存に失敗したら、保存されている値で欄を作り直す
+  const [wheelFieldKey, setWheelFieldKey] = useState(0);
 
   useEffect(() => {
     // 読めなかった項目は既定で開く（画面を使えないままにしない）
@@ -39,7 +46,8 @@ function SettingsApp() {
         console.error("Failed to load wheel interval:", e);
         return { ms: DEFAULT_WHEEL_INTERVAL_MS, repaired: false };
       }),
-    ]).then(([keys, wheel]) =>
+    ]).then(([keys, wheel]) => {
+      savedBindingsRef.current = keys.bindings;
       setLoaded({
         bindings: keys.bindings,
         wheelIntervalMs: wheel.ms,
@@ -50,17 +58,27 @@ function SettingsApp() {
             : keys.repairedActions.map((a) => VIEWER_ACTION_LABELS[a])),
           ...(wheel.repaired ? ["ホイールの間隔"] : []),
         ],
-      }),
-    );
+      });
+    });
   }, []);
 
   if (!loaded) return null;
   const { bindings, repairedNames } = loaded;
 
-  // 変更はその場で保存する（保存ボタンは置かない）
+  // 変更はその場で保存する（保存ボタンは置かない）。保存できなければ知らせて、画面を保存されている割り当てに戻す
   const update = (next: KeyBindings) => {
     setLoaded((prev) => prev && { ...prev, bindings: next, repairedNames: [] });
-    saveKeyBindings(next).catch((e) => console.error("Failed to save key bindings:", e));
+    saveKeyBindings(next)
+      .then(() => {
+        savedBindingsRef.current = next;
+        setSaveError(null);
+      })
+      .catch((e) => {
+        console.error("Failed to save key bindings:", e);
+        setSaveError(`キーの割り当てを保存できませんでした: ${errorToString(e)}`);
+        const saved = savedBindingsRef.current;
+        if (saved) setLoaded((prev) => prev && { ...prev, bindings: saved });
+      });
   };
 
   const allDefault = VIEWER_ACTIONS.every((a) => isDefaultFor(bindings, a));
@@ -68,6 +86,19 @@ function SettingsApp() {
   return (
     <main className="settings">
       <h1 className="visually-hidden">設定</h1>
+      {saveError && (
+        <div className="settings__error" role="alert">
+          <span>{saveError}</span>
+          <button
+            type="button"
+            className="settings__error-close"
+            aria-label="閉じる"
+            onClick={() => setSaveError(null)}
+          >
+            ×
+          </button>
+        </div>
+      )}
       {repairedNames.length > 0 && (
         // output は role="status" を持つ
         <output className="settings__notice">
@@ -110,12 +141,20 @@ function SettingsApp() {
           ホイール
         </h2>
         <WheelIntervalField
+          key={wheelFieldKey}
           initialMs={loaded.wheelIntervalMs}
           onChange={(ms) => {
             setLoaded((prev) => prev && { ...prev, repairedNames: [] });
-            saveWheelIntervalMs(ms).catch((e) =>
-              console.error("Failed to save wheel interval:", e),
-            );
+            saveWheelIntervalMs(ms)
+              .then(() => {
+                setLoaded((prev) => prev && { ...prev, wheelIntervalMs: ms });
+                setSaveError(null);
+              })
+              .catch((e) => {
+                console.error("Failed to save wheel interval:", e);
+                setSaveError(`ホイールの間隔を保存できませんでした: ${errorToString(e)}`);
+                setWheelFieldKey((k) => k + 1);
+              });
           }}
         />
       </section>

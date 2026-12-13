@@ -264,6 +264,33 @@ test.describe("設定ウィンドウ", () => {
     expect(await serious()).toEqual([]);
   });
 
+  test.describe("設定を保存できないとき", () => {
+    test.use({
+      mockOptions: { fail: { "plugin:store|set": "disk full" } },
+      expectedConsoleError: /Failed to save/,
+    });
+
+    test("保存できなかったことを知らせ、画面を保存されている値に戻す", async ({
+      page,
+      mockOptions,
+    }) => {
+      await openSettings(page, mockOptions);
+      await page.getByRole("button", { name: "Home の割り当てを外す" }).click();
+      const alert = page.getByRole("alert");
+      await expect(alert).toContainText("キーの割り当てを保存できませんでした: disk full");
+      await expect(page.getByRole("button", { name: "Home の割り当てを外す" })).toBeVisible();
+      expect(await seriousViolations(page)).toEqual([]);
+
+      await intervalField(page).fill("350");
+      await intervalField(page).press("Enter");
+      await expect(alert).toContainText("ホイールの間隔を保存できませんでした: disk full");
+      await expect(intervalField(page)).toHaveValue("200");
+
+      await alert.getByRole("button", { name: "閉じる" }).click();
+      await expect(alert).toHaveCount(0);
+    });
+  });
+
   test.describe("設定を読めなかったとき", () => {
     test.use({
       mockOptions: { fail: { "plugin:store|get": "store unavailable" } },

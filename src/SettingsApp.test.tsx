@@ -99,3 +99,48 @@ describe("SettingsApp: repaired saved values", () => {
     expect(notice()).toBeNull();
   });
 });
+
+describe("SettingsApp: saving fails", () => {
+  it("says the key change was not saved and puts the keys back as they were saved", async () => {
+    vi.mocked(saveKeyBindings).mockRejectedValueOnce(new Error("disk full"));
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const user = userEvent.setup();
+    render(<SettingsApp />);
+    const remove = await screen.findByRole("button", { name: "Home の割り当てを外す" });
+    await user.click(remove);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("キーの割り当てを保存できませんでした: disk full");
+    expect(screen.getByRole("button", { name: "Home の割り当てを外す" })).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "閉じる" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    errors.mockRestore();
+  });
+
+  it("says the wheel interval was not saved and puts the field back to the saved value", async () => {
+    vi.mocked(saveWheelIntervalMs).mockRejectedValueOnce(new Error("disk full"));
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<SettingsApp />);
+    const field = await screen.findByRole("textbox", { name: "ページを送る間隔" });
+    fireEvent.change(field, { target: { value: "350" } });
+    fireEvent.blur(field);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("ホイールの間隔を保存できませんでした: disk full");
+    expect(
+      (screen.getByRole("textbox", { name: "ページを送る間隔" }) as HTMLInputElement).value,
+    ).toBe("200");
+    errors.mockRestore();
+  });
+
+  it("clears the message once a later change is saved", async () => {
+    vi.mocked(saveKeyBindings).mockRejectedValueOnce(new Error("disk full"));
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const user = userEvent.setup();
+    render(<SettingsApp />);
+    await user.click(await screen.findByRole("button", { name: "Home の割り当てを外す" }));
+    await screen.findByRole("alert");
+    await user.click(screen.getByRole("button", { name: "Home の割り当てを外す" }));
+    await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    errors.mockRestore();
+  });
+});

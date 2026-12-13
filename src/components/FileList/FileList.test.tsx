@@ -436,13 +436,13 @@ describe("bookshelf and recent folders", () => {
 
   const shelf = () => screen.queryByRole("list", { name: "本棚" });
   const recentList = () => screen.queryByRole("button", { name: /^B/ });
-  const toggle = (name: "本" | "最近") => screen.queryByRole("button", { name });
+  const toggle = (name: "ファイル" | "本棚" | "最近") => screen.queryByRole("button", { name });
 
   it("starts on the bookshelf when nothing is selected", () => {
     renderHome();
     expect(shelf()).not.toBeNull();
     expect(screen.getByText("1 冊")).toBeTruthy();
-    expect(toggle("本")?.getAttribute("aria-pressed")).toBe("true");
+    expect(toggle("本棚")?.getAttribute("aria-pressed")).toBe("true");
     expect(toggle("最近")?.getAttribute("aria-pressed")).toBe("false");
     expect(recentList()).toBeNull();
   });
@@ -453,7 +453,7 @@ describe("bookshelf and recent folders", () => {
     expect(shelf()).toBeNull();
     expect(recentList()).not.toBeNull();
     expect(toggle("最近")?.getAttribute("aria-pressed")).toBe("true");
-    await user.click(toggle("本") as HTMLElement);
+    await user.click(toggle("本棚") as HTMLElement);
     expect(shelf()).not.toBeNull();
     expect(recentList()).toBeNull();
   });
@@ -461,7 +461,7 @@ describe("bookshelf and recent folders", () => {
   it("shows the recent folders without 本 when no book is registered", () => {
     renderHome({ items: [] });
     expect(recentList()).not.toBeNull();
-    expect(toggle("本")).toBeNull();
+    expect(toggle("本棚")).toBeNull();
     expect(shelf()).toBeNull();
   });
 
@@ -475,39 +475,40 @@ describe("bookshelf and recent folders", () => {
     const { user } = renderHome({ folderPath: FOLDER });
     await screen.findByRole("option", { name: /^a1\.zip/ });
     expect(shelf()).toBeNull();
-    expect(toggle("最近")?.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(toggle("ファイル")?.getAttribute("aria-pressed")).toBe("true");
 
-    await user.click(toggle("本") as HTMLElement);
+    await user.click(toggle("本棚") as HTMLElement);
     expect(shelf()).not.toBeNull();
     expect(screen.queryByRole("listbox", { name: "ファイル" })).toBeNull();
-    expect(toggle("本")?.getAttribute("aria-pressed")).toBe("true");
+    expect(toggle("本棚")?.getAttribute("aria-pressed")).toBe("true");
 
-    await user.click(toggle("本") as HTMLElement);
+    await user.click(toggle("ファイル") as HTMLElement);
     expect(shelf()).toBeNull();
     expect(screen.getByRole("listbox", { name: "ファイル" })).toBeTruthy();
   });
 
-  it("never shows the bookshelf and the recent popover together while a folder is shown", async () => {
+  it("shows one of the files, the bookshelf and the recent folders at a time while a folder is shown", async () => {
     const { user } = renderHome({ folderPath: FOLDER });
     await screen.findByRole("option", { name: /^a1\.zip/ });
-    const popover = () => screen.queryByRole("dialog", { name: "最近開いたフォルダ" });
+    const files = () => screen.queryByRole("listbox", { name: "ファイル" });
 
-    await user.click(toggle("本") as HTMLElement);
+    await user.click(toggle("本棚") as HTMLElement);
     expect(shelf()).not.toBeNull();
     await user.click(toggle("最近") as HTMLElement);
-    expect(popover()).not.toBeNull();
+    expect(recentList()).not.toBeNull();
     expect(shelf()).toBeNull();
-    expect(screen.getByRole("listbox", { name: "ファイル" })).toBeTruthy();
+    expect(files()).toBeNull();
+    expect(toggle("最近")?.getAttribute("aria-pressed")).toBe("true");
 
-    await user.click(toggle("本") as HTMLElement);
-    expect(shelf()).not.toBeNull();
-    expect(popover()).toBeNull();
+    await user.click(toggle("ファイル") as HTMLElement);
+    expect(files()).not.toBeNull();
+    expect(recentList()).toBeNull();
   });
 
   it("goes back to the files when another folder is selected", async () => {
     const { user, showFolder } = renderHome({ folderPath: FOLDER });
     await screen.findByRole("option", { name: /^a1\.zip/ });
-    await user.click(toggle("本") as HTMLElement);
+    await user.click(toggle("本棚") as HTMLElement);
     expect(shelf()).not.toBeNull();
     showFolder("/m/C");
     expect(shelf()).toBeNull();
@@ -516,18 +517,18 @@ describe("bookshelf and recent folders", () => {
   it("goes back to the files when the last book is removed, and stays there when one is added", async () => {
     const { user, showBooks } = renderHome({ folderPath: FOLDER });
     await screen.findByRole("option", { name: /^a1\.zip/ });
-    await user.click(toggle("本") as HTMLElement);
+    await user.click(toggle("本棚") as HTMLElement);
     expect(shelf()).not.toBeNull();
     showBooks([]);
     expect(shelf()).toBeNull();
     showBooks([shelfBook]);
     expect(shelf()).toBeNull();
-    expect(toggle("本")?.getAttribute("aria-pressed")).toBe("false");
+    expect(toggle("本棚")?.getAttribute("aria-pressed")).toBe("false");
   });
 
   it("does not offer 本 while a folder is shown and no book is registered", async () => {
     renderHome({ folderPath: FOLDER, items: [] });
     await screen.findByRole("option", { name: /^a1\.zip/ });
-    expect(toggle("本")).toBeNull();
+    expect(toggle("本棚")).toBeNull();
   });
 });

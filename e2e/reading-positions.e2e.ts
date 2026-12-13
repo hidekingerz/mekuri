@@ -138,7 +138,7 @@ test.describe("本棚に入れていない本の位置（メインウィンド�
     await main.openAuthorA();
     await main.file("a2.zip").click({ button: "right" });
     await main.menuItem("本棚に入れる").click();
-    await main.page.getByRole("button", { name: "本", exact: true }).click();
+    await main.page.getByRole("button", { name: "本棚", exact: true }).click();
     await expect(main.page.getByRole("list", { name: "本棚" })).toContainText("6 / 30");
     expect(await stored(main.page, "readingPosition:/m/manga/作者A/a2.zip")).toBeUndefined();
   });

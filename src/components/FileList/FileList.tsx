@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readDirectoryFiles, trashFiles } from "../../api/directory";
 import { removeFavoriteBooksAt } from "../../api/favoriteBooks";
 import { readDroppedPaths } from "../../api/fileDrop";
@@ -96,51 +96,21 @@ export function FileList({
   const { key: sortKey, direction: sortDirection } = sort;
   const listRef = useRef<HTMLDivElement>(null);
   const [isDragOver, setIsDragOver] = useState(false);
-  const [recentOpen, setRecentOpen] = useState(false);
-  const recentButtonRef = useRef<HTMLButtonElement>(null);
-  const recentPopoverRef = useRef<HTMLDivElement>(null);
   // 何も選んでいないときに出すもの（本棚か、最近開いたフォルダ）
   const [homeView, setHomeView] = useState<"books" | "recent">("books");
-  // フォルダを表示しているあいだ、ファイル一覧の代わりに本棚を出しているか
-  const [shelfOpen, setShelfOpen] = useState(false);
+  // フォルダを表示しているあいだ、ファイル一覧の位置に出すもの（ファイル一覧・本棚・最近開いたフォルダ）
+  const [folderView, setFolderView] = useState<"files" | "books" | "recent">("files");
   const bookCount = bookshelf?.items.length ?? 0;
-  // 最後の 1 冊を外したらファイル一覧へ戻す（あとで本を登録したときに、急に本棚へ切り替わらないように）
-  if (shelfOpen && bookCount === 0) setShelfOpen(false);
-
-  // ポップオーバーは見出しのすぐ下に出す。列が狭いと見出しが折り返して高くなるので、開いたときに測る
-  const headerRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const popover = recentPopoverRef.current;
-    const header = headerRef.current;
-    if (!recentOpen || !popover || !header) return;
-    const top = header.offsetTop + header.offsetHeight + 4;
-    popover.style.top = `${top}px`;
-    popover.style.maxHeight = `calc(100% - ${top + 8}px)`;
-  }, [recentOpen]);
-
-  // ポップオーバーの外を押したら閉じる。Esc はフォーカスがどこにあっても閉じて、ボタンへ戻す
-  useEffect(() => {
-    if (!recentOpen) return;
-    const handlePointerDown = (e: PointerEvent) => {
-      const target = e.target as Node;
-      if (recentPopoverRef.current?.contains(target)) return;
-      if (recentButtonRef.current?.contains(target)) return;
-      setRecentOpen(false);
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.preventDefault();
-      e.stopPropagation();
-      setRecentOpen(false);
-      recentButtonRef.current?.focus();
-    };
-    window.addEventListener("pointerdown", handlePointerDown);
-    window.addEventListener("keydown", handleKeyDown, true);
-    return () => {
-      window.removeEventListener("pointerdown", handlePointerDown);
-      window.removeEventListener("keydown", handleKeyDown, true);
-    };
-  }, [recentOpen]);
+  const canShowRecent = recentFolders.length > 0 && !!onRecentSelect;
+  // 出すものが無くなったらファイル一覧へ戻す（最後の 1 冊を外したなど。あとで本を登録したときに、急に本棚へ切り替わらないように）
+  if (
+    (folderView === "books" && bookCount === 0) ||
+    (folderView === "recent" && !canShowRecent) ||
+    // 検索を始めたら、結果を出すためにファイル一覧へ戻す
+    (folderView !== "files" && searchPendingTerm !== null)
+  ) {
+    setFolderView("files");
+  }
 
   // 古い応答を捨てるためのリクエスト連番。フォルダ切替や再読込のたびに進める。
   const requestIdRef = useRef(0);
@@ -186,7 +156,7 @@ export function FileList({
   if (prevList.folderPath !== folderPath || prevList.searching !== searching) {
     setPrevList({ folderPath, searching });
     clear();
-    setShelfOpen(false);
+    setFolderView("files");
     focusAfterTrashRef.current = null;
   }
 
@@ -404,24 +374,9 @@ export function FileList({
     );
 
   const selectRecent = (entry: ResolvedRecentFolder) => {
-    setRecentOpen(false);
+    setFolderView("files");
     onRecentSelect?.(entry);
   };
-
-  const showRecentButton = folderPath !== null && recentFolders.length > 0 && !!onRecentSelect;
-
-  const renderRecentPopover = () =>
-    recentOpen &&
-    showRecentButton && (
-      <div
-        className="recent-popover"
-        ref={recentPopoverRef}
-        role="dialog"
-        aria-label="最近開いたフォルダ"
-      >
-        <RecentFolderList entries={recentFolders} onSelect={selectRecent} autoFocus />
-      </div>
-    );
 
   const renderViewButton = (label: string, pressed: boolean, onClick: () => void) => (
     <button
@@ -434,17 +389,35 @@ export function FileList({
     </button>
   );
 
-  // フォルダを表示しているときの「本」。押すと、ファイル一覧の位置に本棚を出す（もう一度押すと戻る）
-  const renderShelfButton = () =>
-    bookCount > 0 &&
-    renderViewButton("本", shelfOpen, () => {
-      // 本棚と「最近」のポップオーバーは同時に出さない
-      setRecentOpen(false);
-      setShelfOpen((v) => !v);
-    });
+  // ファイル一覧の位置に出すものの切り替え。何も選んでいない画面でもフォルダの表示中でも、同じ形・同じ動きにする
+  // （フォルダの表示中は［ファイル｜本棚｜最近］、何も選んでいないときは［本棚｜最近］）。ほかに出せるものが無ければ出さない
+  const renderViewSwitch = () => {
+    if (folderPath === null) {
+      if (bookCount === 0) return null;
+      const showBooks = homeView === "books";
+      return (
+        <fieldset className="file-list__view-switch">
+          <legend className="visually-hidden">表示するもの</legend>
+          {renderViewButton("本棚", showBooks, () => setHomeView("books"))}
+          {renderViewButton("最近", !showBooks, () => setHomeView("recent"))}
+        </fieldset>
+      );
+    }
+    if (bookCount === 0 && !canShowRecent) return null;
+    return (
+      <fieldset className="file-list__view-switch">
+        <legend className="visually-hidden">表示するもの</legend>
+        {renderViewButton("ファイル", folderView === "files", () => setFolderView("files"))}
+        {bookCount > 0 &&
+          renderViewButton("本棚", folderView === "books", () => setFolderView("books"))}
+        {canShowRecent &&
+          renderViewButton("最近", folderView === "recent", () => setFolderView("recent"))}
+      </fieldset>
+    );
+  };
 
   const renderHeader = (label: string, count: number | null, unit = "件") => (
-    <div className="file-list__header" ref={headerRef}>
+    <div className="file-list__header">
       <span className="file-list__header-title">
         {label}
         {count !== null && (
@@ -454,23 +427,7 @@ export function FileList({
         )}
       </span>
       <span className="file-list__header-actions">
-        {folderPath !== null && renderShelfButton()}
-        {showRecentButton && (
-          <button
-            type="button"
-            ref={recentButtonRef}
-            className={`file-list__header-btn${recentOpen ? " file-list__header-btn--open" : ""}`}
-            aria-haspopup="dialog"
-            aria-expanded={recentOpen}
-            title="最近開いたフォルダ"
-            onClick={() => {
-              setShelfOpen(false);
-              setRecentOpen((v) => !v);
-            }}
-          >
-            最近
-          </button>
-        )}
+        {renderViewSwitch()}
         {unit === "件" && renderSort(count)}
       </span>
     </div>
@@ -520,12 +477,23 @@ export function FileList({
     );
 
   // フォルダ（か検索結果）の代わりに本棚を出しているとき
-  if (folderPath !== null && shelfOpen && bookCount > 0) {
+  if (folderPath !== null && folderView === "books") {
     return (
       <div className="file-list">
         {renderHeader("本棚", bookCount, "冊")}
-        {renderRecentPopover()}
         {renderBookshelf()}
+      </div>
+    );
+  }
+
+  // フォルダの代わりに最近開いたフォルダを出しているとき（表示中のフォルダは除いてある）
+  if (folderPath !== null && folderView === "recent") {
+    return (
+      <div className="file-list">
+        {renderHeader("最近開いたフォルダ", null, "")}
+        <div className="file-list__recent">
+          <RecentFolderList entries={recentFolders} onSelect={selectRecent} />
+        </div>
       </div>
     );
   }
@@ -535,7 +503,6 @@ export function FileList({
     return (
       <div className="file-list" aria-busy="true">
         {renderHeader("検索結果", null)}
-        {renderRecentPopover()}
         <div className="file-list__message file-list__message--loading">
           <p>「{searchPendingTerm}」を検索中…</p>
         </div>
@@ -549,7 +516,6 @@ export function FileList({
       return (
         <div className="file-list">
           {renderHeader("検索結果", 0)}
-          {renderRecentPopover()}
           {searchError ? (
             <div className="file-list__message file-list__message--error">
               <p>検索できませんでした: {searchError}</p>
@@ -580,7 +546,6 @@ export function FileList({
         onKeyDown={(e) => handleListKeyDown(e, order)}
       >
         {renderHeader("検索結果", searchResults.length)}
-        {renderRecentPopover()}
         <div
           className="file-list__items"
           role="listbox"
@@ -645,7 +610,6 @@ export function FileList({
   ) => (
     <div className={listClassName} {...dropProps}>
       {renderHeader("ファイル", null)}
-      {renderRecentPopover()}
       <div className={`file-list__message file-list__message--${modifier}`}>
         <p>{text}</p>
         {onRetry && (
@@ -662,20 +626,7 @@ export function FileList({
     if (bookshelf && !bookshelf.loaded) return <div className="file-list" />;
     const showBooks = bookCount > 0 && homeView === "books";
     // 本が 1 冊も無ければ、切り替えを出さずに最近開いたフォルダだけを出す
-    const homeHeader = (label: string, count: number | null) => (
-      <div className="file-list__header">
-        <span className="file-list__header-title">
-          {label}
-          {count !== null && <span className="file-list__count">{count} 冊</span>}
-        </span>
-        {bookCount > 0 && (
-          <span className="file-list__header-actions">
-            {renderViewButton("本", showBooks, () => setHomeView("books"))}
-            {renderViewButton("最近", !showBooks, () => setHomeView("recent"))}
-          </span>
-        )}
-      </div>
-    );
+    const homeHeader = (label: string, count: number | null) => renderHeader(label, count, "冊");
     if (showBooks) {
       return (
         <div className="file-list">
@@ -728,7 +679,6 @@ export function FileList({
       {...dropProps}
     >
       {renderHeader("ファイル", files.length)}
-      {renderRecentPopover()}
       <div
         className="file-list__items"
         role="listbox"

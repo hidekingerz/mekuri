@@ -44,34 +44,31 @@ test.describe("最近開いたフォルダ", () => {
     await expect(main.fileNames()).toHaveText(["x1.zip", "x2.zip", "x3.zip"]);
   });
 
-  test("フォルダの表示中は「最近」ボタンから開き、Esc・外側のクリック・選択で閉じる", async ({
+  test("フォルダの表示中は「最近」でファイル一覧の位置に出し、選ぶとそのフォルダを開く", async ({
     main,
   }) => {
     await main.page.locator(".recent-folders__item").first().click();
     await expect(main.file("x1.zip")).toBeVisible();
     const button = main.page.getByRole("button", { name: "最近", exact: true });
-    const popover = main.page.getByRole("dialog", { name: "最近開いたフォルダ" });
+    const recent = main.page.locator(".file-list__recent");
 
     await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
     // 表示中のフォルダ（シリーズX）は出さない
-    await expect(popover.locator(".recent-folders__name")).toHaveText(["月刊Y"]);
-    await main.page.keyboard.press("Escape");
-    await expect(popover).toHaveCount(0);
-    await expect(button).toBeFocused();
+    await expect(recent.locator(".recent-folders__name")).toHaveText(["月刊Y"]);
+    await expect(main.file("x1.zip")).toHaveCount(0);
+
+    await main.page.getByRole("button", { name: "ファイル", exact: true }).click();
+    await expect(main.file("x1.zip")).toBeVisible();
 
     await button.click();
-    await button.focus();
-    await main.page.keyboard.press("Escape");
-    await expect(popover).toHaveCount(0);
-
-    await button.click();
-    await main.page.locator(".file-list__items").click({ position: { x: 20, y: 300 } });
-    await expect(popover).toHaveCount(0);
-
-    await button.click();
-    await popover.locator(".recent-folders__item").click();
-    await expect(popover).toHaveCount(0);
+    await recent.locator(".recent-folders__item").click();
+    await expect(recent).toHaveCount(0);
     await expect(main.selectedTreeNodes()).toHaveText(["月刊Y"]);
+    await expect(main.page.getByRole("button", { name: "ファイル", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 });
 

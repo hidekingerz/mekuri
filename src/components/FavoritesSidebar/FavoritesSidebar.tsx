@@ -30,14 +30,18 @@ export function FavoritesSidebar({
   onFavoriteError,
 }: FavoritesSidebarProps) {
   const [favorites, setFavorites] = useState<string[]>([]);
+  // 読み込めなかった理由。空（まだ登録していない）とは分けて知らせる
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [dragOverPath, setDragOverPath] = useState<string | null>(null);
   const { contextMenu, openContextMenu, closeContextMenu } = useContextMenu();
 
   const loadFavorites = useCallback(async () => {
     try {
       setFavorites(await getFavorites());
+      setLoadError(null);
     } catch (err) {
       console.error("Failed to load favorites:", err);
+      setLoadError(errorToString(err));
     }
   }, []);
 
@@ -65,7 +69,14 @@ export function FavoritesSidebar({
     <nav className="favorites-sidebar" aria-label="お気に入り">
       <div className="favorites-sidebar__header">お気に入り</div>
       <div className="favorites-sidebar__list">
-        {favorites.length === 0 ? (
+        {loadError !== null && favorites.length === 0 ? (
+          <div className="favorites-sidebar__error" role="alert">
+            <p>お気に入りを読み込めませんでした: {loadError}</p>
+            <button type="button" className="toolbar__btn" onClick={() => void loadFavorites()}>
+              再読み込み
+            </button>
+          </div>
+        ) : favorites.length === 0 ? (
           <div className="favorites-sidebar__empty">
             <p>お気に入りはまだありません</p>
             <p className="favorites-sidebar__empty-hint">

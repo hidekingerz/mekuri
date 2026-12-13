@@ -303,6 +303,26 @@ test.describe("設定の読み込み・保存の失敗", () => {
     await expect(page.getByRole("button", { name: "フォルダを追加" }).first()).toBeVisible();
   });
 
+  test("お気に入りを読み込めないときは、空とは分けて知らせ、「再読み込み」で出す", async ({
+    page,
+  }) => {
+    await openWithMock(page, "/index.html", { fail: { "plugin:store|get": "store broken" } });
+    const sidebar = page.getByRole("navigation", { name: "お気に入り" });
+    const alert = sidebar.getByRole("alert");
+    await expect(alert).toContainText("お気に入りを読み込めませんでした: store broken");
+    await expect(sidebar).not.toContainText("お気に入りはまだありません");
+    await expect(sidebar.getByRole("button", { name: "フォルダを追加" })).toHaveCount(0);
+
+    await page.evaluate(() => {
+      const o = (window as unknown as { __MOCK_OPTS__: { fail?: Record<string, string> } })
+        .__MOCK_OPTS__;
+      o.fail = {};
+    });
+    await alert.getByRole("button", { name: "再読み込み" }).click();
+    await expect(alert).toHaveCount(0);
+    await expect(sidebar.getByRole("button", { name: "manga" })).toBeVisible();
+  });
+
   test("ビューワー: 保存が失敗しても、表示モードは切り替わる", async ({ viewer }) => {
     await viewer.page.evaluate(() => {
       const o = (window as unknown as { __MOCK_OPTS__: { fail?: Record<string, string> } })

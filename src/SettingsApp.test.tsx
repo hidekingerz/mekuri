@@ -91,8 +91,10 @@ describe("SettingsApp: repaired saved values", () => {
     await screen.findByRole("status");
     const field = screen.getByRole("textbox", { name: "ページを送る間隔" });
     fireEvent.change(field, { target: { value: "abc" } });
+    fireEvent.blur(field);
     expect(notice()).not.toBeNull();
     fireEvent.change(field, { target: { value: "300" } });
+    fireEvent.blur(field);
     expect(saveWheelIntervalMs).toHaveBeenCalledWith(300);
     expect(notice()).toBeNull();
   });

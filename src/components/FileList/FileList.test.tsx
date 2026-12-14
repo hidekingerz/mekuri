@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readDirectoryListing, trashFiles } from "../../api/directory";
 import { removeFavoriteBooksAt } from "../../api/favoriteBooks";
@@ -405,10 +406,12 @@ describe("bookshelf and recent folders", () => {
     folderPath = null,
     items = [shelfBook],
     loaded = true,
+    home,
   }: {
     folderPath?: string | null;
     items?: ShelfItem[];
     loaded?: boolean;
+    home?: { top: ReactNode; replacement: ReactNode | null };
   } = {}) {
     const user = userEvent.setup();
     const props = (path: string | null, shown: ShelfItem[] = items) => (
@@ -427,6 +430,7 @@ describe("bookshelf and recent folders", () => {
           onRemove: vi.fn(),
           onRelocate: vi.fn(),
         }}
+        home={home}
       />
     );
     const { rerender } = render(props(folderPath));
@@ -533,5 +537,37 @@ describe("bookshelf and recent folders", () => {
     renderHome({ folderPath: FOLDER, items: [] });
     await screen.findByRole("option", { name: /^a1\.zip/ });
     expect(toggle("本棚")).toBeNull();
+  });
+
+  it("renders home.top above the bookshelf on the home screen", () => {
+    renderHome({ home: { top: <p>平台の印</p>, replacement: null } });
+    const top = screen.getByText("平台の印");
+    const heading = screen.getByText("本棚", { selector: ".file-list__header-title" });
+    expect(top.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(shelf()).not.toBeNull();
+  });
+
+  it("renders home.top above the recent folders and the guidance too", () => {
+    renderHome({ items: [], home: { top: <p>平台の印</p>, replacement: null } });
+    expect(screen.getByText("平台の印")).toBeTruthy();
+    expect(recentList()).not.toBeNull();
+  });
+
+  it("replaces bookshelf and recent with home.replacement", () => {
+    renderHome({ home: { top: null, replacement: <p>平台の本すべての印</p> } });
+    expect(screen.getByText("平台の本すべての印")).toBeTruthy();
+    expect(shelf()).toBeNull();
+    expect(recentList()).toBeNull();
+    expect(toggle("本棚")).toBeNull();
+  });
+
+  it("ignores home while a folder is shown", async () => {
+    renderHome({
+      folderPath: FOLDER,
+      home: { top: <p>平台の印</p>, replacement: <p>平台の本すべての印</p> },
+    });
+    await screen.findByRole("option", { name: /^a1\.zip/ });
+    expect(screen.queryByText("平台の印")).toBeNull();
+    expect(screen.queryByText("平台の本すべての印")).toBeNull();
   });
 });

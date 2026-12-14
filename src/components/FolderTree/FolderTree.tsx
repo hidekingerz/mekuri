@@ -35,6 +35,8 @@ type FolderTreeProps = {
   onFileDrop: (srcPaths: string[], destDir: string) => void;
   /** フォルダをゴミ箱に移す。確認して移したときだけ true を返す */
   onTrashFolder: (path: string) => Promise<boolean>;
+  /** 右クリックしたフォルダを平台の対象にする */
+  onSetHiradaiTarget?: (path: string) => void;
   reloadTrigger?: number;
 };
 
@@ -50,6 +52,7 @@ export function FolderTree({
   onRevealComplete,
   onFileDrop,
   onTrashFolder,
+  onSetHiradaiTarget,
   reloadTrigger,
 }: FolderTreeProps) {
   const [nodes, setNodes] = useState<TreeNodeData[]>([]);
@@ -226,6 +229,14 @@ export function FolderTree({
     }
   }, [contextMenu, focusTreeItem, closeContextMenu, onFavoriteAdded, onFavoriteError]);
 
+  const handleSetHiradaiTarget = useCallback(() => {
+    if (!contextMenu) return;
+    const path = contextMenu.path;
+    focusTreeItem(path);
+    closeContextMenu();
+    onSetHiradaiTarget?.(path);
+  }, [contextMenu, focusTreeItem, closeContextMenu, onSetHiradaiTarget]);
+
   const handleTrashFolder = useCallback(async () => {
     if (!contextMenu) return;
     const path = contextMenu.path;
@@ -389,6 +400,9 @@ export function FolderTree({
           onClose={closeContextMenu}
         >
           <ContextMenuItem onSelect={handleAddFavorite}>お気に入りに追加</ContextMenuItem>
+          {onSetHiradaiTarget && (
+            <ContextMenuItem onSelect={handleSetHiradaiTarget}>平台の対象にする</ContextMenuItem>
+          )}
           <ContextMenuSeparator />
           <ContextMenuItem danger onSelect={handleTrashFolder}>
             ゴミ箱に移動

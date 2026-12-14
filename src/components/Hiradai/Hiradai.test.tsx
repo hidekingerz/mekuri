@@ -161,6 +161,43 @@ describe("Hiradai", () => {
     expect(within(shown).getByText(first.path.slice(9, -4))).toBeTruthy();
   });
 
+  it("does not observe other books again when a thumbnail is made", async () => {
+    // 観察した要素を、show を呼ぶまで「見えた」と知らせない偽物
+    const calls = { observe: 0, unobserve: 0 };
+    let instance: ManualObserver | null = null;
+    class ManualObserver {
+      constructor(private callback: IntersectionObserverCallback) {
+        instance = this;
+      }
+      observe() {
+        calls.observe++;
+      }
+      unobserve() {
+        calls.unobserve++;
+      }
+      disconnect() {}
+      show(el: Element) {
+        this.callback(
+          [{ target: el, isIntersecting: true } as unknown as IntersectionObserverEntry],
+          this as unknown as IntersectionObserver,
+        );
+      }
+    }
+    vi.stubGlobal("IntersectionObserver", ManualObserver);
+    setup();
+    const thumb = deferred<string>();
+    vi.mocked(createThumb).mockReturnValue(thumb.promise);
+    await renderHiradai();
+    const books = within(screen.getByRole("list", { name: "平台" })).getAllByRole("button");
+    expect(books).toHaveLength(COUNT);
+    act(() => (instance as ManualObserver | null)?.show(books[0]));
+    expect(createThumb).toHaveBeenCalledTimes(1);
+    const before = { ...calls };
+    await act(async () => thumb.resolve(THUMB));
+    await waitFor(() => expect(books[0].querySelector("img")?.getAttribute("src")).toBe(THUMB));
+    expect(calls).toEqual(before);
+  });
+
   it("shows the vertical title when a thumbnail cannot be made", async () => {
     setup();
     vi.mocked(createThumb).mockRejectedValue(new Error("no images"));

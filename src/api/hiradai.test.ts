@@ -68,6 +68,22 @@ describe("hiradai settings", () => {
     expect(store.get("hiradaiTarget")).toBe("/m/mag/Y");
   });
 
+  it("removeHiradaiFoldersAt keeps folders and a target inside a kept path", async () => {
+    store.set("hiradaiFolders", ["/a/x", "/a/b", "/a/b/x"]);
+    store.set("hiradaiTarget", "/a/b/x");
+    await removeHiradaiFoldersAt(["/a"], ["/a/b"]);
+    expect(store.get("hiradaiFolders")).toEqual(["/a/b", "/a/b/x"]);
+    expect(store.get("hiradaiTarget")).toBe("/a/b/x");
+  });
+
+  it("removeHiradaiFoldersAt keeps a target that is the kept path itself", async () => {
+    store.set("hiradaiFolders", ["/a/x"]);
+    store.set("hiradaiTarget", "/a/b");
+    await removeHiradaiFoldersAt(["/a"], ["/a/b", "/c"]);
+    expect(store.get("hiradaiFolders")).toEqual([]);
+    expect(store.get("hiradaiTarget")).toBe("/a/b");
+  });
+
   it("does not treat a sibling with the same prefix as inside", async () => {
     store.set("hiradaiFolders", ["/m/manga/AB"]);
     await removeHiradaiFoldersAt(["/m/manga/A"]);

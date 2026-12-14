@@ -1,4 +1,4 @@
-import { type CSSProperties, useId, useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { HiradaiState } from "../../hooks/useHiradai";
 import { useThumbnails } from "../../hooks/useThumbnails";
 import type { HiradaiCondition } from "../../types/hiradai";
@@ -33,6 +33,15 @@ export function Hiradai({ state, onOpen, showingAll, onShowAll, onBack }: Hirada
   const headingId = useId();
   // 全部見るときの並び順（保存しない）
   const [sortKey, setSortKey] = useState<SortKey>("stale");
+  // 「全部見る」「戻る」を押したら、切り替えたあとに出る方のボタンへフォーカスを移す（押したボタンは消える）
+  const showAllRef = useRef<HTMLButtonElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const focusToggleRef = useRef(false);
+  useEffect(() => {
+    if (!focusToggleRef.current) return;
+    focusToggleRef.current = false;
+    (showingAll ? backRef : showAllRef).current?.focus();
+  }, [showingAll]);
   const { status, error, targets, target, condition, matched, picks, slots } = state;
 
   const allBooks = useMemo(() => sortAll(matched, sortKey), [matched, sortKey]);
@@ -138,7 +147,15 @@ export function Hiradai({ state, onOpen, showingAll, onShowAll, onBack }: Hirada
                   </option>
                 ))}
               </select>
-              <button type="button" className="hiradai__button" onClick={onBack}>
+              <button
+                type="button"
+                className="hiradai__button"
+                ref={backRef}
+                onClick={() => {
+                  focusToggleRef.current = true;
+                  onBack();
+                }}
+              >
                 戻る
               </button>
             </>
@@ -148,7 +165,15 @@ export function Hiradai({ state, onOpen, showingAll, onShowAll, onBack }: Hirada
                 <button type="button" className="hiradai__button" onClick={state.reshuffle}>
                   入れ替える
                 </button>
-                <button type="button" className="hiradai__button" onClick={onShowAll}>
+                <button
+                  type="button"
+                  className="hiradai__button"
+                  ref={showAllRef}
+                  onClick={() => {
+                    focusToggleRef.current = true;
+                    onShowAll();
+                  }}
+                >
                   {`全部見る（${matched.length} 冊）`}
                 </button>
               </>

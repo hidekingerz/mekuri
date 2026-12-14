@@ -18,7 +18,7 @@ import { openViewerWindow, openViewerWindows } from "./api/viewerWindow";
 import { FavoritesSidebar } from "./components/FavoritesSidebar/FavoritesSidebar";
 import { FileList } from "./components/FileList/FileList";
 import { FolderTree } from "./components/FolderTree/FolderTree";
-import { Hiradai } from "./components/Hiradai/Hiradai";
+import { hiradaiHome } from "./components/Hiradai/hiradaiHome";
 import { UndoNotice } from "./components/UndoNotice/UndoNotice";
 import { UpdateBanner } from "./components/UpdateBanner/UpdateBanner";
 import { useColumnResize } from "./hooks/useColumnResize";
@@ -178,9 +178,9 @@ function App() {
         setRevealPath(null);
         return null;
       });
-      // その下の平台の指定も消す。失敗してもお気に入りは外れている
+      // その下の平台の指定も消す。ただし中に残したお気に入りの下の指定は残す。失敗してもお気に入りは外れている
       try {
-        await removeHiradaiFoldersAt([path]);
+        await removeHiradaiFoldersAt([path], await getFavorites());
       } catch (err) {
         console.error("Failed to remove hiradai folders of a removed favorite:", err);
       }
@@ -345,16 +345,6 @@ function App() {
       setFavoriteBookError(errorToString(err));
     }
   }, []);
-
-  const renderHiradai = (showingAll: boolean) => (
-    <Hiradai
-      state={hiradai}
-      onOpen={openViewerWindows}
-      showingAll={showingAll}
-      onShowAll={() => setShowingAllHiradai(true)}
-      onBack={() => setShowingAllHiradai(false)}
-    />
-  );
 
   return (
     <div className="app">
@@ -563,9 +553,13 @@ function App() {
             }}
             home={
               favoriteCount !== null && favoriteCount > 0
-                ? showingAllHiradai
-                  ? { top: null, replacement: renderHiradai(true) }
-                  : { top: renderHiradai(false), replacement: null }
+                ? hiradaiHome({
+                    state: hiradai,
+                    onOpen: openViewerWindows,
+                    showingAll: showingAllHiradai,
+                    onShowAll: () => setShowingAllHiradai(true),
+                    onBack: () => setShowingAllHiradai(false),
+                  })
                 : undefined
             }
           />

@@ -190,6 +190,15 @@ describe("Hiradai", () => {
     expect(bookPaths("平台")).toHaveLength(COUNT);
   });
 
+  it("moves focus to 戻る after 全部見る, and back to 全部見る after 戻る", async () => {
+    setup();
+    const user = await renderHiradai();
+    await user.click(screen.getByRole("button", { name: "全部見る（5 冊）" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "戻る" }));
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "全部見る（5 冊）" }));
+  });
+
   it("sorts all by name when chosen", async () => {
     const day = 24 * 60 * 60 * 1000;
     const now = Date.now();

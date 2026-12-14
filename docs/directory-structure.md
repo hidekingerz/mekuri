@@ -118,7 +118,8 @@ mekuri/
 │   └── styles/                    #   スタイル
 │       ├── global.css             #     グローバルスタイル（メインウィンドウ）
 │       ├── viewer.css             #     ビューワー用スタイル
-│       └── settings.css           #     設定ウィンドウ用スタイル
+│       ├── settings.css           #     設定ウィンドウ用スタイル
+│       └── tokens.test.ts         #     色の変数のコントラストの確認
 │
 ├── e2e/                           # 画面の確認 (Playwright)
 │   ├── tauri-mock.js              #   Tauri の IPC を差し替えるモック（仮のファイルツリーと store）

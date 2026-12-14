@@ -104,7 +104,9 @@ describe("color tokens of the main and settings windows", () => {
   });
 
   it("error is distinguishable from the obi", () => {
-    expect(hueDistance(main.value("--color-error"), main.value("--color-obi"))).toBeGreaterThanOrEqual(25);
+    expect(
+      hueDistance(main.value("--color-error"), main.value("--color-obi")),
+    ).toBeGreaterThanOrEqual(25);
   });
 
   it("keeps the selected row bar in ink", () => {
@@ -148,6 +150,8 @@ describe("color tokens of the viewer chrome", () => {
   it("viewer error is distinguishable from the obi", () => {
     const obi = main.value("--color-obi");
     expect(hueDistance(viewer.value("--viewer-color-error-bg"), obi)).toBeGreaterThanOrEqual(25);
-    expect(hueDistance(viewer.value("--viewer-color-error-border"), obi)).toBeGreaterThanOrEqual(25);
+    expect(hueDistance(viewer.value("--viewer-color-error-border"), obi)).toBeGreaterThanOrEqual(
+      25,
+    );
   });
 });

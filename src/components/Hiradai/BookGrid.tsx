@@ -4,6 +4,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -56,6 +57,8 @@ const BookItem = memo(function BookItem({
   const { path } = book;
   const title = titleOf(book);
   const ref = useCallback((el: HTMLButtonElement | null) => observe(el, path), [observe, path]);
+  // 読み上げは書名から始め、帯は説明にする（表紙の上の帯が先に読まれないように）
+  const id = useId();
   return (
     <li className="hiradai__item">
       <button
@@ -63,6 +66,8 @@ const BookItem = memo(function BookItem({
         className={`hiradai__book${isSelected ? " hiradai__book--selected" : ""}`}
         aria-pressed={isSelected}
         title={path}
+        aria-labelledby={`${id}-title`}
+        aria-describedby={`${id}-obi`}
         data-path={path}
         ref={ref}
         onClick={(e) => onClick(e, path)}
@@ -76,9 +81,13 @@ const BookItem = memo(function BookItem({
               {title}
             </span>
           )}
-          <span className="hiradai__obi">{obiText(book, now)}</span>
+          <span id={`${id}-obi`} className="hiradai__obi">
+            {obiText(book, now)}
+          </span>
         </span>
-        <span className="hiradai__title">{title}</span>
+        <span id={`${id}-title`} className="hiradai__title">
+          {title}
+        </span>
       </button>
     </li>
   );

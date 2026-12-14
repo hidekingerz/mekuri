@@ -44,6 +44,7 @@ button,
 input,
 select {
   font-family: inherit;
+  line-height: inherit;
 }
 
 /* Viewer root */
@@ -372,6 +373,8 @@ select {
   color: var(--viewer-color-text);
   cursor: pointer;
   font-size: 14px;
+  /* ヒラギノの既定の行の高さは大きいので固定する（下のバーの高さを、画像の場所を狭めない元の 38px に保つ） */
+  line-height: 16px;
 }
 
 .spread-viewer__nav button:hover:not(:disabled) {

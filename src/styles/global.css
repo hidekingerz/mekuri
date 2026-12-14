@@ -32,7 +32,7 @@
 
   --color-text: var(--color-ink);
   --color-text-secondary: #3d3d38;
-  --color-text-muted: #66665e;
+  --color-text-muted: #57564f;
   --color-text-placeholder: var(--color-text-muted);
   --color-text-error: var(--color-error);
   --color-text-link: var(--color-ink);
@@ -41,8 +41,9 @@
   --color-bg-muted: var(--color-sidebar);
   --color-bg-hover: #efeee7;
   --color-bg-active: #e6e5dc;
-  --color-bg-selected: #ebe9e0;
-  --color-bg-selected-hover: #e2dfd4;
+  /* マウスを乗せた行（hover・active）より、選んだ行を濃くする */
+  --color-bg-selected: #e3e0d4;
+  --color-bg-selected-hover: #dad6c8;
   --color-bg-link-hover: var(--color-bg-hover);
   --color-border: var(--color-line);
   --color-border-input: #d3d2c8;
@@ -77,12 +78,13 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* ボタンと入力欄はブラウザの既定の書体を使うので、本文の書体を受け継がせる（大きさはそれぞれのまま） */
+/* ボタンと入力欄はブラウザの既定の書体と行の高さを使うので、本文のものを受け継がせる（大きさはそれぞれのまま） */
 button,
 input,
 select,
 textarea {
   font-family: inherit;
+  line-height: inherit;
 }
 
 .app {

@@ -84,6 +84,8 @@ const PAIRS: Array<[fg: string, bg: string, min: number]> = [
   ["--color-text-placeholder", "--color-bg-surface", 4.5],
   ["--color-text", "--color-bg-selected", 4.5],
   ["--color-text-muted", "--color-bg-selected", 4.5],
+  ["--color-text-muted", "--color-bg-selected-hover", 4.5],
+  ["--color-text-muted", "--color-bg-active", 4.5],
   ["--color-on-obi", "--color-obi-strong", 4.5],
   ["--color-error", "--color-paper", 4.5],
   ["--color-error", "--color-error-bg", 4.5],
@@ -107,6 +109,13 @@ describe("color tokens of the main and settings windows", () => {
     expect(
       hueDistance(main.value("--color-error"), main.value("--color-obi")),
     ).toBeGreaterThanOrEqual(25);
+  });
+
+  it("shows a hovered row lighter than the selected row, and the selected row lighter when hovered", () => {
+    const lum = (name: string) => luminance(hex(main.value(name)));
+    expect(lum("--color-bg-hover")).toBeGreaterThan(lum("--color-bg-selected"));
+    expect(lum("--color-bg-active")).toBeGreaterThan(lum("--color-bg-selected"));
+    expect(lum("--color-bg-selected")).toBeGreaterThan(lum("--color-bg-selected-hover"));
   });
 
   it("keeps the selected row bar in ink", () => {

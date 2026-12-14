@@ -102,6 +102,26 @@ test.describe("ホームの平台", () => {
       expect(last.x + last.width).toBeLessThanOrEqual(column.x + column.width);
     });
 
+    test("shows covers at full width when the column fits more than three books", async ({
+      main,
+    }) => {
+      const page = main.page;
+      await expect(books(page).first()).toBeVisible();
+      // 列の幅の端数を変えて、平台の左右の余白を引かずに冊数を数えると表紙が縮む幅を含める
+      for (let width = 900; width <= 1156; width += 32) {
+        await page.setViewportSize({ width, height: 600 });
+        // 幅が変わっても選び直さないので、入れ替えて今の冊数で選ばせる
+        await page.getByRole("button", { name: "入れ替える" }).click();
+        const grid = await shelf(page).boundingBox();
+        expect(grid).toBeTruthy();
+        if (!grid) return;
+        const expected = Math.min(Math.floor((grid.width + 16) / 128), 8);
+        await expect(books(page)).toHaveCount(Math.max(expected, 3));
+        const first = await books(page).first().boundingBox();
+        expect(first?.width, `viewport ${width}`).toBeGreaterThanOrEqual(111.5);
+      }
+    });
+
     test("home with hiradai passes axe", async ({ main }) => {
       const page = main.page;
       await expect(shelf(page).locator("img.hiradai__image").first()).toBeVisible();

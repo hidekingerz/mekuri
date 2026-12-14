@@ -40,6 +40,7 @@ UI の描画とユーザー操作を担当する。Tauri の IPC（`invoke`）�
 | `TreeNode` | ツリーノード描画・展開/折りたたみ |
 | `FileList` | 選択中フォルダ内のアーカイブ・PDF の一覧表示、並べ替え、検索結果の表示（ファイルにはお気に入りからの場所を添える）。同じフォルダの読み直しでは一覧を出したままにする |
 | `RecentFolderList` | 最近開いたフォルダの一覧 |
+| `Hiradai`（`BookGrid`・`hiradaiHome`） | ホームの一番上の平台。対象と条件の選択、「入れ替える」「全部見る（N 冊）」「戻る」、表紙の格子（選び方とキー操作は本棚と同じ）。`hiradaiHome` は `FileList` の `home` に渡す形（全部見るあいだは本棚・最近の代わりに出す）を作る |
 | `SpreadViewer` | 見開き/単ページ画像表示・ページ送り・プログレスバー・読み方向切替。`SpreadViewerHandle` を `useImperativeHandle` で公開し、外部からモード切替が可能 |
 | `PageImage` | 個別の画像表示 |
 | `Settings`（`KeyBindingRow`・`WheelIntervalField`） | 設定ウィンドウの部品。操作ごとのキーの一覧・追加・削除・既定に戻す、ホイールの間隔の入力 |
@@ -59,7 +60,7 @@ UI の描画とユーザー操作を担当する。Tauri の IPC（`invoke`）�
 | `viewer_registry` | ビューワーウィンドウのラベルと、いま表示中のファイルの対応（Tauri 非依存）。開こうとしたファイルを表示中のウィンドウがあるかを判定し、新しいウィンドウのラベルを決める |
 | `window_label` | ビューワーウィンドウのラベル（パスのハッシュ）とファイル名の計算 |
 | `settings_window` | 設定ウィンドウを開く（開いていれば前に出す）。アプリメニューの「設定…」（⌘,）と「アップデートを確認…」を組み立てる |
-| `filesystem` | ディレクトリ走査・検索・移動・ゴミ箱の実装ロジック（Tauri 非依存） |
+| `filesystem` | ディレクトリ走査・検索・本の収集・移動・ゴミ箱の実装ロジック（Tauri 非依存）。`filesystem/covers` は本棚の表紙、`filesystem/thumbs` は平台の縮小版の保存 |
 | `archive` | アーカイブ処理の実装ロジック（Tauri 非依存） |
 | `archive/zip` | ZIP/CBZ ファイル処理 |
 | `archive/rar` | RAR/CBR ファイル処理 |
@@ -211,6 +212,28 @@ Output:  void
 
 本棚は、登録が変わったとき（`favorite-books-changed`）、ファイルが動いた・消えたとき、メインウィンドウが前面に来たときに読み直す。ページ送りのたびの位置の保存は知らせを送らないので、ビューワーで読み進めた位置は、メインウィンドウに戻った時点で本棚に出る。`existing_files` は本棚を出すときと再読み込みのときに、登録した本が見つかるかどうかを一度に確かめる（外付けドライブを外しているあいだも登録は消さず、「見つかりません」と出すため）。表紙の画像は、アプリのデータ用のフォルダ（`app_data_dir`）の `covers/<id>.jpg` に保存する。ファイル名は、パスではなく登録ごとの ID（UUID）から作るので、本が動いても付け替えずに済む。縮小は画面側（canvas）で行い、Rust は保存・読み出し・削除だけを受け持つ（`filesystem/covers.rs`。`id` は UUID の形のものだけを受け付ける）。表紙は、登録したときと、本棚を読み込んだときに表紙の画像が無くファイルが見つかった本について、`api/favoriteBooks` の列で 1 冊ずつ作る（列に並んでいる本・作っている本は重ねて並べない。作るのは順番が来たときのパスから）。作れなかったときは、順に行う変更の中で登録を読み直して `coverFailures` を 1 足す（外された本・その間に付け替えられた本には書かない）。メインウィンドウを開いているあいだは、作れなかった本（id とそのときのパス）をメインウィンドウのメモリに覚えて作り直さない（メインウィンドウを閉じて開き直すと覚えた内容は消え、もう一度作る。回数は登録に保存しているので、合わせて 3 回で止まる）。表紙を作るのはメインウィンドウで、ビューワーは登録だけをする（2 つのウィンドウが同じ本の表紙を作って、失敗の回数を二重に使わないため）。
 
+### 平台
+
+```
+Command: collect_books
+Input:   { path: string }
+Output:  DirectoryEntry[]   // is_dir は常に false。フォルダは返さない
+
+Command: save_thumb
+Input:   { key: string, data: string }   // data は JPEG の base64
+Output:  void
+
+Command: read_thumb
+Input:   { key: string }
+Output:  string | null   // data:image/jpeg;base64,… 。縮小版が無ければ null
+```
+
+`collect_books` は `path` の下を再帰でたどり、本（アーカイブと PDF）だけを `read_directory` と同じ形で返す（自然順ソート済み）。隠しファイルと隠しフォルダの中は対象にしない。シンボリックリンクはファイルもフォルダもたどらない（判定は `entry.file_type()` で、リンク先を見る `entry.metadata()` は使わない。循環するリンクで止まらなくなるのを防ぐ）。`path` が無いかフォルダでなければ `Err` を返し、途中の読めないサブフォルダは飛ばす。大きなフォルダでは時間がかかるので、コマンドは `spawn_blocking` で別スレッドに渡す。
+
+縮小版は、アプリのデータ用のフォルダの `thumbs/<key>.jpg` に保存する。`key` は画面側で、本のパス・大きさ・更新日時を `\0` でつないだ文字列の SHA-256（小文字の 16 進数 64 文字）にする（`api/thumbs` の `thumbKey`）。本を差し替えると大きさか更新日時が変わるので、古い縮小版を使わずに作り直す。Rust は、その形の `key` だけを受け付ける（パスの抜け出しを防ぐ）。作り方は本棚の表紙と同じで、`firstPageDataUrl` で先頭のページを読み、`toCoverJpeg` で縮小する（`api/coverSource` の `createThumb`）。保存したときに 2000 枚を超えていれば、更新日時の古いものから消す（240px の JPEG は 1 枚 20〜40KB なので、最大でおよそ 80MB）。掃除に失敗しても保存は失敗にしない。
+
+平台の中身は `useHiradai` が持つ。起動したとき・お気に入りが変わったとき・対象か条件を変えたときに、`existing_dirs` で対象があるかを確かめてから `collect_books` でたどり、開いた記録（`lastOpened:<パス>`）を読み直して条件に合う本を選ぶ。「入れ替える」はたどり直さず、集めた本と読み直した記録から選び直す。冊数はファイルの列の幅から決める（幅が分かるまでは選ばない）。ファイルが動いた・消えた知らせ（`onFileChanged`）では、対象を集め直して、無くなった本だけを平台から外す（並びは選び直さない）。集め直しは、途中の読み直し・選び直し・入れ替えを取り消さず、それが済んでから行う。縮小版は `useThumbnails` が、`IntersectionObserver` で画面に見えた本だけを列に入れ、同時に 2 冊まで作る。
+
 ## ウィンドウ管理
 
 Tauri のマルチウィンドウ機能を使用する。
@@ -352,6 +375,9 @@ settings.json のキー。項目ごとに別のキーにしてある（本棚の
 | `recentFolders` | 最近開いたフォルダ | 空 |
 | `favoriteBook:<id>` | 本棚の本の登録 `{ path, addedAt, coverFailures? }`。`<id>` は登録ごとの UUID。`coverFailures` は表紙を作れなかった回数（無いか、0 以上の整数でなければ 0 として扱い、登録は残す）。3 回に届いた本は表紙を作り直さない。付け替えると消す（0 に戻す） | 無し |
 | `bookProgress:<id>` | その本の位置 `{ position: { page, pageCount, entry } \| null, finished, readAt }`。`page` は 0 始まり、`entry` はネストの中のアーカイブ名（ふつうの本は null）。`position` が null なのは、ネストの中を読み終えて位置を忘れた状態 | 無し |
+| `hiradaiTarget` | 平台の対象のパス（お気に入りか、指定したサブフォルダ）。候補に無ければ先頭のお気に入りを使う | 無し |
+| `hiradaiFolders` | 平台の対象に指定したことのあるサブフォルダのパスの一覧。お気に入りを外したとき・フォルダをゴミ箱へ移したときに、その中の指定を消す | 空 |
+| `hiradaiCondition` | 平台の条件 `{ kind: "unopened" }` か `{ kind: "stale", months: 1 \| 3 \| 6 \| 12 }` | `{ kind: "stale", months: 3 }` |
 | `viewerKeyBindings` | ビューワーのキー割り当て。操作名（`nextPage`・`prevPage`・`pageLeft`・`pageRight`・`firstPage`・`lastPage`・`nextFile`・`prevFile`）ごとの `{ key, meta, alt, ctrl, shift }` の配列。無い操作は既定を使う（ほかの操作が保存していたキーとは重ねない） | Space・Shift+Space・←・→・Home・End・Alt+↓・Alt+↑ |
 | `wheelIntervalMs` | ホイールでページを送る間隔（ミリ秒） | 200 |
 
@@ -409,6 +435,10 @@ settings.json のキー。項目ごとに別のキーにしてある（本棚の
 | `api/readingPositions`（フックではない） | 本棚に入れていない本の最後の位置（`readingPosition:<パス>`）の読み書き。初めて覚える本を保存したときに、最近読んだ 100 冊を超えた分を古い順に忘れる。動かしたとき・ゴミ箱へ移したとき・本棚に入れたときの付け替えと削除は、`api/favoriteBooks` の付け替え・削除・登録の中で行う |
 | `api/lastOpened`（フックではない） | 本ごとの最後に開いた日時（`lastOpened:<パス>`、ミリ秒）の読み書き。件数の上限なし。動かしたとき・ゴミ箱へ移したときの付け替えと削除は、`api/favoriteBooks` の付け替え・削除の中で行う |
 | `api/seedLastOpened`（フックではない） | 記録を始める前に読んだ本の開いた日時を、本棚の本と本棚の外の位置の `readAt` から 1 回だけ補う（印は `lastOpenedSeeded`）。メインウィンドウの起動時に呼ぶ |
+| `api/hiradai`（フックではない） | 平台の対象・指定したサブフォルダ・条件の読み書き（`hiradaiTarget`・`hiradaiFolders`・`hiradaiCondition`）と、お気に入りを外したとき・フォルダをゴミ箱へ移したときの指定の削除 |
+| `api/thumbs`（フックではない） | 縮小版の鍵の計算（`thumbKey`）と、`save_thumb`・`read_thumb` の呼び出し |
+| `useHiradai` | 平台の中身（対象の候補・対象・条件・条件に合う本・平台に出す本・状態）。集める・選び直す・入れ替える・ファイルの変化で集め直す |
+| `useThumbnails` | 平台の本の縮小版。画面に見えた本だけを、同時に 2 冊まで作る |
 | `useUndo` | 直前の操作（ファイルを移した・本棚から出した）を少しのあいだ元に戻す知らせの状態。新しい操作で前の操作は確定する。元に戻すのに失敗したら理由を持つ。戻し方は呼ぶ側が渡す（`api/moveBack` の `moveFilesBack`、`api/favoriteBooks` の `restoreFavoriteBooks`） |
 | `useUpdater` | アプリ内アップデートの状態管理・自動確認・ダウンロード/インストール・再起動（メインウィンドウのみ）。アプリメニューの「アップデートを確認…」の要求を、開いたときと `update-check-requested` イベントのときに `take_update_check_request` で受け取り、手動の確認として行う |
 
@@ -425,6 +455,7 @@ settings.json のキー。項目ごとに別のキーにしてある（本棚の
 | `recentFolders` | 最近開いたフォルダの記録と、表示用の解決 |
 | `favoriteBooks` | 本棚の本と位置の保存値の検証、再開するページ・保存する位置・読了の判定、本棚の状態と並び順、書名 |
 | `favorites` | フォルダの中にあるお気に入りの抽出 |
+| `hiradai` | 平台の条件に合う本の絞り込み、無作為な選択、窓の幅からの冊数、帯の文言、全部見るときの並び、対象の候補、条件の保存値の検証 |
 | `settingsValues` | settings.json から読んだ値の検証（サイズ・幅・読み方向・お気に入り・ホイールの間隔） |
 | `columnLayout` | ツリー列の幅の制限 |
 | `listKeyboard` | 一覧・ツリーのキー操作での移動先の計算 |

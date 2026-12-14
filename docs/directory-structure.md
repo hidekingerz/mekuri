@@ -29,6 +29,11 @@ mekuri/
 │   │   ├── Bookshelf/             #     本棚（表紙の格子）
 │   │   │   ├── Bookshelf.tsx
 │   │   │   └── Bookshelf.test.tsx #       状態の表示・表紙の代わり・右クリックメニューのコンポーネントテスト
+│   │   ├── Hiradai/               #     ホームの平台（条件に合う本の表紙・全部見る）
+│   │   │   ├── Hiradai.tsx        #       見出し・対象と条件の選択・入れ替える・全部見る
+│   │   │   ├── BookGrid.tsx       #       表紙の格子（選び方とキー操作は本棚と同じ）
+│   │   │   ├── hiradaiHome.tsx    #       FileList のホームに渡す形を作る
+│   │   │   └── Hiradai.test.tsx   #       平台のコンポーネントテスト
 │   │   ├── RecentFolders/         #     最近開いたフォルダの一覧
 │   │   │   └── RecentFolderList.tsx
 │   │   ├── ConfirmDialog/         #     確認ダイアログ
@@ -66,6 +71,8 @@ mekuri/
 │   │   ├── useColumnResize.ts     #     ツリー列の幅のドラッグ変更と保存
 │   │   ├── useFolderDropTarget.ts #     フォルダの行をファイルの落とし先にする
 │   │   ├── useFavoriteBooks.ts    #     本棚の読み込み（登録・位置・存在・表紙）
+│   │   ├── useHiradai.ts          #     平台の中身（集める・選び直す・入れ替える）
+│   │   ├── useThumbnails.ts       #     平台の縮小版（見えている本だけ、同時に 2 冊まで）
 │   │   ├── useBookProgress.ts     #     ビューワーでの本の位置の保存と読了
 │   │   ├── useRecentFolders.ts    #     最近開いたフォルダの読み込みと絞り込み
 │   │   ├── useElementSize.ts      #     要素サイズの追跡 (ResizeObserver)
@@ -107,6 +114,7 @@ mekuri/
 │   │   ├── favoriteBooks.ts       #     本棚の本と位置の検証・再開と保存の判定・本棚の状態
 │   │   ├── recentFolders.ts       #     最近開いたフォルダの記録と解決
 │   │   ├── favorites.ts           #     フォルダの中にあるお気に入りの抽出
+│   │   ├── hiradai.ts             #     平台の条件・選び方・冊数・帯の文言
 │   │   ├── settingsValues.ts      #     settings.json から読んだ値の検証
 │   │   ├── columnLayout.ts        #     ツリー列の幅の制限
 │   │   ├── listKeyboard.ts        #     一覧・ツリーのキー操作での移動先
@@ -114,7 +122,8 @@ mekuri/
 │   │   ├── selection.ts           #     選択トグル・範囲選択の純粋ロジック
 │   │   └── selection.test.ts      #     selection テスト
 │   ├── types/                     #   型定義
-│   │   └── index.ts               #     共通型（DirectoryEntry）
+│   │   ├── index.ts               #     共通型（DirectoryEntry）
+│   │   └── hiradai.ts             #     平台の条件と本（HiradaiCondition・HiradaiBook）
 │   └── styles/                    #   スタイル
 │       ├── global.css             #     グローバルスタイル（メインウィンドウ）
 │       ├── viewer.css             #     ビューワー用スタイル
@@ -125,7 +134,7 @@ mekuri/
 │   ├── tauri-mock.js              #   Tauri の IPC を差し替えるモック（仮のファイルツリーと store）
 │   ├── helpers.ts                 #   メインウィンドウの操作とモックの読み取り
 │   ├── pdf-fixtures.ts            #   テストで使う PDF を作る（日本語の CMap、横長、ページなし、暗号化）
-│   └── *.e2e.ts                   #   テスト（お気に入り・ツリー・一覧・検索・選択・ゴミ箱・移動・最近開いたフォルダ・ビューワー・PDF・設定・アップデーター・アクセシビリティ・ビューワーの入力設定・設定ウィンドウ）
+│   └── *.e2e.ts                   #   テスト（お気に入り・ツリー・一覧・検索・選択・ゴミ箱・移動・最近開いたフォルダ・本棚・平台・ビューワー・PDF・設定・アップデーター・アクセシビリティ・ビューワーの入力設定・設定ウィンドウ）
 │
 ├── src-tauri/                     # バックエンド (Rust/Tauri)
 │   ├── Cargo.toml                 #   Rust 依存定義
@@ -140,14 +149,15 @@ mekuri/
 │   │   │   ├── mod.rs             #       モジュール定義
 │   │   │   ├── fs.rs              #       ファイルシステム操作コマンド (filesystem へ委譲)
 │   │   │   ├── archive.rs         #       アーカイブ操作コマンド
-│   │   │   ├── covers.rs          #       本の表紙の保存・読み出し・削除コマンド (filesystem へ委譲)
+│   │   │   ├── covers.rs          #       本の表紙と平台の縮小版の保存・読み出し・削除コマンド (filesystem へ委譲)
 │   │   │   └── viewer.rs          #       ビューワーウィンドウの割り当て・表示中のファイルの通知
 │   │   ├── settings_window.rs     #     設定ウィンドウを開く・アプリメニューの「設定…」「アップデートを確認…」
 │   │   ├── viewer_registry.rs     #     ビューワーのラベルと表示中のファイルの対応 (Tauri 非依存)
 │   │   ├── window_label.rs        #     ビューワーのラベルとファイル名の計算
 │   │   ├── filesystem/            #     ファイルシステム操作ロジック (Tauri 非依存)
-│   │   │   ├── mod.rs             #       走査・検索・移動・ゴミ箱・存在の確認
-│   │   │   └── covers.rs          #       表紙の画像の保存・読み出し・削除
+│   │   │   ├── mod.rs             #       走査・検索・本の収集・移動・ゴミ箱・存在の確認
+│   │   │   ├── covers.rs          #       表紙の画像の保存・読み出し・削除
+│   │   │   └── thumbs.rs          #       平台の縮小版の保存・読み出し（2000 枚の上限）
 │   │   └── archive/               #     アーカイブ処理ロジック
 │   │       ├── mod.rs             #       モジュール定義
 │   │       ├── zip.rs             #       ZIP 処理
@@ -184,7 +194,7 @@ Vite の `build.rollupOptions.input` で複数エントリを指定する。
 ### Rust モジュール分割
 
 - `commands/`: Tauri の `#[tauri::command]` を定義するレイヤー。入出力の変換を行う
-- `filesystem/`: ディレクトリ走査・検索・移動・ゴミ箱の実装レイヤー。Tauri に依存しない純粋なロジック
+- `filesystem/`: ディレクトリ走査・検索・本の収集・移動・ゴミ箱の実装レイヤー。Tauri に依存しない純粋なロジック
 - `archive/`: アーカイブ処理の実装レイヤー。Tauri に依存しない純粋なロジック
 
 この分離により、実装ロジックの単体テストが書きやすくなる。

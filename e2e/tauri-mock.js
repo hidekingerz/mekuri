@@ -1,7 +1,9 @@
 // Tauri の IPC を差し替える e2e 用のモック。Playwright の addInitScript でページに注入する。
 // Rust 側の代わりに、この中の仮のファイルツリーと store を読み書きする。
-// read_directory / search_directory / move_file / trash_* / count_files の条件は src-tauri/src/filesystem/mod.rs に
-// 合わせてある（隠しファイルを除く、フォルダ・アーカイブ・PDF だけを返す、フォルダを先にして自然順に並べる）。
+// read_directory / search_directory / collect_books / move_file / trash_* / count_files の条件は
+// src-tauri/src/filesystem/mod.rs に合わせてある（隠しファイルを除く、フォルダ・アーカイブ・PDF だけを返す、
+// フォルダを先にして自然順に並べる）。save_thumb / read_thumb は、本棚の表紙（save_cover / read_cover）と同じく
+// ページの中の Map に持つ（read_thumb は、保存していないキーなら null）。
 //
 // ページから読めるもの:
 //   window.__MOCK_CALLS__    すべての invoke 呼び出し（{ cmd, args }）
@@ -117,6 +119,7 @@
       a.is_dir !== b.is_dir ? (a.is_dir ? -1 : 1) : naturalCompare(a.name, b.name),
     );
   const covers = new Map();
+  const thumbs = new Map();
   const isDir = (p) => p in tree;
   const parent = (p) => p.slice(0, p.lastIndexOf("/"));
   const base = (p) => p.slice(p.lastIndexOf("/") + 1);
@@ -284,6 +287,11 @@
         case "delete_cover":
           covers.delete(args.id);
           return null;
+        case "save_thumb":
+          thumbs.set(args.key, `data:image/jpeg;base64,${args.data}`);
+          return null;
+        case "read_thumb":
+          return thumbs.get(args.key) ?? null;
         case "existing_dirs":
           return args.paths.filter(isDir);
         case "count_files":
@@ -365,6 +373,22 @@
               const e = entry(dir, c);
               if ((e.is_dir || e.is_archive || e.is_pdf) && fold(e.name).includes(q)) out.push(e);
               if (e.is_dir) walk(e.path);
+            }
+          };
+          walk(args.path);
+          return sortEntries(out);
+        }
+        case "collect_books": {
+          // フォルダの下の本（アーカイブと PDF）を再帰で集める（filesystem/mod.rs の collect_books）。
+          // 隠しファイルと隠しフォルダの中は除く。フォルダが無ければ Rust の Err と同じく失敗する
+          if (!isDir(args.path)) throw `Folder does not exist: ${args.path}`;
+          const out = [];
+          const walk = (dir) => {
+            for (const c of tree[dir] || []) {
+              if (hidden(c)) continue;
+              const e = entry(dir, c);
+              if (e.is_dir) walk(e.path);
+              else if (e.is_archive || e.is_pdf) out.push(e);
             }
           };
           walk(args.path);

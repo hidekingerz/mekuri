@@ -1,0 +1,224 @@
+import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
+import { expect, MainWindow, openWithMock, test } from "./helpers";
+import { PORTRAIT_PT, pdfOf } from "./pdf-fixtures";
+
+/** 既定の木の /m/manga の下にある本の数（作者A 5・完結 4・連載中 2・作者B 2） */
+const MANGA_BOOKS = 13;
+
+/** 縮小版を作れるよう、既定の木の PDF に中身を置く（無いと読めずにコンソールにエラーが出る） */
+const PDFS = {
+  "/m/manga/作者A/a5.pdf": pdfOf([PORTRAIT_PT]),
+  "/m/mag/m1.pdf": pdfOf([PORTRAIT_PT]),
+};
+
+const UNOPENED = { hiradaiCondition: { kind: "unopened" } };
+
+/** 今から n か月と 1 日前（UTC の暦で数える） */
+function monthsAgo(n: number): number {
+  const d = new Date();
+  d.setUTCMonth(d.getUTCMonth() - n);
+  return d.getTime() - 24 * 60 * 60 * 1000;
+}
+
+/** axe の違反のうち、重大度が serious 以上のもの（a11y.e2e.ts と同じ）。 */
+async function seriousViolations(page: Page) {
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"])
+    .analyze();
+  return results.violations
+    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
+}
+
+const hiradai = (page: Page) => page.getByRole("region", { name: "平台" });
+const shelf = (page: Page) => page.getByRole("list", { name: "平台", exact: true });
+const books = (page: Page) => shelf(page).locator(".hiradai__book");
+
+test.describe("ホームの平台", () => {
+  test.describe("開いた記録のない本", () => {
+    test.use({ mockOptions: { pdfs: PDFS, rawStore: UNOPENED } });
+
+    test("shows hiradai with unrecorded books on home", async ({ main }) => {
+      const page = main.page;
+      await expect(hiradai(page)).toBeVisible();
+      await expect(page.getByLabel("平台の対象")).toHaveValue("/m/manga");
+      await expect(page.getByLabel("探す条件")).toHaveValue("unopened");
+      const count = await books(page).count();
+      expect(count).toBeGreaterThanOrEqual(3);
+      expect(count).toBeLessThanOrEqual(8);
+      for (let i = 0; i < count; i++) {
+        await expect(books(page).nth(i).locator(".hiradai__obi")).toHaveText("開いた記録なし");
+      }
+      // 見えている本の縮小版が作られ、保存される
+      await expect(shelf(page).locator("img.hiradai__image").first()).toBeVisible();
+      expect((await main.calls("save_thumb")).length).toBeGreaterThan(0);
+    });
+
+    test("reshuffle keeps the count", async ({ main }) => {
+      const page = main.page;
+      await expect(books(page).first()).toBeVisible();
+      const count = await books(page).count();
+      const before = (await main.calls("collect_books")).length;
+      for (let i = 0; i < 3; i++) {
+        await page.getByRole("button", { name: "入れ替える" }).click();
+        await expect(books(page)).toHaveCount(count);
+      }
+      // 入れ替えるときは、たどり直さない
+      expect((await main.calls("collect_books")).length).toBe(before);
+    });
+
+    test("Enter opens a hiradai book in the viewer", async ({ main }) => {
+      const page = main.page;
+      const first = books(page).first();
+      const path = await first.getAttribute("data-path");
+      await first.click();
+      await page.keyboard.press("Enter");
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => (window as unknown as { __MOCK_WINDOWS__: string[] }).__MOCK_WINDOWS__.length,
+          ),
+        )
+        .toBe(2);
+      expect((await main.openedViewers()).map((v) => v.name)).toEqual([path?.split("/").pop()]);
+    });
+
+    test("fits three books at 600px", async ({ main }) => {
+      const page = main.page;
+      // tauri.conf.json のメインウィンドウの minWidth
+      await page.setViewportSize({ width: 600, height: 400 });
+      await page.getByRole("button", { name: "入れ替える" }).click();
+      await expect(books(page)).toHaveCount(3);
+      const column = await page.locator(".file-list").boundingBox();
+      const section = await hiradai(page).boundingBox();
+      const last = await books(page).last().boundingBox();
+      expect(column && section && last).toBeTruthy();
+      if (!column || !section || !last) return;
+      expect(section.x + section.width).toBeLessThanOrEqual(column.x + column.width);
+      expect(last.x + last.width).toBeLessThanOrEqual(column.x + column.width);
+    });
+
+    test("home with hiradai passes axe", async ({ main }) => {
+      const page = main.page;
+      await expect(shelf(page).locator("img.hiradai__image").first()).toBeVisible();
+      expect(await seriousViolations(page)).toEqual([]);
+
+      await page.getByRole("button", { name: /^全部見る/ }).click();
+      await expect(page.getByRole("list", { name: "平台の本すべて" })).toBeVisible();
+      expect(await seriousViolations(page)).toEqual([]);
+    });
+  });
+
+  test.describe("本棚に本があるとき", () => {
+    test.use({
+      mockOptions: {
+        pdfs: PDFS,
+        rawStore: {
+          ...UNOPENED,
+          "favoriteBook:b1": { path: "/m/manga/作者B/b1.zip", addedAt: Date.now() },
+        },
+      },
+    });
+
+    test("show all lists all 13 books and back returns to the bookshelf", async ({ main }) => {
+      const page = main.page;
+      const bookshelf = page.getByRole("list", { name: "本棚", exact: true });
+      await expect(bookshelf).toBeVisible();
+      await page.getByRole("button", { name: `全部見る（${MANGA_BOOKS} 冊）` }).click();
+      const all = page.getByRole("list", { name: "平台の本すべて" });
+      await expect(all.locator(".hiradai__book")).toHaveCount(MANGA_BOOKS);
+      // 全部見るあいだは、本棚・最近の代わりに出す
+      await expect(shelf(page)).toHaveCount(0);
+      await expect(bookshelf).toHaveCount(0);
+
+      await page.getByRole("button", { name: "戻る" }).click();
+      await expect(all).toHaveCount(0);
+      await expect(shelf(page)).toBeVisible();
+      await expect(bookshelf).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: `全部見る（${MANGA_BOOKS} 冊）` }),
+      ).toBeFocused();
+    });
+  });
+
+  test.describe("しばらく開いていない本", () => {
+    test.use({
+      mockOptions: {
+        pdfs: PDFS,
+        rawStore: {
+          hiradaiCondition: { kind: "stale", months: 3 },
+          "lastOpened:/m/manga/作者B/b1.zip": monthsAgo(4),
+          "lastOpened:/m/manga/作者B/b2.zip": Date.now() - 24 * 60 * 60 * 1000,
+        },
+      },
+    });
+
+    test("stale condition shows only books recorded long ago", async ({ main }) => {
+      const page = main.page;
+      await expect(page.getByLabel("探す条件")).toHaveValue("stale-3");
+      await expect(books(page)).toHaveCount(1);
+      await expect(books(page).first()).toHaveAttribute("data-path", "/m/manga/作者B/b1.zip");
+      await expect(books(page).first().locator(".hiradai__obi")).toHaveText("4 か月ぶり");
+    });
+  });
+
+  test("no hiradai without favorites", async ({ page }) => {
+    // main のフィクスチャはお気に入りが出るまで待つので、ここでは直接開く
+    await openWithMock(page, "/index.html", { favorites: [], recentFolders: [] });
+    await expect(page.locator(".file-list")).toContainText(
+      "漫画や PDF（ZIP・CBZ・RAR・PDF）の入ったフォルダを追加すると、ここに並びます",
+    );
+    await expect(hiradai(page)).toHaveCount(0);
+  });
+
+  test.describe("対象のフォルダが無いとき", () => {
+    test.use({ mockOptions: { favorites: ["/m/gone"] } });
+
+    test("target folder missing", async ({ main }) => {
+      await expect(hiradai(main.page)).toContainText(
+        "「gone」が見つかりません。ドライブを外しているかもしれません",
+      );
+      expect(await main.calls("collect_books")).toEqual([]);
+    });
+  });
+
+  test.describe("フォルダツリーから対象を選ぶ", () => {
+    test.use({ mockOptions: { pdfs: PDFS, rawStore: UNOPENED } });
+
+    test("tree menu sets the hiradai target", async ({ main }) => {
+      await main.favorite("manga").click();
+      await main.treeNode("作者A").click({ button: "right" });
+      await main.menuItem("平台の対象にする").click();
+      await expect
+        .poll(() =>
+          main.page.evaluate(
+            () =>
+              (window as unknown as { __MOCK_STORE__: Record<string, unknown> }).__MOCK_STORE__
+                .hiradaiTarget,
+          ),
+        )
+        .toBe("/m/manga/作者A");
+
+      // ホームへ戻る操作は無いので、保存された設定のまま開き直してホームを出す
+      const saved = await main.page.evaluate(
+        () => (window as unknown as { __MOCK_STORE__: Record<string, unknown> }).__MOCK_STORE__,
+      );
+      const page = await main.page.context().newPage();
+      const errors: string[] = [];
+      page.on("pageerror", (err) => errors.push(String(err)));
+      page.on("console", (msg) => {
+        if (msg.type() === "error" && !/favicon|404/.test(msg.text())) errors.push(msg.text());
+      });
+      await openWithMock(page, "/index.html", { pdfs: PDFS, rawStore: saved });
+      const reopened = new MainWindow(page);
+      await expect(page.getByLabel("平台の対象")).toHaveValue("/m/manga/作者A");
+      await expect(page.getByLabel("平台の対象").locator("option:checked")).toHaveText(
+        "manga / 作者A",
+      );
+      expect((await reopened.calls("collect_books")).at(-1)).toEqual({ path: "/m/manga/作者A" });
+      await page.close();
+      expect(errors).toEqual([]);
+    });
+  });
+});

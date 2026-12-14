@@ -303,6 +303,59 @@ fn search_recursive(
     Ok(())
 }
 
+/// フォルダ以下のアーカイブと PDF（本）を、サブフォルダまで集めて返す。
+/// 隠しファイル・隠しフォルダの中・シンボリックリンクは含めない。
+/// 潜った先で読めないフォルダは飛ばして続ける。
+pub fn collect_books(dir_path: &Path) -> Result<Vec<DirectoryEntry>, String> {
+    validate_folder(dir_path)?;
+    let mut result = Vec::new();
+    collect_recursive(dir_path, &mut result);
+    sort_entries(&mut result);
+    Ok(result)
+}
+
+fn collect_recursive(dir: &Path, result: &mut Vec<DirectoryEntry>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_symlink() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        if is_hidden(&name) {
+            continue;
+        }
+        let entry_path = entry.path();
+        if file_type.is_dir() {
+            collect_recursive(&entry_path, result);
+        } else if file_type.is_file() {
+            let is_archive = archive::is_archive_file(&name);
+            let is_pdf = !is_archive && archive::is_pdf_file(&name);
+            if !(is_archive || is_pdf) {
+                continue;
+            }
+            let Ok(metadata) = entry.metadata() else {
+                continue;
+            };
+            let (modified_ms, size) = entry_stats(&metadata);
+            result.push(DirectoryEntry {
+                name,
+                path: entry_path.to_string_lossy().to_string(),
+                is_dir: false,
+                is_archive,
+                is_pdf,
+                has_subfolders: false,
+                modified_ms,
+                size,
+            });
+        }
+    }
+}
+
 /// フォルダを先頭に、それぞれ自然順で並べる。
 fn sort_entries(entries: &mut [DirectoryEntry]) {
     entries.sort_by(|a, b| match (a.is_dir, b.is_dir) {
@@ -821,5 +874,75 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let missing = dir.path().join("ない").join("x.zip");
         assert_eq!(on_disk_spelling(&missing), missing);
+    }
+
+    fn collected_names(root: &Path) -> Vec<String> {
+        collect_books(root)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name)
+            .collect()
+    }
+
+    #[test]
+    fn collect_books_walks_nested_folders_and_keeps_only_books() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::write(root.join("a.zip"), b"x").unwrap();
+        fs::write(root.join("note.txt"), b"x").unwrap();
+        fs::create_dir_all(root.join("sub").join("deep")).unwrap();
+        fs::write(root.join("sub").join("b.cbz"), b"x").unwrap();
+        fs::write(root.join("sub").join("deep").join("c.pdf"), b"x").unwrap();
+        fs::write(root.join("sub").join("d.rar"), b"x").unwrap();
+
+        let books = collect_books(root).unwrap();
+        let names: Vec<_> = books.iter().map(|e| e.name.clone()).collect();
+        assert_eq!(names, ["a.zip", "b.cbz", "c.pdf", "d.rar"]);
+        assert!(books.iter().all(|e| !e.is_dir && e.size.is_some()));
+        assert!(books.iter().all(|e| !e.has_subfolders));
+    }
+
+    #[test]
+    fn collect_books_skips_hidden_files_and_hidden_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::write(root.join(".x.zip"), b"x").unwrap();
+        fs::create_dir(root.join(".hidden")).unwrap();
+        fs::write(root.join(".hidden").join("y.zip"), b"x").unwrap();
+        fs::write(root.join("z.zip"), b"x").unwrap();
+
+        assert_eq!(collected_names(root), ["z.zip"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn does_not_follow_symlinked_dirs() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir(root.join("real")).unwrap();
+        fs::write(root.join("real").join("a.zip"), b"x").unwrap();
+        symlink(root.join("real"), root.join("link")).unwrap();
+        symlink(root, root.join("real").join("loop")).unwrap();
+
+        assert_eq!(collected_names(root), ["a.zip"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn does_not_include_symlinked_files() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::write(root.join("a.zip"), b"x").unwrap();
+        symlink(root.join("a.zip"), root.join("alias.zip")).unwrap();
+
+        assert_eq!(collected_names(root), ["a.zip"]);
+    }
+
+    #[test]
+    fn collect_books_missing_dir_is_error() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(collect_books(&dir.path().join("nope")).is_err());
     }
 }

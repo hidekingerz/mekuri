@@ -50,6 +50,7 @@ pub fn run() {
             commands::fs::count_files,
             commands::fs::move_file,
             commands::fs::search_directory,
+            commands::fs::collect_books,
             commands::fs::existing_dirs,
             commands::fs::existing_files,
             commands::covers::save_cover,

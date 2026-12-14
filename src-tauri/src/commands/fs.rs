@@ -66,6 +66,14 @@ pub fn search_directory(path: String, query: String) -> Result<Vec<DirectoryEntr
     filesystem::search_directory(Path::new(&path), &query)
 }
 
+/// フォルダ以下の本を集める。時間のかかる走査なので別スレッドで実行する。
+#[tauri::command]
+pub async fn collect_books(path: String) -> Result<Vec<DirectoryEntry>, String> {
+    tauri::async_runtime::spawn_blocking(move || filesystem::collect_books(Path::new(&path)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// Finder などアプリ外からドロップ中のファイルのパス。UTF-8 にできないパスは除く。
 #[tauri::command]
 pub fn read_dragged_paths() -> Vec<String> {

@@ -169,25 +169,22 @@ function App() {
   }, []);
 
   // 表示中のお気に入りを外したら、そのツリーと一覧も閉じる（外したのに中身だけ残さない）
-  const handleFavoriteRemoved = useCallback(
-    async (path: string) => {
-      setFavoritesRefresh((n) => n + 1);
-      setSelectedFavorite((current) => {
-        if (current !== path) return current;
-        setSelectedFolder(null);
-        setRevealPath(null);
-        return null;
-      });
-      // その下の平台の指定も消す。ただし中に残したお気に入りの下の指定は残す。失敗してもお気に入りは外れている
-      try {
-        await removeHiradaiFoldersAt([path], await getFavorites());
-      } catch (err) {
-        console.error("Failed to remove hiradai folders of a removed favorite:", err);
-      }
-      refreshHiradai();
-    },
-    [refreshHiradai],
-  );
+  const handleFavoriteRemoved = useCallback(async (path: string) => {
+    setSelectedFavorite((current) => {
+      if (current !== path) return current;
+      setSelectedFolder(null);
+      setRevealPath(null);
+      return null;
+    });
+    // その下の平台の指定も消す。ただし中に残したお気に入りの下の指定は残す。失敗してもお気に入りは外れている
+    try {
+      await removeHiradaiFoldersAt([path], await getFavorites());
+    } catch (err) {
+      console.error("Failed to remove hiradai folders of a removed favorite:", err);
+    }
+    // 平台は favoritesRefresh の変化で読み直す（指定を消してから読ませる）
+    setFavoritesRefresh((n) => n + 1);
+  }, []);
 
   const handleSetHiradaiTarget = useCallback(
     async (path: string) => {
@@ -273,10 +270,11 @@ function App() {
         setTrashError(errorToString(err));
         return false;
       }
+      let favoritesChanged = false;
       if (lostFavorites.length > 0) {
         try {
           await removeFavorites(lostFavorites);
-          setFavoritesRefresh((n) => n + 1);
+          favoritesChanged = true;
         } catch (err) {
           console.error("Failed to remove favorites of a trashed folder:", err);
         }
@@ -286,12 +284,17 @@ function App() {
       } catch (err) {
         console.error("Failed to remove favorite books of a trashed folder:", err);
       }
+      // 平台の指定が変わったときだけ読み直す。変わらなければ選び直さず、消えた本はファイルの変化による集め直しで外す
+      let hiradaiChanged = false;
       try {
-        await removeHiradaiFoldersAt([path]);
+        hiradaiChanged = await removeHiradaiFoldersAt([path]);
       } catch (err) {
         console.error("Failed to remove hiradai folders of a trashed folder:", err);
+        hiradaiChanged = true;
       }
-      refreshHiradai();
+      // favoritesRefresh の変化でも平台を読み直すので、読み直しは 1 回にする（指定を消してから読ませる）
+      if (favoritesChanged) setFavoritesRefresh((n) => n + 1);
+      else if (hiradaiChanged) refreshHiradai();
       setSelectedFolder((current) => selectionAfterRemoval(current, path, selectedFavorite));
       await emitFileTrashed();
       return true;

@@ -50,19 +50,23 @@ export async function setHiradaiCondition(condition: HiradaiCondition): Promise<
 
 /**
  * paths それぞれのパス自身か、その下にある指定を一覧から消す。対象がそこにあれば対象も消す。
- * keep のどれかのパス自身か、その下にある指定は消さない（外したお気に入りの中に、残すお気に入りがあるとき）
+ * keep のどれかのパス自身か、その下にある指定は消さない（外したお気に入りの中に、残すお気に入りがあるとき）。
+ * 一覧か対象を変えたら true を返す
  */
 export async function removeHiradaiFoldersAt(
   paths: string[],
   keep: readonly string[] = [],
-): Promise<void> {
-  if (paths.length === 0) return;
+): Promise<boolean> {
+  if (paths.length === 0) return false;
   const store = await getStore();
   const isRemoved = (path: string) =>
     paths.some((p) => isSameOrInside(p, path)) && !keep.some((k) => isSameOrInside(k, path));
   const folders = parseFolders(await store.get(FOLDERS_KEY));
   const kept = folders.filter((f) => !isRemoved(f));
-  if (kept.length !== folders.length) await store.set(FOLDERS_KEY, kept);
+  const foldersChanged = kept.length !== folders.length;
+  if (foldersChanged) await store.set(FOLDERS_KEY, kept);
   const target = parseTarget(await store.get(TARGET_KEY));
-  if (target !== null && isRemoved(target)) await store.delete(TARGET_KEY);
+  const targetRemoved = target !== null && isRemoved(target);
+  if (targetRemoved) await store.delete(TARGET_KEY);
+  return foldersChanged || targetRemoved;
 }

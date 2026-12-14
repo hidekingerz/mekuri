@@ -90,6 +90,18 @@ describe("hiradai settings", () => {
     expect(store.get("hiradaiFolders")).toEqual(["/m/manga/AB"]);
   });
 
+  it("removeHiradaiFoldersAt tells whether it changed the folders or the target", async () => {
+    store.set("hiradaiFolders", ["/m/manga/A", "/m/mag/Y"]);
+    store.set("hiradaiTarget", "/m/mag/Y");
+    expect(await removeHiradaiFoldersAt(["/m/other"])).toBe(false);
+    expect(await removeHiradaiFoldersAt([])).toBe(false);
+    expect(await removeHiradaiFoldersAt(["/m/manga"])).toBe(true);
+    store.set("hiradaiFolders", []);
+    store.set("hiradaiTarget", "/m/mag");
+    expect(await removeHiradaiFoldersAt(["/m/mag"])).toBe(true);
+    expect(await removeHiradaiFoldersAt(["/m/mag"], ["/m/mag"])).toBe(false);
+  });
+
   it("repairs broken stored values", async () => {
     store.set("hiradaiFolders", "x");
     store.set("hiradaiCondition", 3);

@@ -166,6 +166,39 @@ test.describe("ホームの平台", () => {
     });
   });
 
+  test.describe("平台の設定と関係のないフォルダやお気に入りを外すとき", () => {
+    test.use({ mockOptions: { pdfs: PDFS, rawStore: UNOPENED } });
+
+    /** collect_books が n 回になるのを待ち、少し置いても増えないことを確かめる */
+    async function expectCollectCalls(main: MainWindow, n: number) {
+      await expect.poll(async () => (await main.calls("collect_books")).length).toBe(n);
+      await main.page.waitForTimeout(300);
+      expect((await main.calls("collect_books")).length).toBe(n);
+    }
+
+    test("trashing a folder walks once and does not pick again", async ({ main }) => {
+      await expect(books(main.page).first()).toBeVisible();
+      const collected = (await main.calls("collect_books")).length;
+      await main.favorite("manga").click();
+      await main.askToTrashFolder("作者B");
+      await main.confirmTrash();
+      await expect(main.treeNode("作者B")).toHaveCount(0);
+      // 平台の指定は変わらないので読み直さない（選び直さない）。消えた本はファイルの変化による集め直しで外す
+      await expectCollectCalls(main, collected + 1);
+    });
+
+    test("removing another favorite reloads the hiradai once", async ({ main }) => {
+      const page = main.page;
+      await expect(books(page).first()).toBeVisible();
+      const collected = (await main.calls("collect_books")).length;
+      await main.favorite("mag").click({ button: "right" });
+      await main.menuItem("お気に入りから削除").click();
+      await expect(main.favorite("mag")).toHaveCount(0);
+      await expect(page.getByLabel("平台の対象").locator("option")).toHaveCount(1);
+      await expectCollectCalls(main, collected + 1);
+    });
+  });
+
   test("no hiradai without favorites", async ({ page }) => {
     // main のフィクスチャはお気に入りが出るまで待つので、ここでは直接開く
     await openWithMock(page, "/index.html", { favorites: [], recentFolders: [] });

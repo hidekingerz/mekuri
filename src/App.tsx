@@ -12,17 +12,21 @@ import {
 } from "./api/favoriteBooks";
 import { addFavorite, getFavorites, removeFavorites } from "./api/favorites";
 import { emitFileMoved, emitFileTrashed, onFileChanged } from "./api/fileEvents";
+import { addHiradaiFolder, removeHiradaiFoldersAt } from "./api/hiradai";
 import { moveFilesBack } from "./api/moveBack";
 import { openViewerWindow, openViewerWindows } from "./api/viewerWindow";
 import { FavoritesSidebar } from "./components/FavoritesSidebar/FavoritesSidebar";
 import { FileList } from "./components/FileList/FileList";
 import { FolderTree } from "./components/FolderTree/FolderTree";
+import { hiradaiHome } from "./components/Hiradai/hiradaiHome";
 import { UndoNotice } from "./components/UndoNotice/UndoNotice";
 import { UpdateBanner } from "./components/UpdateBanner/UpdateBanner";
 import { useColumnResize } from "./hooks/useColumnResize";
 import { useConfirmDialog } from "./hooks/useConfirmDialog";
+import { useElementSize } from "./hooks/useElementSize";
 import { type ShelfItem, useFavoriteBooks } from "./hooks/useFavoriteBooks";
 import { useFolderSearch } from "./hooks/useFolderSearch";
+import { useHiradai } from "./hooks/useHiradai";
 import { useMainWindowSetup } from "./hooks/useMainWindowSetup";
 import { useRecentFolders } from "./hooks/useRecentFolders";
 import { useUndo } from "./hooks/useUndo";
@@ -62,6 +66,13 @@ function App() {
     columnsRef,
   );
   useMainWindowSetup(setWidth);
+  // 平台の冊数は、ファイルの列の幅で決まる
+  const fileColumnRef = useRef<HTMLDivElement>(null);
+  const { width: fileColumnWidth } = useElementSize(fileColumnRef);
+  const hiradai = useHiradai(favoritesRefresh, fileColumnWidth);
+  const { refresh: refreshHiradai } = hiradai;
+  // 平台の「全部見る」で、ホームの本棚・最近の代わりに平台の本すべてを出しているか（保存しない）
+  const [showingAllHiradai, setShowingAllHiradai] = useState(false);
   const {
     query: searchQuery,
     setQuery: setSearchQuery,
@@ -158,15 +169,35 @@ function App() {
   }, []);
 
   // 表示中のお気に入りを外したら、そのツリーと一覧も閉じる（外したのに中身だけ残さない）
-  const handleFavoriteRemoved = useCallback((path: string) => {
-    setFavoritesRefresh((n) => n + 1);
+  const handleFavoriteRemoved = useCallback(async (path: string) => {
     setSelectedFavorite((current) => {
       if (current !== path) return current;
       setSelectedFolder(null);
       setRevealPath(null);
       return null;
     });
+    // その下の平台の指定も消す。ただし中に残したお気に入りの下の指定は残す。失敗してもお気に入りは外れている
+    try {
+      await removeHiradaiFoldersAt([path], await getFavorites());
+    } catch (err) {
+      console.error("Failed to remove hiradai folders of a removed favorite:", err);
+    }
+    // 平台は favoritesRefresh の変化で読み直す（指定を消してから読ませる）
+    setFavoritesRefresh((n) => n + 1);
   }, []);
+
+  const handleSetHiradaiTarget = useCallback(
+    async (path: string) => {
+      try {
+        await addHiradaiFolder(path);
+      } catch (err) {
+        console.error("Failed to set the hiradai target:", err);
+        return;
+      }
+      refreshHiradai();
+    },
+    [refreshHiradai],
+  );
 
   const { offerUndo } = undo;
 
@@ -239,10 +270,11 @@ function App() {
         setTrashError(errorToString(err));
         return false;
       }
+      let favoritesChanged = false;
       if (lostFavorites.length > 0) {
         try {
           await removeFavorites(lostFavorites);
-          setFavoritesRefresh((n) => n + 1);
+          favoritesChanged = true;
         } catch (err) {
           console.error("Failed to remove favorites of a trashed folder:", err);
         }
@@ -252,11 +284,22 @@ function App() {
       } catch (err) {
         console.error("Failed to remove favorite books of a trashed folder:", err);
       }
+      // 平台の指定が変わったときだけ読み直す。変わらなければ選び直さず、消えた本はファイルの変化による集め直しで外す
+      let hiradaiChanged = false;
+      try {
+        hiradaiChanged = await removeHiradaiFoldersAt([path]);
+      } catch (err) {
+        console.error("Failed to remove hiradai folders of a trashed folder:", err);
+        hiradaiChanged = true;
+      }
+      // favoritesRefresh の変化でも平台を読み直すので、読み直しは 1 回にする（指定を消してから読ませる）
+      if (favoritesChanged) setFavoritesRefresh((n) => n + 1);
+      else if (hiradaiChanged) refreshHiradai();
       setSelectedFolder((current) => selectionAfterRemoval(current, path, selectedFavorite));
       await emitFileTrashed();
       return true;
     },
-    [selectedFavorite, confirm, favoriteBooks.items],
+    [selectedFavorite, confirm, favoriteBooks.items, refreshHiradai],
   );
 
   // 選んだ本がすべて登録済みなら外し、そうでなければ未登録のものを登録する（FileList が分けて渡す）
@@ -477,6 +520,7 @@ function App() {
                 onRevealComplete={handleRevealComplete}
                 onFileDrop={handleFileDrop}
                 onTrashFolder={handleTrashFolder}
+                onSetHiradaiTarget={handleSetHiradaiTarget}
                 reloadTrigger={reloadTrigger}
               />
             </div>
@@ -484,7 +528,7 @@ function App() {
             <div className="app__resize-handle" onMouseDown={startResize} />
           </>
         )}
-        <div className="app__file-column">
+        <div className="app__file-column" ref={fileColumnRef}>
           <FileList
             folderPath={selectedFolder || selectedFavorite}
             onArchiveSelect={openViewerWindow}
@@ -510,6 +554,17 @@ function App() {
               onRemove: handleRemoveFavoriteBooks,
               onRelocate: handleRelocateFavoriteBook,
             }}
+            home={
+              favoriteCount !== null && favoriteCount > 0
+                ? hiradaiHome({
+                    state: hiradai,
+                    onOpen: openViewerWindows,
+                    showingAll: showingAllHiradai,
+                    onShowAll: () => setShowingAllHiradai(true),
+                    onBack: () => setShowingAllHiradai(false),
+                  })
+                : undefined
+            }
           />
         </div>
       </main>

@@ -8,6 +8,7 @@ import {
 } from "./archive";
 import { saveCover } from "./covers";
 import { readFileBase64 } from "./directory";
+import { readThumb, saveThumb, thumbKey } from "./thumbs";
 
 /** 本の先頭ページの data URL を返す。画像が無ければ Error。 */
 export async function firstPageDataUrl(path: string): Promise<string> {
@@ -34,4 +35,18 @@ export async function firstPageDataUrl(path: string): Promise<string> {
 export async function createCover(id: string, path: string): Promise<void> {
   const jpeg = await toCoverJpeg(await firstPageDataUrl(path));
   await saveCover(id, jpeg);
+}
+
+/** 平台の本の縮小版の data URL を返す。保存済みならそれを返し、無ければ作って保存する。作れなければ Error。 */
+export async function createThumb(book: {
+  path: string;
+  size: number | null;
+  modified_ms: number | null;
+}): Promise<string> {
+  const key = await thumbKey(book.path, book.size, book.modified_ms);
+  const saved = await readThumb(key);
+  if (saved) return saved;
+  const jpeg = await toCoverJpeg(await firstPageDataUrl(book.path));
+  await saveThumb(key, jpeg);
+  return `data:image/jpeg;base64,${jpeg}`;
 }

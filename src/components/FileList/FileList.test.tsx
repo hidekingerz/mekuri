@@ -1,14 +1,17 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readDirectoryListing, trashFiles } from "../../api/directory";
 import { removeFavoriteBooksAt } from "../../api/favoriteBooks";
 import { emitFileSortChanged, onFileChanged } from "../../api/fileEvents";
 import { getFileSort, saveFileSort } from "../../api/settings";
 import type { ShelfItem } from "../../hooks/useFavoriteBooks";
+import type { HiradaiState } from "../../hooks/useHiradai";
 import type { DirectoryEntry } from "../../types";
 import type { ResolvedRecentFolder } from "../../utils/recentFolders";
+import { hiradaiHome } from "../Hiradai/hiradaiHome";
 import { FileList } from "./FileList";
 
 // Rust 側との境界（IPC）だけを差し替える。一覧・選択・確認・キー操作は本物のコンポーネントで動かす
@@ -27,6 +30,7 @@ vi.mock("../../api/settings", () => ({
   saveFileSort: vi.fn(async () => {}),
 }));
 vi.mock("../../api/fileDrop", () => ({ readDroppedPaths: vi.fn(async () => []) }));
+vi.mock("../../api/coverSource", () => ({ createThumb: vi.fn(async () => null) }));
 
 const FOLDER = "/m/A";
 const entry = (name: string): DirectoryEntry => ({
@@ -405,13 +409,19 @@ describe("bookshelf and recent folders", () => {
     folderPath = null,
     items = [shelfBook],
     loaded = true,
+    home,
   }: {
     folderPath?: string | null;
     items?: ShelfItem[];
     loaded?: boolean;
+    home?: { top: ReactNode; replacement: ReactNode | null };
   } = {}) {
     const user = userEvent.setup();
-    const props = (path: string | null, shown: ShelfItem[] = items) => (
+    const props = (
+      path: string | null,
+      shown: ShelfItem[] = items,
+      shownHome: { top: ReactNode; replacement: ReactNode | null } | undefined = home,
+    ) => (
       <FileList
         folderPath={path}
         onArchiveSelect={vi.fn()}
@@ -427,6 +437,7 @@ describe("bookshelf and recent folders", () => {
           onRemove: vi.fn(),
           onRelocate: vi.fn(),
         }}
+        home={shownHome}
       />
     );
     const { rerender } = render(props(folderPath));
@@ -434,6 +445,8 @@ describe("bookshelf and recent folders", () => {
       user,
       showFolder: (path: string | null) => rerender(props(path)),
       showBooks: (shown: ShelfItem[]) => rerender(props(folderPath, shown)),
+      rerenderHome: (next: { top: ReactNode; replacement: ReactNode | null }) =>
+        rerender(props(folderPath, items, next)),
     };
   }
 
@@ -533,5 +546,118 @@ describe("bookshelf and recent folders", () => {
     renderHome({ folderPath: FOLDER, items: [] });
     await screen.findByRole("option", { name: /^a1\.zip/ });
     expect(toggle("本棚")).toBeNull();
+  });
+
+  it("renders home.top above the bookshelf on the home screen", () => {
+    renderHome({ home: { top: <p>平台の印</p>, replacement: null } });
+    const top = screen.getByText("平台の印");
+    const heading = screen.getByText("本棚", { selector: ".file-list__header-title" });
+    expect(top.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(shelf()).not.toBeNull();
+  });
+
+  it("renders home.top above the recent folders and the guidance too", () => {
+    renderHome({ items: [], home: { top: <p>平台の印</p>, replacement: null } });
+    expect(screen.getByText("平台の印")).toBeTruthy();
+    expect(recentList()).not.toBeNull();
+  });
+
+  it("replaces bookshelf and recent with home.replacement", () => {
+    renderHome({ home: { top: null, replacement: <p>平台の本すべての印</p> } });
+    expect(screen.getByText("平台の本すべての印")).toBeTruthy();
+    expect(shelf()).toBeNull();
+    expect(recentList()).toBeNull();
+    expect(toggle("本棚")).toBeNull();
+  });
+
+  it("keeps a keyed element mounted when it moves from home.top to home.replacement", () => {
+    const { rerenderHome } = renderHome({
+      home: { top: <p key="hiradai">平台の印</p>, replacement: null },
+    });
+    const before = screen.getByText("平台の印");
+    rerenderHome({ top: null, replacement: <p key="hiradai">平台の印</p> });
+    expect(shelf()).toBeNull();
+    expect(screen.getByText("平台の印")).toBe(before);
+  });
+
+  it("keeps focus on the hiradai's toggle when switching to show-all and back", async () => {
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const book = (name: string) => ({
+      path: `/m/${name}`,
+      name,
+      size: 1,
+      modifiedMs: 1,
+      lastOpened: null,
+    });
+    const books = [book("a.zip"), book("b.zip")];
+    const state: HiradaiState = {
+      status: "ready",
+      error: null,
+      targets: [{ path: "/m", label: "m" }],
+      target: "/m",
+      condition: { kind: "unopened" },
+      matched: books,
+      picks: books,
+      slots: 3,
+      reshuffle: vi.fn(),
+      selectTarget: vi.fn(),
+      selectCondition: vi.fn(),
+      refresh: vi.fn(),
+    };
+    function Home() {
+      const [showingAll, setShowingAll] = useState(false);
+      return (
+        <FileList
+          folderPath={null}
+          onArchiveSelect={vi.fn()}
+          onOpenFiles={vi.fn()}
+          onFolderSelect={vi.fn()}
+          searchResults={null}
+          recentFolders={[recent]}
+          onRecentSelect={vi.fn()}
+          bookshelf={{
+            items: [shelfBook],
+            loaded: true,
+            onOpen: vi.fn(),
+            onRemove: vi.fn(),
+            onRelocate: vi.fn(),
+          }}
+          home={hiradaiHome({
+            state,
+            onOpen: vi.fn(),
+            showingAll,
+            onShowAll: () => setShowingAll(true),
+            onBack: () => setShowingAll(false),
+          })}
+        />
+      );
+    }
+    const user = userEvent.setup();
+    render(<Home />);
+    await user.click(screen.getByRole("button", { name: "全部見る（2 冊）" }));
+    expect(shelf()).toBeNull();
+    expect(screen.getByRole("list", { name: "平台の本すべて" })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "戻る" }));
+    await user.keyboard("{Enter}");
+    expect(shelf()).not.toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "全部見る（2 冊）" }));
+    vi.unstubAllGlobals();
+  });
+
+  it("ignores home while a folder is shown", async () => {
+    renderHome({
+      folderPath: FOLDER,
+      home: { top: <p>平台の印</p>, replacement: <p>平台の本すべての印</p> },
+    });
+    await screen.findByRole("option", { name: /^a1\.zip/ });
+    expect(screen.queryByText("平台の印")).toBeNull();
+    expect(screen.queryByText("平台の本すべての印")).toBeNull();
   });
 });

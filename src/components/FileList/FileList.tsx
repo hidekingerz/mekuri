@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readDirectoryListing, trashFiles } from "../../api/directory";
 import { removeFavoriteBooksAt } from "../../api/favoriteBooks";
 import { readDroppedPaths } from "../../api/fileDrop";
@@ -63,6 +63,11 @@ type FileListProps = {
     onRemove: (ids: string[]) => void;
     onRelocate: (item: ShelfItem) => void;
   };
+  /**
+   * 何も選んでいない画面に足すもの。top は本棚・最近・案内の上に出す。
+   * replacement が null でなければ、本棚・最近・案内の代わりに出す。フォルダの表示中は使わない
+   */
+  home?: { top: ReactNode; replacement: ReactNode | null };
 };
 
 const NO_FAVORITE_BOOKS: ReadonlySet<string> = new Set();
@@ -86,6 +91,7 @@ export function FileList({
   hasFavorites = true,
   onAddFolder,
   bookshelf,
+  home,
 }: FileListProps) {
   const [files, setFiles] = useState<DirectoryEntry[]>([]);
   // files がどのフォルダの中身か。同じフォルダを読み直すあいだは、一覧を出したままにする
@@ -652,14 +658,24 @@ export function FileList({
   );
 
   if (!folderPath) {
-    // 本の数が分かるまでは何も出さない（最近を出してから本棚に替わる、のを避ける）
-    if (bookshelf && !bookshelf.loaded) return <div className="file-list" />;
+    const homeTop = home?.top ?? null;
+    if (home && home.replacement !== null) {
+      return (
+        <div className="file-list">
+          {homeTop}
+          {home.replacement}
+        </div>
+      );
+    }
+    // 本の数が分かるまでは本棚も最近も出さない（最近を出してから本棚に替わる、のを避ける）
+    if (bookshelf && !bookshelf.loaded) return <div className="file-list">{homeTop}</div>;
     const showBooks = bookCount > 0 && homeView === "books";
     // 本が 1 冊も無ければ、切り替えを出さずに最近開いたフォルダだけを出す
     const homeHeader = (label: string, count: number | null) => renderHeader(label, count, "冊");
     if (showBooks) {
       return (
         <div className="file-list">
+          {homeTop}
           {homeHeader("本棚", bookCount)}
           {renderBookshelf()}
         </div>
@@ -668,6 +684,7 @@ export function FileList({
     if (recentFolders.length > 0 && onRecentSelect) {
       return (
         <div className="file-list">
+          {homeTop}
           {homeHeader("最近開いたフォルダ", null)}
           <div className="file-list__recent">
             <RecentFolderList entries={recentFolders} onSelect={onRecentSelect} />
@@ -680,6 +697,7 @@ export function FileList({
     }
     return (
       <div className="file-list">
+        {homeTop}
         {homeHeader("ファイル", null)}
         <div className="file-list__message file-list__message--empty">
           {hasFavorites ? (

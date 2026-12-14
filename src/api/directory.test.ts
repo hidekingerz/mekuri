@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { getParentDirectory } from "./directory";
+import { invoke } from "@tauri-apps/api/core";
+import { describe, expect, it, vi } from "vitest";
+import { collectBooks, getParentDirectory } from "./directory";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 describe("getParentDirectory", () => {
   it("returns parent for Unix path", () => {
@@ -28,5 +31,14 @@ describe("getParentDirectory", () => {
 
   it("returns empty string for empty input", () => {
     expect(getParentDirectory("")).toBe("");
+  });
+});
+
+describe("collectBooks", () => {
+  it("invokes collect_books with the path and returns its entries", async () => {
+    const entries = [{ name: "a.zip", path: "/m/a.zip", is_dir: false }];
+    vi.mocked(invoke).mockResolvedValueOnce(entries);
+    expect(await collectBooks("/m")).toBe(entries);
+    expect(invoke).toHaveBeenCalledWith("collect_books", { path: "/m" });
   });
 });

@@ -59,8 +59,8 @@ function setup({
 
 const onOpen = vi.fn();
 
-function Harness({ width = WIDTH }: { width?: number }) {
-  const state = useHiradai(0, width);
+function Harness({ width = WIDTH, favorites = 0 }: { width?: number; favorites?: number }) {
+  const state = useHiradai(favorites, width);
   const [showingAll, setShowingAll] = useState(false);
   return (
     <Hiradai
@@ -81,6 +81,14 @@ async function renderHiradai(width = WIDTH) {
     expect(screen.getByRole("list", { name: "平台" }).getAttribute("aria-busy")).not.toBe("true"),
   );
   return user;
+}
+
+function deferred<T>() {
+  let resolve: (value: T) => void = () => {};
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
 }
 
 const bookPaths = (label: string) =>
@@ -271,6 +279,56 @@ describe("Hiradai", () => {
     await act(async () => fileChanged());
     await waitFor(() => expect(bookPaths("平台")).toEqual(before.filter((p) => p !== gone)));
     expect(collectBooks).toHaveBeenCalledTimes(2);
+  });
+
+  it("applies new favorites when a file change comes during the reload", async () => {
+    setup();
+    const { rerender } = render(<Harness favorites={0} />);
+    await waitFor(() => expect(bookPaths("平台")).toHaveLength(COUNT));
+    const favorites = deferred<string[]>();
+    vi.mocked(getFavorites).mockReturnValueOnce(favorites.promise);
+    vi.mocked(collectBooks).mockResolvedValue([entry("/m/mag/x.zip")]);
+    // 対象のフォルダをゴミ箱に移した：ファイルの変化を知らせてから、お気に入りを外して読み直す
+    rerender(<Harness favorites={1} />);
+    await act(async () => fileChanged());
+    await act(async () => favorites.resolve(["/m/mag"]));
+    await waitFor(() => expect(bookPaths("平台")).toEqual(["/m/mag/x.zip"]));
+    const select = screen.getByRole("combobox", { name: "平台の対象" }) as HTMLSelectElement;
+    expect([...select.options].map((o) => o.textContent)).toEqual(["mag"]);
+    expect(collectBooks).toHaveBeenLastCalledWith("/m/mag");
+  });
+
+  it("reshuffle during a file change keeps the new picks and drops the gone book", async () => {
+    setup();
+    const user = await renderHiradai();
+    expect(bookPaths("平台")).toEqual(["a", "d", "b", "c"].map((n) => `/m/manga/${n}.zip`));
+    const stale = deferred<DirectoryEntry[]>();
+    vi.mocked(collectBooks).mockReturnValueOnce(stale.promise);
+    await act(async () => fileChanged());
+    await waitFor(() => expect(collectBooks).toHaveBeenCalledTimes(2));
+    // 入れ替えたら e, a, d, b。そのあと e が消えていたことが分かる
+    vi.mocked(Math.random).mockReturnValue(0.99);
+    vi.mocked(collectBooks).mockResolvedValue(MANGA.filter((e) => !e.path.endsWith("e.zip")));
+    await user.click(screen.getByRole("button", { name: "入れ替える" }));
+    await act(async () => stale.resolve(MANGA));
+    await waitFor(() =>
+      expect(bookPaths("平台")).toEqual(["a", "d", "b"].map((n) => `/m/manga/${n}.zip`)),
+    );
+  });
+
+  it("a file change during reshuffle does not discard the reshuffle", async () => {
+    setup();
+    const user = await renderHiradai();
+    const records = deferred<Map<string, number>>();
+    vi.mocked(readAllLastOpened).mockReturnValueOnce(records.promise);
+    vi.mocked(Math.random).mockReturnValue(0.99);
+    vi.mocked(collectBooks).mockResolvedValue(MANGA.filter((e) => !e.path.endsWith("e.zip")));
+    await user.click(screen.getByRole("button", { name: "入れ替える" }));
+    await act(async () => fileChanged());
+    await act(async () => records.resolve(new Map()));
+    await waitFor(() =>
+      expect(bookPaths("平台")).toEqual(["a", "d", "b"].map((n) => `/m/manga/${n}.zip`)),
+    );
   });
 
   it("shows frames while collecting", async () => {

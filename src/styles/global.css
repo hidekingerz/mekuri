@@ -5,6 +5,10 @@
  * 色はここの変数だけを使い、ほかの場所に直接書かない（コントラストは styles/tokens.test.ts が確かめる）
  */
 :root {
+  --font-body: "Hiragino Sans", -apple-system, sans-serif;
+  /* 見出しは明朝。書体は同梱せず、macOS に入っているものを使う */
+  --font-heading: "Hiragino Mincho ProN", serif;
+
   --color-paper: #fbfbf8;
   --color-sidebar: #f3f3ee;
   --color-ink: #1d1d1b;
@@ -62,14 +66,23 @@
 }
 
 body {
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-body);
   font-size: 13px;
+  /* ヒラギノは既定の行の高さが大きく、一覧の行が広がりすぎるので抑える */
+  line-height: 1.4;
   color: var(--color-text);
   background-color: var(--color-bg);
   user-select: none;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* ボタンと入力欄はブラウザの既定の書体を使うので、本文の書体を受け継がせる（大きさはそれぞれのまま） */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
 .app {
@@ -269,6 +282,7 @@ body {
 }
 
 .favorites-sidebar__header {
+  font-family: var(--font-heading);
   padding: 10px 12px;
   font-size: 11px;
   font-weight: 600;
@@ -307,6 +321,12 @@ body {
   color: var(--color-text-secondary);
   font-size: 12px;
   text-align: center;
+}
+
+.favorites-sidebar__empty > p:first-child {
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .favorites-sidebar__empty-hint {
@@ -439,6 +459,7 @@ body {
 }
 
 .file-list__header-title {
+  font-family: var(--font-heading);
   display: flex;
   align-items: baseline;
   gap: 8px;
@@ -446,6 +467,7 @@ body {
 }
 
 .file-list__count {
+  font-family: var(--font-body);
   font-weight: 500;
 }
 
@@ -861,6 +883,7 @@ body {
 
 /* 検索結果の「フォルダ N 件」「ファイル N 件」の見出し */
 .file-list__group-label {
+  font-family: var(--font-heading);
   padding: 8px 12px 4px;
   color: var(--color-text-secondary);
   font-size: 11px;
@@ -1311,6 +1334,7 @@ body {
 }
 
 .confirm-dialog__title {
+  font-family: var(--font-heading);
   font-size: 14px;
   font-weight: 600;
   margin-bottom: 10px;

@@ -52,6 +52,10 @@ test.describe("ホームの平台", () => {
       for (let i = 0; i < count; i++) {
         await expect(books(page).nth(i).locator(".hiradai__obi")).toHaveText("開いた記録なし");
       }
+      // 書名は DOM では表紙より前にあるが、見た目は表紙の下に出る
+      const cover = await books(page).first().locator(".hiradai__cover").boundingBox();
+      const title = await books(page).first().locator(".hiradai__title").boundingBox();
+      expect(cover && title && title.y >= cover.y + cover.height).toBe(true);
       // 見えている本の縮小版が作られ、保存される
       await expect(shelf(page).locator("img.hiradai__image").first()).toBeVisible();
       expect((await main.calls("save_thumb")).length).toBeGreaterThan(0);

@@ -51,8 +51,9 @@ const BookItem = memo(function BookItem({
   const { path } = book;
   const title = titleOf(book);
   const ref = useCallback((el: HTMLButtonElement | null) => observe(el, path), [observe, path]);
-  // 読み上げは書名から始め、帯は説明にする（表紙の上の帯が先に読まれないように）
-  const id = useId();
+  // 名前は書名だけにし、帯は説明として書名のあとに読ませる。
+  // 書名を表紙より先に置き（表紙の下に出すのは CSS の order）、帯は aria-hidden にして aria-describedby から参照する
+  const obiId = useId();
   return (
     <li className="hiradai__item">
       <button
@@ -60,13 +61,13 @@ const BookItem = memo(function BookItem({
         className={`hiradai__book${isSelected ? " hiradai__book--selected" : ""}`}
         aria-pressed={isSelected}
         title={path}
-        aria-labelledby={`${id}-title`}
-        aria-describedby={`${id}-obi`}
+        aria-describedby={obiId}
         data-path={path}
         ref={ref}
         onClick={(e) => onClick(e, path)}
         onDoubleClick={() => onOpen([path])}
       >
+        <span className="hiradai__title">{title}</span>
         <span className="hiradai__cover">
           {thumb && thumb !== "failed" ? (
             <img className="hiradai__image" src={thumb} alt="" draggable={false} />
@@ -75,12 +76,9 @@ const BookItem = memo(function BookItem({
               {title}
             </span>
           )}
-          <span id={`${id}-obi`} className="hiradai__obi">
+          <span id={obiId} className="hiradai__obi" aria-hidden="true">
             {obiText(book, now)}
           </span>
-        </span>
-        <span id={`${id}-title`} className="hiradai__title">
-          {title}
         </span>
       </button>
     </li>

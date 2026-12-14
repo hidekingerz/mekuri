@@ -2,6 +2,7 @@
 //! Tauri コマンドからの呼び出しは `commands::fs` が担当する。
 
 pub mod covers;
+pub mod thumbs;
 
 use crate::archive;
 use crate::natural_order;

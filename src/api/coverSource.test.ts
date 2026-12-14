@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { toCoverJpeg } from "../utils/coverImage";
 import { loadPdfFromBase64, renderPageToDataUrl } from "../utils/pdf";
 import {
   analyzeArchiveContents,
@@ -6,8 +7,9 @@ import {
   getArchiveImage,
   listArchiveImages,
 } from "./archive";
-import { firstPageDataUrl } from "./coverSource";
+import { createThumb, firstPageDataUrl } from "./coverSource";
 import { readFileBase64 } from "./directory";
+import { readThumb, saveThumb } from "./thumbs";
 
 vi.mock("./archive", () => ({
   analyzeArchiveContents: vi.fn(),
@@ -16,6 +18,11 @@ vi.mock("./archive", () => ({
   listArchiveImages: vi.fn(),
 }));
 vi.mock("./directory", () => ({ readFileBase64: vi.fn() }));
+vi.mock("./thumbs", () => ({
+  readThumb: vi.fn(),
+  saveThumb: vi.fn(),
+  thumbKey: vi.fn(async () => "k"),
+}));
 vi.mock("./covers", () => ({ saveCover: vi.fn() }));
 vi.mock("../utils/coverImage", () => ({ toCoverJpeg: vi.fn() }));
 vi.mock("../utils/pdf", () => ({
@@ -73,5 +80,33 @@ describe("firstPageDataUrl", () => {
     vi.mocked(extractNestedArchive).mockResolvedValue("/tmp/v1.zip");
     vi.mocked(listArchiveImages).mockResolvedValue([]);
     await expect(firstPageDataUrl("/b/a.zip")).rejects.toThrow();
+  });
+});
+
+describe("createThumb", () => {
+  const book = { path: "/b/a.zip", size: 1, modified_ms: 2 };
+
+  it("returns the saved thumb without rendering", async () => {
+    vi.mocked(readThumb).mockResolvedValue("data:image/jpeg;base64,SAVED");
+    expect(await createThumb(book)).toBe("data:image/jpeg;base64,SAVED");
+    expect(analyzeArchiveContents).not.toHaveBeenCalled();
+    expect(saveThumb).not.toHaveBeenCalled();
+  });
+
+  it("renders, saves and returns a data URL when nothing is saved", async () => {
+    vi.mocked(readThumb).mockResolvedValue(null);
+    vi.mocked(analyzeArchiveContents).mockResolvedValue({ type: "Images", names: ["1.jpg"] });
+    vi.mocked(getArchiveImage).mockResolvedValue("data:image/png;base64,AAA");
+    vi.mocked(toCoverJpeg).mockResolvedValue("JPEG");
+    expect(await createThumb(book)).toBe("data:image/jpeg;base64,JPEG");
+    expect(saveThumb).toHaveBeenCalledWith("k", "JPEG");
+  });
+
+  it("rejects when no page can be rendered", async () => {
+    vi.mocked(readThumb).mockResolvedValue(null);
+    vi.mocked(analyzeArchiveContents).mockResolvedValue({ type: "Images", names: [] });
+    vi.mocked(getArchiveImage).mockRejectedValue(new Error("none"));
+    await expect(createThumb(book)).rejects.toThrow();
+    expect(saveThumb).not.toHaveBeenCalled();
   });
 });

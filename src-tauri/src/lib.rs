@@ -56,6 +56,8 @@ pub fn run() {
             commands::covers::save_cover,
             commands::covers::read_cover,
             commands::covers::delete_cover,
+            commands::covers::save_thumb,
+            commands::covers::read_thumb,
             commands::fs::read_dragged_paths,
             commands::archive::list_archive_images,
             commands::archive::get_archive_image,

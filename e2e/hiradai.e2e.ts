@@ -44,6 +44,8 @@ test.describe("ホームの平台", () => {
       await expect(hiradai(page)).toBeVisible();
       await expect(page.getByLabel("平台の対象")).toHaveValue("/m/manga");
       await expect(page.getByLabel("探す条件")).toHaveValue("unopened");
+      // 本は collect_books の応答と列の幅を待ってから出るので、出るまで待ってから数える
+      await expect(books(page).first()).toBeVisible();
       const count = await books(page).count();
       expect(count).toBeGreaterThanOrEqual(3);
       expect(count).toBeLessThanOrEqual(8);
@@ -71,6 +73,7 @@ test.describe("ホームの平台", () => {
     test("Enter opens a hiradai book in the viewer", async ({ main }) => {
       const page = main.page;
       const first = books(page).first();
+      await expect(first).toBeVisible();
       const path = await first.getAttribute("data-path");
       await first.click();
       await page.keyboard.press("Enter");

@@ -269,6 +269,21 @@ describe("Hiradai", () => {
     expect(collectBooks).not.toHaveBeenCalled();
   });
 
+  it("picks again when the missing target comes back after a file change", async () => {
+    setup();
+    await renderHiradai();
+    // ドライブを外した
+    vi.mocked(existingDirs).mockResolvedValue([]);
+    await act(async () => fileChanged());
+    expect(
+      await screen.findByText("「manga」が見つかりません。ドライブを外しているかもしれません"),
+    ).toBeTruthy();
+    // ドライブを付け直した
+    vi.mocked(existingDirs).mockImplementation(async (paths) => paths);
+    await act(async () => fileChanged());
+    await waitFor(() => expect(bookPaths("平台")).toHaveLength(COUNT));
+  });
+
   it("shows an error and reloads", async () => {
     setup();
     vi.mocked(collectBooks).mockRejectedValueOnce("permission denied");

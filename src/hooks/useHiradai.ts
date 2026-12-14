@@ -83,6 +83,8 @@ export function useHiradai(favoritesRefresh: number, width: number): HiradaiStat
   const showMissing = useCallback(() => {
     entriesRef.current = null;
     pickPendingRef.current = false;
+    // 対象が戻ってきたら（ドライブを付け直したなど）、次に集めたときに選び直す
+    pickedRef.current = false;
     matchedRef.current = [];
     setMatched([]);
     setPicks([]);

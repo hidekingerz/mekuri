@@ -1,26 +1,49 @@
 @import "./reset.css";
 
+/*
+ * ビューワーの枠。画像の地は暗いまま、灰色を墨に寄せた暖かい暗色にする（メインウィンドウの紙と帯に合わせる）。
+ * 色はここの変数だけを使う（コントラストは styles/tokens.test.ts が確かめる）
+ */
 :root {
-  --viewer-color-text: #f5f5f5;
-  --viewer-color-text-muted: #999;
-  --viewer-color-bg: #1a1a1a;
-  --viewer-color-bg-footer: #222;
-  --viewer-color-bg-surface: #2a2a2a;
-  --viewer-color-bg-elevated: #333;
-  --viewer-color-bg-hover: #444;
-  --viewer-color-bg-active: #3a3a3a;
-  --viewer-color-border: #444;
-  --viewer-color-border-button: #555;
-  --viewer-color-accent: #8c8c8c; /* progress fill: 3.6:1 on the track */
-  --viewer-color-accent-hover: #999;
+  --viewer-font-body: "Hiragino Sans", -apple-system, sans-serif;
+  --viewer-font-heading: "Hiragino Mincho ProN", serif;
+
+  --viewer-color-text: #f4f4ef;
+  --viewer-color-text-muted: #a3a298;
+  --viewer-color-bg: #1b1b19;
+  --viewer-color-bg-footer: #22221f;
+  --viewer-color-bg-surface: #2b2b27;
+  --viewer-color-bg-elevated: #34342f;
+  --viewer-color-bg-hover: #45443e;
+  --viewer-color-bg-active: #3b3b35;
+  --viewer-color-border: #45443e;
+  --viewer-color-border-button: #57564f;
+  --viewer-color-accent: #8f8e85; /* 読み進めの帯。下地（bg-elevated）と 3:1 以上 */
+  --viewer-color-accent-hover: #a3a298;
+  --viewer-color-focus: #fbfbf8;
+  /* 無効なボタン。無効と読める差（3:1）を残す */
+  --viewer-color-bg-disabled: #272724;
+  --viewer-color-border-disabled: #3b3b35;
+  --viewer-color-text-disabled: #85847b;
+  /* エラー。帯の朱と見分けられる紅 */
+  --viewer-color-error: #f5c6d8;
+  --viewer-color-error-bg: #5a2440;
+  --viewer-color-error-border: #a8507a;
 }
 
 body {
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family: var(--viewer-font-body);
   color: var(--viewer-color-text);
   background-color: var(--viewer-color-bg);
   overflow: hidden;
   user-select: none;
+}
+
+/* ボタンはブラウザの既定の書体を使うので、本文の書体を受け継がせる */
+button,
+input,
+select {
+  font-family: inherit;
 }
 
 /* Viewer root */
@@ -57,14 +80,17 @@ body {
 }
 
 .viewer-notice__title {
+  font-family: var(--viewer-font-heading);
   font-size: 15px;
 }
 
 .viewer-notice--error .viewer-notice__title {
-  color: #f0c0c0;
+  font-family: var(--viewer-font-heading);
+  color: var(--viewer-color-error);
 }
 
 .viewer-notice--empty .viewer-notice__title {
+  font-family: var(--viewer-font-heading);
   color: var(--viewer-color-text-muted);
 }
 
@@ -353,9 +379,9 @@ body {
 }
 
 .spread-viewer__nav button:disabled {
-  background: #262626;
-  border-color: #3a3a3a;
-  color: #7a7a7a; /* 3.9:1 on the button: readable as disabled */
+  background: var(--viewer-color-bg-disabled);
+  border-color: var(--viewer-color-border-disabled);
+  color: var(--viewer-color-text-disabled);
   cursor: default;
 }
 
@@ -413,6 +439,7 @@ body {
 }
 
 .nested-selector__title {
+  font-family: var(--viewer-font-heading);
   font-size: 18px;
   font-weight: 600;
   margin-bottom: 8px;
@@ -513,9 +540,9 @@ body {
   gap: 8px;
   padding: 6px 12px;
   border-radius: 4px;
-  background: #5a2b2b;
-  color: #f0c0c0;
-  border: 1px solid #a05050;
+  background: var(--viewer-color-error-bg);
+  color: var(--viewer-color-error);
+  border: 1px solid var(--viewer-color-error-border);
   font-size: 12px;
   z-index: 20;
 }
@@ -655,7 +682,7 @@ body {
 }
 
 .edge-notice__open:focus-visible {
-  outline: 2px solid var(--viewer-color-accent-hover);
+  outline: 2px solid var(--viewer-color-focus);
   outline-offset: 2px;
 }
 
@@ -683,6 +710,7 @@ body {
 }
 
 .confirm-dialog__title {
+  font-family: var(--viewer-font-heading);
   font-size: 14px;
   font-weight: 600;
   margin-bottom: 10px;
@@ -718,13 +746,13 @@ body {
 }
 
 .confirm-dialog__btn:focus-visible {
-  outline: 2px solid var(--viewer-color-accent-hover);
+  outline: 2px solid var(--viewer-color-focus);
   outline-offset: 1px;
 }
 
 .confirm-dialog--danger .confirm-dialog__btn--confirm {
-  border-color: #a05050;
-  color: #f0c0c0;
+  border-color: var(--viewer-color-error-border);
+  color: var(--viewer-color-error);
 }
 
 /* Visible keyboard focus for every interactive element */
@@ -736,6 +764,6 @@ body {
 .viewer__banner button:focus-visible,
 .resume-notice__restart:focus-visible,
 .undo-notice--viewer button:focus-visible {
-  outline: 2px solid var(--viewer-color-accent-hover);
+  outline: 2px solid var(--viewer-color-focus);
   outline-offset: 2px;
 }

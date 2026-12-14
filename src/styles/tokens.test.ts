@@ -115,3 +115,39 @@ describe("color tokens of the main and settings windows", () => {
     expect(hexOutsideRoot(file)).toEqual([]);
   });
 });
+
+const viewer = resolver("viewer.css");
+
+const VIEWER_PAIRS: Array<[fg: string, bg: string, min: number]> = [
+  ["--viewer-color-text", "--viewer-color-bg", 4.5],
+  ["--viewer-color-text", "--viewer-color-bg-footer", 4.5],
+  ["--viewer-color-text", "--viewer-color-bg-surface", 4.5],
+  ["--viewer-color-text-muted", "--viewer-color-bg-footer", 4.5],
+  ["--viewer-color-text-muted", "--viewer-color-bg-surface", 4.5],
+  ["--viewer-color-text-disabled", "--viewer-color-bg-disabled", 3],
+  ["--viewer-color-accent", "--viewer-color-bg-elevated", 3],
+  ["--viewer-color-focus", "--viewer-color-bg-footer", 3],
+  ["--viewer-color-focus", "--viewer-color-bg", 3],
+  ["--viewer-color-error", "--viewer-color-error-bg", 4.5],
+];
+
+describe("color tokens of the viewer chrome", () => {
+  it.each(VIEWER_PAIRS)("%s on %s has at least %s:1 contrast", (fg, bg, min) => {
+    expect(contrast(viewer.value(fg), viewer.value(bg))).toBeGreaterThanOrEqual(min);
+  });
+
+  it("viewer.css has no hex colors outside :root", () => {
+    expect(hexOutsideRoot("viewer.css")).toEqual([]);
+  });
+
+  it("viewer chrome uses the body and heading typefaces", () => {
+    expect(viewer.value("--viewer-font-body")).toMatch(/^"Hiragino Sans"/);
+    expect(viewer.value("--viewer-font-heading")).toMatch(/^"Hiragino Mincho ProN"/);
+  });
+
+  it("viewer error is distinguishable from the obi", () => {
+    const obi = main.value("--color-obi");
+    expect(hueDistance(viewer.value("--viewer-color-error-bg"), obi)).toBeGreaterThanOrEqual(25);
+    expect(hueDistance(viewer.value("--viewer-color-error-border"), obi)).toBeGreaterThanOrEqual(25);
+  });
+});

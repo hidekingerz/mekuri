@@ -1,48 +1,90 @@
 @import "./reset.css";
 
+/*
+ * 紙と帯。白い紙と墨の黒を地に、書店の帯（朱）を「おすすめ」の印に取っておく。
+ * 色はここの変数だけを使い、ほかの場所に直接書かない（コントラストは styles/tokens.test.ts が確かめる）
+ */
 :root {
-  --color-text: #1f2937;
-  --color-text-secondary: #374151;
-  --color-text-muted: #6b7280;
-  --color-text-placeholder: #6b7280; /* 4.8:1 on white (was #9ca3af, 2.5:1) */
-  --color-text-error: #dc2626;
-  --color-text-link: #2563eb;
-  --color-bg: #f9fafb;
-  --color-bg-surface: #fff;
-  --color-bg-muted: #f3f4f6;
-  --color-bg-hover: #f3f4f6;
-  --color-bg-active: #e5e7eb;
-  --color-bg-selected: #dbeafe;
-  --color-bg-selected-hover: #bfdbfe;
-  --color-bg-link-hover: #eff6ff;
-  --color-border: #e5e7eb;
-  --color-border-input: #d1d5db;
-  --color-border-hover: #9ca3af;
-  --color-accent: #3b82f6;
-  --color-favorite-book: #d97706; /* 白地で約 3.2:1。記号なので非テキストの 3:1 を満たす */
-  --color-done: #15803d; /* 5.0:1 on white */
-  --color-progress-track: rgba(0, 0, 0, 0.08);
-  /* 選んだ行の左の帯。淡い背景だけでは白地との差が小さい（約 1.2:1）ので、3:1 以上の印を足す */
-  --selected-row-bar: inset 3px 0 0 var(--color-accent);
+  --font-body: "Hiragino Sans", -apple-system, sans-serif;
+  /* 見出しは明朝。書体は同梱せず、macOS に入っているものを使う */
+  --font-heading: "Hiragino Mincho ProN", serif;
 
-  /* Icon colors */
-  --icon-folder-fill: #fbbf24;
-  --icon-folder-fill-light: #fcd34d;
-  --icon-folder-stroke: #d97706;
-  --icon-archive-fill: #dbeafe;
-  --icon-archive-fill-accent: #3b82f6;
-  --icon-archive-fill-light: #60a5fa;
+  --color-paper: #fbfbf8;
+  --color-sidebar: #f3f3ee;
+  --color-ink: #1d1d1b;
+  --color-line: #e2e2da;
+  /* 帯。文字を載せない帯はこの朱のまま。白い文字を載せる帯は濃い朱（白で 4.5:1 以上） */
+  --color-obi: #e8452c;
+  --color-obi-strong: #b8321b;
+  --color-on-obi: #fff;
+  /* エラーは帯の朱と見分けられる紅（帯は注意ではなく、おすすめの印） */
+  --color-error: #9d174d;
+  --color-error-bg: #fdf2f4;
+  --color-error-bg-hover: #fbe4e9;
+  --color-error-border: #f5c2cc;
+  --color-focus: var(--color-ink);
+  /* 白い文字を載せるボタンと、元に戻せる操作の知らせ */
+  --color-primary: var(--color-ink);
+  --color-primary-hover: #3a3a36;
+  --color-on-primary: #fff;
+  --color-toast: var(--color-ink);
+  --color-on-toast: var(--color-paper);
+
+  --color-text: var(--color-ink);
+  --color-text-secondary: #3d3d38;
+  --color-text-muted: #57564f;
+  --color-text-placeholder: var(--color-text-muted);
+  --color-text-error: var(--color-error);
+  --color-text-link: var(--color-ink);
+  --color-bg: var(--color-paper);
+  --color-bg-surface: var(--color-paper);
+  --color-bg-muted: var(--color-sidebar);
+  --color-bg-hover: #efeee7;
+  --color-bg-active: #e6e5dc;
+  /* マウスを乗せた行（hover・active）より、選んだ行を濃くする */
+  --color-bg-selected: #e3e0d4;
+  --color-bg-selected-hover: #dad6c8;
+  --color-bg-link-hover: var(--color-bg-hover);
+  --color-border: var(--color-line);
+  --color-border-input: #d3d2c8;
+  --color-border-hover: #a3a298;
+  --color-favorite-book: #b86605; /* 記号なので非テキストの 3:1 */
+  --color-done: #15803d;
+  --color-progress-track: rgba(29, 29, 27, 0.08);
+  /* 選んだ行の左の帯。淡い地だけでは差が小さいので、墨の印を足す */
+  --selected-row-bar: inset 3px 0 0 var(--color-ink);
+
+  /* アイコン。フォルダはクラフト紙、アーカイブは灰と墨。朱（帯）は使わない */
+  --icon-folder-fill: #e3cf9f;
+  --icon-folder-fill-light: #ecdcb3;
+  --icon-folder-stroke: #8a6d2f;
+  --icon-archive-fill: #ecebe4;
+  --icon-archive-fill-accent: #5c5c55;
+  --icon-archive-fill-light: #8f8e86;
+  --icon-pdf-fill: #9b5b52;
+  --icon-pdf-stroke: #6f3d36;
+  --icon-pdf-text: #fff;
 }
 
 body {
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-body);
   font-size: 13px;
+  /* ヒラギノは既定の行の高さが大きく、一覧の行が広がりすぎるので抑える */
+  line-height: 1.4;
   color: var(--color-text);
   background-color: var(--color-bg);
   user-select: none;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* ボタンと入力欄はブラウザの既定の書体と行の高さを使うので、本文のものを受け継がせる（大きさはそれぞれのまま） */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  line-height: inherit;
 }
 
 .app {
@@ -132,7 +174,7 @@ body {
 }
 
 .toolbar__search-clear:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }
 
@@ -221,7 +263,7 @@ body {
 
 .app__resize-handle:hover,
 .app__columns--resizing .app__resize-handle {
-  background-color: var(--color-accent);
+  background-color: var(--color-ink);
 }
 
 .app__file-column {
@@ -242,11 +284,12 @@ body {
 }
 
 .favorites-sidebar__header {
+  font-family: var(--font-heading);
   padding: 10px 12px;
   font-size: 11px;
   font-weight: 600;
   /* サイドバーの灰色の背景の上では --color-text-muted が 4.39:1 になるので、一段濃くする（6.9:1） */
-  color: #4b5563;
+  color: var(--color-text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.5px;
   border-bottom: 1px solid var(--color-border);
@@ -265,7 +308,7 @@ body {
   align-items: flex-start;
   gap: 8px;
   padding: 12px;
-  color: #b91c1c;
+  color: var(--color-error);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
@@ -277,9 +320,15 @@ body {
   gap: 10px;
   padding: 20px 12px;
   /* サイドバーの灰色の背景では --color-text-muted だとコントラストが足りない（4.39:1） */
-  color: #4b5563;
+  color: var(--color-text-secondary);
   font-size: 12px;
   text-align: center;
+}
+
+.favorites-sidebar__empty > p:first-child {
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .favorites-sidebar__empty-hint {
@@ -350,21 +399,21 @@ body {
 /* お気に入りが無いときの案内の「フォルダを追加」（その画面でいちばん大事な操作なので目立たせる） */
 .file-list__add-folder {
   padding: 6px 14px;
-  border: 1px solid #2563eb;
+  border: 1px solid var(--color-primary);
   border-radius: 6px;
-  background: #2563eb;
-  color: #fff;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
 }
 
 .file-list__add-folder:hover {
-  background: #1d4ed8;
+  background: var(--color-primary-hover);
 }
 
 .file-list__add-folder:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
@@ -391,7 +440,7 @@ body {
 .folder-tree-error__retry:focus-visible,
 .folder-tree-alert__btn:focus-visible,
 .folder-tree-alert__close:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
@@ -412,6 +461,7 @@ body {
 }
 
 .file-list__header-title {
+  font-family: var(--font-heading);
   display: flex;
   align-items: baseline;
   gap: 8px;
@@ -419,6 +469,7 @@ body {
 }
 
 .file-list__count {
+  font-family: var(--font-body);
   font-weight: 500;
 }
 
@@ -478,13 +529,13 @@ body {
 }
 
 .file-list__header-btn[aria-pressed="true"] {
-  border-color: var(--color-accent);
+  border-color: var(--color-ink);
   background: var(--color-bg-link-hover);
   color: var(--color-text-link);
 }
 
 .file-list__header-btn:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
 
@@ -513,11 +564,11 @@ body {
   gap: 8px;
   margin: 12px 16px 0;
   padding: 8px 12px;
-  border: 1px solid #fecaca;
+  border: 1px solid var(--color-error-border);
   border-radius: 6px;
-  background: #fef2f2;
+  background: var(--color-error-bg);
   /* 淡い赤の背景でも読める濃さにする（--color-text-error では足りない） */
-  color: #b91c1c;
+  color: var(--color-error);
   font-size: 13px;
 }
 
@@ -529,7 +580,7 @@ body {
   padding: 3px 10px;
   border: 1px solid currentColor;
   border-radius: 4px;
-  background: #fff;
+  background: var(--color-bg-surface);
   color: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -537,7 +588,7 @@ body {
 }
 
 .bookshelf__notice-btn:hover {
-  background: #fee2e2;
+  background: var(--color-error-bg-hover);
 }
 
 .bookshelf__notice-close {
@@ -552,7 +603,7 @@ body {
 
 .bookshelf__notice-btn:focus-visible,
 .bookshelf__notice-close:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
@@ -587,7 +638,7 @@ body {
 }
 
 .bookshelf__book:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus);
   outline-offset: 3px;
 }
 
@@ -617,14 +668,14 @@ body {
 /* 選択中の本は、ファイル一覧の選択中の行と同じ色で、表紙を枠で囲み、書名に背景を敷く */
 .bookshelf__book--selected .bookshelf__cover,
 .bookshelf__book--selected:hover .bookshelf__cover {
-  border-color: var(--color-accent);
+  border-color: var(--color-ink);
   box-shadow: 0 0 0 2px var(--color-bg-selected);
 }
 
 .bookshelf__book--selected .bookshelf__title {
   border-radius: 3px;
   background-color: var(--color-bg-selected);
-  color: #1d4ed8;
+  color: var(--color-ink);
 }
 
 .bookshelf__image {
@@ -661,7 +712,7 @@ body {
 .bookshelf__progress-bar {
   display: block;
   height: 100%;
-  background: var(--color-accent);
+  background: var(--color-ink);
 }
 
 .bookshelf__book--finished .bookshelf__progress-bar {
@@ -712,7 +763,7 @@ body {
 }
 
 .recent-folders__item:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
 
@@ -781,7 +832,7 @@ body {
 
 .file-list__sort-select:focus-visible,
 .file-list__sort-dir:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
 
@@ -834,6 +885,7 @@ body {
 
 /* 検索結果の「フォルダ N 件」「ファイル N 件」の見出し */
 .file-list__group-label {
+  font-family: var(--font-heading);
   padding: 8px 12px 4px;
   color: var(--color-text-secondary);
   font-size: 11px;
@@ -920,10 +972,10 @@ body {
   gap: 6px 8px;
   margin: 6px 8px;
   padding: 6px 10px;
-  border: 1px solid #fecaca;
+  border: 1px solid var(--color-error-border);
   border-radius: 6px;
-  background: #fef2f2;
-  color: #b91c1c;
+  background: var(--color-error-bg);
+  color: var(--color-error);
   font-size: 12px;
 }
 
@@ -949,7 +1001,7 @@ body {
   height: 12px;
   margin: 0 6px;
   border: 2px solid var(--color-border);
-  border-top-color: var(--color-accent);
+  border-top-color: var(--color-ink);
   border-radius: 50%;
   opacity: 0;
   animation:
@@ -1002,7 +1054,7 @@ body {
 }
 
 .tree-node:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
 
@@ -1085,18 +1137,18 @@ body {
 /* Drag & drop file move */
 .tree-node--drop-target {
   background-color: var(--color-bg-selected);
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
 
 .file-list__item--drop-target {
   background-color: var(--color-bg-selected);
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
 
 .file-list--drop-target {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
 
@@ -1115,9 +1167,9 @@ body {
 }
 
 .toolbar__banner--error {
-  background: #fef2f2;
+  background: var(--color-error-bg);
   color: var(--color-text-error);
-  border-color: #fecaca;
+  border-color: var(--color-error-border);
 }
 
 .toolbar__banner span {
@@ -1176,8 +1228,8 @@ body {
   max-width: calc(100% - 32px);
   padding: 8px 14px;
   border-radius: 8px;
-  background: #1f2937;
-  color: #f9fafb;
+  background: var(--color-toast);
+  color: var(--color-on-toast);
   font-size: 13px;
   white-space: nowrap;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
@@ -1228,7 +1280,7 @@ body {
 .update-banner__progress-bar {
   display: block;
   height: 100%;
-  background: var(--color-accent);
+  background: var(--color-ink);
   transition: width 0.15s ease;
 }
 
@@ -1255,13 +1307,13 @@ body {
   .update-banner__progress--indeterminate .update-banner__progress-bar {
     animation: none;
     min-width: 100%;
-    background: repeating-linear-gradient(-45deg, var(--color-accent) 0 3px, transparent 3px 6px);
+    background: repeating-linear-gradient(-45deg, var(--color-ink) 0 3px, transparent 3px 6px);
   }
 }
 
 .favorites-sidebar__item--drop-target {
   background-color: var(--color-bg-selected);
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
 
@@ -1284,6 +1336,7 @@ body {
 }
 
 .confirm-dialog__title {
+  font-family: var(--font-heading);
   font-size: 14px;
   font-weight: 600;
   margin-bottom: 10px;
@@ -1320,12 +1373,12 @@ body {
 }
 
 .confirm-dialog__btn:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }
 
 .undo-notice--main button:focus-visible {
-  outline: 2px solid #93c5fd;
+  outline: 2px solid var(--color-on-toast);
   outline-offset: 2px;
 }
 
@@ -1335,7 +1388,7 @@ body {
 }
 
 .confirm-dialog--danger .confirm-dialog__btn--confirm:hover {
-  background: #fef2f2;
+  background: var(--color-error-bg);
 }
 
 /* Visible keyboard focus for every interactive element */
@@ -1346,6 +1399,6 @@ body {
 .context-menu__item:focus-visible,
 .toolbar__banner-close:focus-visible,
 .update-banner__btn:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }

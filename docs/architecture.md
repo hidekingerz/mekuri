@@ -45,6 +45,8 @@ UI の描画とユーザー操作を担当する。Tauri の IPC（`invoke`）�
 | `Settings`（`KeyBindingRow`・`WheelIntervalField`） | 設定ウィンドウの部品。操作ごとのキーの一覧・追加・削除・既定に戻す、ホイールの間隔の入力 |
 | `Icons` | カスタム SVG アイコン（ChevronRight, FolderIcon, ArchiveIcon, PdfIcon, RtlIcon, LtrIcon 等） |
 
+見た目は「紙と帯」。色と書体は `styles/` の各ファイルの `:root` の変数に集め、ほかの場所に色を直接書かない（`global.css` はメインと設定、`viewer.css` はビューワーの枠）。文字と印のコントラスト（文字 4.5:1、印とフォーカスの輪 3:1）と、エラーの色が帯の朱と見分けられることは `styles/tokens.test.ts` が確かめる。帯（`--color-obi`）は平台の「おすすめ」の印に取っておき、エラーや状態には使わない
+
 ### 2. バックエンド（Rust）
 
 ファイルシステム操作とアーカイブ処理を担当する。Tauri Command として公開し、フロントエンドから呼び出す。

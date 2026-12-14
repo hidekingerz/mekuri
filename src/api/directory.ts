@@ -111,3 +111,8 @@ export async function existingDirs(paths: string[]): Promise<string[]> {
   if (paths.length === 0) return [];
   return invoke<string[]>("existing_dirs", { paths });
 }
+
+/** path の下にある本（アーカイブと PDF）を、サブフォルダまでたどって集める。 */
+export async function collectBooks(path: string): Promise<DirectoryEntry[]> {
+  return invoke<DirectoryEntry[]>("collect_books", { path });
+}

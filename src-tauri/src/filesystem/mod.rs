@@ -834,6 +834,32 @@ mod tests {
         assert_eq!(names, ["secret-folder", "secret3.zip"]);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn search_directory_does_not_follow_symlinked_folders() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir(root.join("real")).unwrap();
+        fs::write(root.join("real").join("hit.zip"), b"x").unwrap();
+        symlink(root.join("real"), root.join("hit-link")).unwrap();
+        symlink(
+            root.join("real").join("hit.zip"),
+            root.join("hit-alias.zip"),
+        )
+        .unwrap();
+        symlink(root, root.join("real").join("loop")).unwrap();
+
+        let names: Vec<String> = search_directory(root, "hit")
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        // DirEntry::metadata は Unix ではリンク先を見ないので、リンクのフォルダは出さず、中もたどらない
+        // （循環しても止まる）。リンクのファイルは名前が本なら出る
+        assert_eq!(names, ["hit-alias.zip", "hit.zip"]);
+    }
+
     #[test]
     fn seven_zip_files_are_neither_listed_nor_found() {
         let dir = tempfile::tempdir().unwrap();

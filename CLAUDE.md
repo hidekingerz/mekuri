@@ -37,6 +37,7 @@ pnpm format           # Biome フォーマット実行
 pnpm test             # 単体テストとコンポーネントのテスト（Vitest）
 pnpm test:e2e         # 画面の確認（Playwright。ビルドしてから、IPC のモックの上でメインウィンドウを操作する）
 pnpm test:mutation    # ミューテーションテスト（mutator、対象は src/utils。`--since main` を付けると差分だけ）
+pnpm screenshots      # README と docs/manual.md のスクリーンショットを docs/images/ に撮り直す（e2e のモックの上。test:e2e では走らない）
 
 # Rust (src-tauri/ 配下で実行)
 cargo clippy           # リンタ

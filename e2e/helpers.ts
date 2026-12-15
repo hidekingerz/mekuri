@@ -15,6 +15,8 @@ export type MockOptions = {
   /** 保存済みのビューワーの設定（無ければ既定で開く） */
   /** アーカイブのパス → ページ（名前、画像の幅、高さ）。無いパスは縦長 10 ページ */
   archives?: Record<string, [string, number, number][]>;
+  /** アーカイブのパス → ページ順の画像（data URL）。無いページは、ページ番号を描いた SVG */
+  images?: Record<string, string[]>;
   /** アーカイブのパス → 中にあるアーカイブの名前。展開先のパスは `<親>!/<名前>` */
   nested?: Record<string, string[]>;
   /** パス → 開こうとしたときのエラーの文（展開先のパスなら、展開の失敗） */

@@ -1,5 +1,5 @@
 // README と docs/manual.md のスクリーンショット。`pnpm screenshots` で docs/images/ に撮り直す。
-// 見本の本・フォルダ・表紙はすべて架空のもの（sampleArt.ts）。
+// 見本は架空の楽譜（sampleArt.ts）。曲名は形式名と番号だけで、作曲家名は付けない。
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import { type MockOptions, openWithMock } from "../helpers";
@@ -11,103 +11,116 @@ const DAY = 24 * 60 * 60 * 1000;
 const MONTH = 30 * DAY;
 const now = Date.now();
 
-const ROOT = "/Users/yomu/本";
-const MANGA = `${ROOT}/漫画`;
-const MAG = `${ROOT}/雑誌`;
+const ROOT = "/Users/yomu/Music";
+const SCORES = `${ROOT}/Scores`;
+const LESSONS = `${ROOT}/Lessons`;
 
-type Series = {
+type Colors = CoverSpec["colors"];
+type Motif = CoverSpec["motif"];
+
+/** 楽器ごとのフォルダと、その中の曲（ファイル名 → 表紙の形式名と番号） */
+type Shelf = {
   folder: string;
+  instrument: string;
+  colors: Colors;
+  motif: Motif;
   files: string[];
-  cover: Omit<CoverSpec, "volume">;
-  /** ファイル名から表紙の添え書きを作る */
-  volume?: (file: string) => string;
 };
 
-const volumeNumber = (file: string) => file.match(/ (\S+)\.\w+$/)?.[1] ?? "";
-
-const SERIES: Series[] = [
+const SHELVES: Shelf[] = [
   {
-    folder: `${MANGA}/灯台守ミナトの記録`,
-    files: [1, 2, 3, 4, 5].map((n) => `灯台守ミナトの記録 0${n}.zip`),
-    cover: {
-      title: "灯台守ミナトの記録",
-      colors: ["#dfe9ef", "#2f5d7c", "#14283a"],
-      motif: "lighthouse",
-    },
-    volume: (f) => String(Number(volumeNumber(f))),
+    folder: `${SCORES}/Piano`,
+    instrument: "for Piano",
+    colors: ["#f4efe3", "#8c6d3f", "#2b2118"],
+    motif: "frame",
+    files: [
+      "Ballade No.1.zip",
+      "Ballade No.2.zip",
+      "Etude Op.10 No.3.zip",
+      "Nocturne Op.9.cbz",
+      "Prelude No.4.zip",
+      "Sonata No.1.zip",
+      "Sonata No.2.zip",
+    ],
   },
   {
-    folder: `${MANGA}/雨音ベーカリー`,
-    files: [1, 2, 3, 4].map((n) => `雨音ベーカリー ${n}.cbz`),
-    cover: { title: "雨音ベーカリー", colors: ["#f6eadb", "#b5763a", "#4a2c14"], motif: "bread" },
-    volume: volumeNumber,
+    folder: `${SCORES}/Orchestra`,
+    instrument: "Full Score",
+    colors: ["#1f3a4d", "#d8b25c", "#f6f1e4"],
+    motif: "arc",
+    files: ["Overture in D.zip", "Suite No.2.cbz", "Symphony No.1.zip", "Symphony No.5.zip"],
   },
   {
-    folder: `${MANGA}/夜行列車と猫の地図`,
-    files: [1, 2, 3].map((n) => `夜行列車と猫の地図 ${n}.zip`),
-    cover: {
-      title: "夜行列車と猫の地図",
-      colors: ["#232946", "#eebbc3", "#fffffe"],
-      motif: "train",
-    },
-    volume: volumeNumber,
+    folder: `${SCORES}/Violin`,
+    instrument: "for Violin",
+    colors: ["#6b2d2a", "#e9c9a3", "#fbf3e8"],
+    motif: "diamond",
+    files: ["Concerto No.1.zip", "Partita No.2.zip", "Romance in F.cbz"],
   },
   {
-    folder: `${MANGA}/月曜天文部`,
-    files: ["月曜天文部 上.zip", "月曜天文部 下.zip"],
-    cover: { title: "月曜天文部", colors: ["#10172a", "#f2d16b", "#f5f1e6"], motif: "stars" },
-    volume: volumeNumber,
+    folder: `${SCORES}/Violin/Duets`,
+    instrument: "for Two Violins",
+    colors: ["#6b2d2a", "#e9c9a3", "#fbf3e8"],
+    motif: "diamond",
+    files: ["Duet No.1.zip", "Duet No.2.zip"],
+  },
+  {
+    folder: `${SCORES}/Cello`,
+    instrument: "for Cello",
+    colors: ["#e4e9e1", "#4f6b58", "#1d2a22"],
+    motif: "staff",
+    files: ["Sonata in G minor.zip", "Suite No.1.zip"],
+  },
+  {
+    folder: `${SCORES}/Chamber`,
+    instrument: "Chamber Music",
+    colors: ["#ece6f2", "#5d4a7a", "#221a30"],
+    motif: "frame",
+    files: ["Piano Trio No.2.zip", "String Quartet No.1.zip"],
   },
 ];
 
-const ONE_SHOTS: { file: string; cover: CoverSpec }[] = [
-  {
-    file: "鉄塔のふもとで.zip",
-    cover: { title: "鉄塔のふもとで", colors: ["#e8e3d3", "#8a3b2e", "#2b1d16"], motif: "tower" },
-  },
-  {
-    file: "霧の図書室.rar",
-    cover: { title: "霧の図書室", colors: ["#d7dcd4", "#55705f", "#1f2b24"], motif: "books" },
-  },
-  {
-    file: "紙ひこうき郵便.cbr",
-    cover: { title: "紙ひこうき郵便", colors: ["#fdf6e3", "#d9534f", "#33302a"], motif: "plane" },
-  },
-];
+/** 「Etude Op.10 No.3.zip」→ 形式名「Etude」と番号「Op.10 No.3」 */
+function coverOf(shelf: Shelf, file: string): CoverSpec {
+  const name = file.replace(/\.\w+$/, "");
+  const at = name.search(/ (No\.|Op\.|in )/);
+  return {
+    form: at < 0 ? name : name.slice(0, at),
+    number: at < 0 ? undefined : name.slice(at + 1),
+    instrument: shelf.instrument,
+    colors: shelf.colors,
+    motif: shelf.motif,
+  };
+}
 
-const ONE_SHOT_DIR = `${MANGA}/読み切り`;
-const SIDE_STORY_DIR = `${MANGA}/夜行列車と猫の地図/番外編`;
-const SIDE_STORY = `${SIDE_STORY_DIR}/夜行列車と猫の地図 番外編.zip`;
-/** ビューワーで開く本 */
-const VIEWER_BOOK = `${MANGA}/灯台守ミナトの記録/灯台守ミナトの記録 01.zip`;
+const PIANO = SHELVES[0].folder;
+/** ビューワーで開く曲 */
+const VIEWER_BOOK = `${PIANO}/Sonata No.1.zip`;
 const VIEWER_PAGES = 24;
 
 const tree: Record<string, string[]> = {
-  [MANGA]: [...SERIES.map((s) => `${s.folder.slice(MANGA.length + 1)}/`), "読み切り/"],
-  [MAG]: ["港町レシピ帖/", "庭しごと便り 2026年秋号.pdf"],
-  [`${MAG}/港町レシピ帖`]: ["港町レシピ帖 2026年春号.pdf", "港町レシピ帖 2026年夏号.pdf"],
-  [ONE_SHOT_DIR]: ONE_SHOTS.map((b) => b.file),
-  [SIDE_STORY_DIR]: ["夜行列車と猫の地図 番外編.zip"],
+  [ROOT]: ["Scores/", "Lessons/"],
+  [SCORES]: ["Cello/", "Chamber/", "Orchestra/", "Piano/", "Violin/"],
+  [LESSONS]: ["Sight Reading/", "Scales and Arpeggios.pdf"],
+  [`${LESSONS}/Sight Reading`]: ["Book 1.pdf", "Book 2.pdf"],
+  // ビューワーの移動パネルに出す、練習中と弾ける曲を分けるフォルダ
+  [`${PIANO}/Learning`]: [],
+  [`${PIANO}/Repertoire`]: [],
 };
-for (const s of SERIES) tree[s.folder] = [...s.files];
-tree[`${MANGA}/夜行列車と猫の地図`].unshift("番外編/");
-// ビューワーの移動パネルに出す、読んだ本を分けるフォルダ
-tree[SERIES[0].folder].unshift("あとで読む/", "読み終えた/");
-tree[`${SERIES[0].folder}/あとで読む`] = [];
-tree[`${SERIES[0].folder}/読み終えた`] = [];
+for (const s of SHELVES) tree[s.folder] = [...s.files];
+tree[PIANO].unshift("Learning/", "Repertoire/");
+tree[`${SCORES}/Violin`].unshift("Duets/");
 
-// 本ごとの表紙（1 ページ目）。ビューワーで開く本だけは、2 ページ目からも絵を描く
+// 曲ごとの表紙（1 ページ目）。ビューワーで開く曲だけは、2 ページ目から五線譜を描く
 const images: Record<string, string[]> = {};
-for (const s of SERIES) {
-  for (const f of s.files) {
-    images[`${s.folder}/${f}`] = [cover({ ...s.cover, volume: s.volume?.(f) })];
-  }
+for (const s of SHELVES) {
+  for (const f of s.files) images[`${s.folder}/${f}`] = [cover(coverOf(s, f))];
 }
-for (const b of ONE_SHOTS) images[`${ONE_SHOT_DIR}/${b.file}`] = [cover(b.cover)];
-images[SIDE_STORY] = [cover({ ...SERIES[2].cover, volume: "番外編" })];
 images[VIEWER_BOOK] = [
   images[VIEWER_BOOK][0],
-  ...Array.from({ length: VIEWER_PAGES - 1 }, (_, i) => samplePage(i + 1)),
+  ...Array.from({ length: VIEWER_PAGES - 1 }, (_, i) =>
+    samplePage(i + 1, i === 0 ? { title: "Sonata No.1", tempo: "Allegro con brio" } : undefined),
+  ),
 ];
 
 const pagesOf = (count: number): [string, number, number][] =>
@@ -124,35 +137,35 @@ const progress = (pageIndex: number, pageCount: number, readAt: number, finished
   readAt,
 });
 
-const p = (series: number, file: number) =>
-  `${SERIES[series].folder}/${SERIES[series].files[file]}`;
+/** SHELVES[shelf] の files[file] のパス */
+const p = (shelf: number, file: string) => `${SHELVES[shelf].folder}/${file}`;
 
-/** 本棚の本（最後に読んだ順に並ぶ） */
+/** 本棚の曲（最後に読んだ順に並ぶ） */
 const SHELF: [string, ReturnType<typeof progress>][] = [
-  [p(0, 2), progress(27, 40, now - 2 * 60 * 60 * 1000)],
-  [p(2, 0), progress(11, 36, now - DAY)],
-  [p(1, 1), progress(31, 32, now - 3 * DAY, true)],
-  [p(3, 0), progress(4, 30, now - 9 * DAY)],
-  [`${ONE_SHOT_DIR}/${ONE_SHOTS[0].file}`, progress(15, 28, now - 20 * DAY)],
+  [p(0, "Ballade No.1.zip"), progress(9, 16, now - 2 * 60 * 60 * 1000)],
+  [p(2, "Partita No.2.zip"), progress(11, 36, now - DAY)],
+  [p(0, "Nocturne Op.9.cbz"), progress(7, 8, now - 3 * DAY, true)],
+  [p(1, "Symphony No.5.zip"), progress(41, 120, now - 9 * DAY)],
+  [p(4, "Suite No.1.zip"), progress(5, 12, now - 20 * DAY)],
 ];
 
-/** しばらく開いていない本（平台の「3 か月以上開いていない本」に出る） */
+/** しばらく開いていない曲（平台の「3 か月以上開いていない本」に出る） */
 const LAST_OPENED: [string, number][] = [
-  [p(0, 0), now - 4 * MONTH],
-  [p(0, 1), now - 5 * MONTH],
-  [p(1, 0), now - 7 * MONTH],
-  [p(1, 2), now - 14 * MONTH],
-  [p(2, 1), now - 4 * MONTH],
-  [p(3, 1), now - 26 * MONTH],
-  [`${ONE_SHOT_DIR}/${ONE_SHOTS[1].file}`, now - 10 * MONTH],
-  [`${ONE_SHOT_DIR}/${ONE_SHOTS[2].file}`, now - 3 * MONTH - 5 * DAY],
-  [SIDE_STORY, now - 18 * MONTH],
-  [p(0, 3), now - 2 * DAY],
+  [p(0, "Etude Op.10 No.3.zip"), now - 4 * MONTH],
+  [p(0, "Sonata No.2.zip"), now - 5 * MONTH],
+  [p(0, "Prelude No.4.zip"), now - 7 * MONTH],
+  [p(1, "Overture in D.zip"), now - 14 * MONTH],
+  [p(1, "Suite No.2.cbz"), now - 4 * MONTH],
+  [p(2, "Romance in F.cbz"), now - 26 * MONTH],
+  [p(3, "Duet No.1.zip"), now - 10 * MONTH],
+  [p(5, "String Quartet No.1.zip"), now - 3 * MONTH - 5 * DAY],
+  [p(4, "Sonata in G minor.zip"), now - 18 * MONTH],
+  [p(0, "Sonata No.1.zip"), now - 2 * DAY],
 ];
 
 const rawStore: Record<string, unknown> = {
   hiradaiCondition: { kind: "stale", months: 3 },
-  hiradaiFolders: [`${MANGA}/夜行列車と猫の地図`],
+  hiradaiFolders: [PIANO],
   lastOpenedSeeded: true,
 };
 SHELF.forEach(([path, prog], i) => {
@@ -169,19 +182,21 @@ for (const [path, prog] of SHELF) archives[path] = pagesOf(prog.position.pageCou
 
 const OPTIONS: MockOptions = {
   tree,
-  favorites: [MANGA, MAG],
+  favorites: [SCORES, LESSONS],
   recentFolders: [
-    { folder: SERIES[0].folder, file: p(0, 2), openedAt: now - 2 * 60 * 60 * 1000 },
-    { folder: SERIES[2].folder, file: p(2, 0), openedAt: now - DAY },
+    { folder: PIANO, file: p(0, "Ballade No.1.zip"), openedAt: now - 2 * 60 * 60 * 1000 },
+    { folder: SHELVES[2].folder, file: p(2, "Partita No.2.zip"), openedAt: now - DAY },
   ],
   archives,
   images,
   rawStore,
+  // 楽譜は左綴じで読む
+  viewerSettings: { readingDirection: "ltr" },
   fileMeta: Object.fromEntries(
-    SERIES.flatMap((s, i) =>
+    SHELVES.flatMap((s, i) =>
       s.files.map((f, j) => [
         `${s.folder}/${f}`,
-        { modified_ms: now - (i * 5 + j) * 9 * DAY, size: (38 + i * 7 + j * 3) * 1024 * 1024 },
+        { modified_ms: now - (i * 5 + j) * 9 * DAY, size: (4 + i * 3 + j) * 1024 * 1024 },
       ]),
     ),
   ),
@@ -239,23 +254,23 @@ test.describe("ドキュメントのスクリーンショット", () => {
 
   test("フォルダを選んだ状態（ツリーとファイル一覧）", async ({ page }) => {
     await openWithMock(page, "/index.html", OPTIONS);
-    await page.locator(".favorites-sidebar__item", { hasText: "漫画" }).click();
+    await page.locator(".favorites-sidebar__item", { hasText: "Scores" }).click();
     const node = (name: string) =>
       page.locator('[aria-label="フォルダツリー"] .tree-node', {
         has: page.locator(".tree-node__name", { hasText: new RegExp(`^${name}$`) }),
       });
-    await node("夜行列車と猫の地図").locator(".tree-node__chevron").click();
-    await expect(node("番外編")).toBeVisible();
-    await node("灯台守ミナトの記録").click();
+    await node("Violin").locator(".tree-node__chevron").click();
+    await expect(node("Duets")).toBeVisible();
+    await node("Piano").click();
     const files = page.locator(".file-list__item[data-path]");
-    await expect(files).toHaveCount(5);
-    await files.nth(1).click();
-    await files.nth(3).click({ modifiers: ["Shift"] });
+    await expect(files).toHaveCount(SHELVES[0].files.length);
+    await files.nth(2).click();
+    await files.nth(4).click({ modifiers: ["Shift"] });
     await page.mouse.move(0, 0);
     await shot(page, "main-folder");
   });
 
-  test("ビューワーの見開き", async ({ page }) => {
+  test("ビューワーの見開きと 3 ページ表示（左綴じ）", async ({ page }) => {
     await page.setViewportSize({ width: 1100, height: 760 });
     await openWithMock(
       page,
@@ -265,9 +280,9 @@ test.describe("ドキュメントのスクリーンショット", () => {
     );
     const info = page.locator(".spread-viewer__info");
     await expect(info).toBeVisible();
-    // 表紙の次の見開きを 2 回送って、4–5 ページを出す
-    for (let i = 0; i < 2; i++) await page.keyboard.press("Space");
-    await expect(info).toHaveText("4–5 / 24");
+    // 表紙の次の見開き（曲名とテンポ表記のあるページから）を出す
+    await page.keyboard.press("Space");
+    await expect(info).toHaveText("2–3 / 24");
     await imagesLoaded(page);
     await page.mouse.move(0, 0);
     await shot(page, "viewer-spread");
@@ -276,6 +291,18 @@ test.describe("ドキュメントのスクリーンショット", () => {
     await expect(page.locator(".subfolder-panel__chip").first()).toBeVisible();
     await page.mouse.move(0, 0);
     await shot(page, "viewer-move-panel");
+    await page.getByRole("button", { name: "ファイルを移動", exact: true }).click();
+    await expect(page.locator(".subfolder-panel")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "3ページ表示", exact: true }).click();
+    await expect(page.locator(".spread-viewer__cell img")).toHaveCount(3);
+    // 3 ページ表示では表紙も組に入る（1–3）ので、1 組送って五線譜だけの 4–6 を出す
+    await expect(info).toHaveText("1–3 / 24");
+    await page.keyboard.press("Space");
+    await expect(info).toHaveText("4–6 / 24");
+    await imagesLoaded(page);
+    await page.mouse.move(0, 0);
+    await shot(page, "viewer-triple");
   });
 
   test("設定ウィンドウ", async ({ page }) => {

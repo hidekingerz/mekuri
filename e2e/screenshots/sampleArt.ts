@@ -1,20 +1,22 @@
-// スクリーンショットの見本に使う、架空の本の表紙とページ。図形と文字だけで描いた SVG を data URL で返す。
-// 書名はすべて架空のもの。
+// スクリーンショットの見本に使う、架空の楽譜の表紙とページ。図形と文字だけで描いた SVG を data URL で返す。
+// 曲名は一般的な形式名と番号だけにし、作曲家名や実在の出版譜の表紙は使わない。
 
 export const PAGE_WIDTH = 700;
 export const PAGE_HEIGHT = 1000;
 
-const MINCHO = "'Hiragino Mincho ProN', 'Yu Mincho', serif";
-const GOTHIC = "'Hiragino Sans', 'Yu Gothic', sans-serif";
+const SERIF = "Georgia, 'Times New Roman', serif";
 
-/** 表紙の模様 */
-export type Motif = "lighthouse" | "bread" | "train" | "stars" | "tower" | "books" | "plane";
+/** 表紙の飾り */
+export type Motif = "frame" | "staff" | "arc" | "diamond";
 
 export type CoverSpec = {
-  title: string;
-  /** 巻数などの添え書き（無ければ出さない） */
-  volume?: string;
-  /** 地の色・模様の色・文字の色 */
+  /** 形式名（例: Sonata） */
+  form: string;
+  /** 番号（例: No.1、Op.9） */
+  number?: string;
+  /** 楽器（例: for Piano） */
+  instrument: string;
+  /** 地の色・飾りの色・文字の色 */
   colors: [string, string, string];
   motif: Motif;
 };
@@ -25,119 +27,142 @@ const toDataUrl = (svg: string) =>
 const escapeXml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+const svgPage = (body: string, ground: string) =>
+  toDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="${PAGE_WIDTH}" height="${PAGE_HEIGHT}" viewBox="0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}">
+  <rect width="100%" height="100%" fill="${ground}"/>
+  ${body}
+</svg>`);
+
 function motifShapes(motif: Motif, color: string): string {
   switch (motif) {
-    case "lighthouse":
-      return `<circle cx="250" cy="330" r="150" fill="${color}" opacity="0.35"/>
-        <polygon points="200,860 300,860 280,420 220,420" fill="${color}"/>
-        <rect x="205" y="370" width="90" height="50" fill="${color}"/>
-        <polygon points="195,370 305,370 250,320" fill="${color}"/>
-        <path d="M0 880 Q120 840 240 880 T480 880 T720 880 V1000 H0 Z" fill="${color}" opacity="0.6"/>`;
-    case "bread":
-      return `<ellipse cx="260" cy="620" rx="190" ry="120" fill="${color}"/>
-        <path d="M150 590 q30 -40 60 0 M240 570 q30 -40 60 0 M330 590 q30 -40 60 0" stroke="#fff" stroke-width="14" fill="none"/>
-        <g stroke="${color}" stroke-width="6" opacity="0.6">
-          <line x1="80" y1="120" x2="60" y2="220"/><line x1="200" y1="90" x2="180" y2="190"/>
-          <line x1="320" y1="130" x2="300" y2="230"/><line x1="440" y1="100" x2="420" y2="200"/>
-        </g>`;
-    case "train":
-      return `<circle cx="470" cy="220" r="90" fill="${color}" opacity="0.4"/>
-        <rect x="40" y="620" width="420" height="140" rx="30" fill="${color}"/>
-        <g fill="#fff" opacity="0.85"><rect x="80" y="650" width="70" height="50"/><rect x="180" y="650" width="70" height="50"/><rect x="280" y="650" width="70" height="50"/></g>
-        <line x1="0" y1="790" x2="700" y2="790" stroke="${color}" stroke-width="10"/>
-        <path d="M120 600 l20 -40 l20 40 z" fill="${color}"/>`;
-    case "stars":
-      return `<circle cx="240" cy="560" r="200" fill="none" stroke="${color}" stroke-width="6"/>
-        <circle cx="240" cy="560" r="120" fill="none" stroke="${color}" stroke-width="3" opacity="0.6"/>
-        <g fill="${color}"><circle cx="100" cy="180" r="10"/><circle cx="380" cy="240" r="14"/><circle cx="200" cy="320" r="7"/><circle cx="460" cy="130" r="8"/><circle cx="300" cy="120" r="5"/></g>
-        <line x1="100" y1="180" x2="200" y2="320" stroke="${color}" stroke-width="2"/><line x1="200" y1="320" x2="380" y2="240" stroke="${color}" stroke-width="2"/>`;
-    case "tower":
-      return `<polygon points="240,180 120,900 360,900" fill="none" stroke="${color}" stroke-width="12"/>
-        <path d="M150 700 L330 700 M170 560 L310 560 M195 420 L285 420 M150 700 L310 560 L195 420 M330 700 L170 560 L285 420" stroke="${color}" stroke-width="6"/>
-        <rect x="0" y="900" width="700" height="100" fill="${color}"/>`;
-    case "books":
-      return `<g fill="${color}">
-          <rect x="70" y="520" width="70" height="360"/><rect x="150" y="480" width="60" height="400" opacity="0.7"/>
-          <rect x="220" y="540" width="80" height="340"/><rect x="310" y="500" width="55" height="380" opacity="0.7"/>
-          <rect x="375" y="560" width="75" height="320"/>
-        </g>
-        <path d="M0 300 Q350 200 700 300" stroke="${color}" stroke-width="4" fill="none" opacity="0.5"/>`;
-    case "plane":
-      return `<polygon points="120,560 470,420 300,620" fill="${color}"/>
-        <polygon points="300,620 470,420 320,700" fill="${color}" opacity="0.6"/>
-        <path d="M80 760 q120 -60 240 0 t240 0" stroke="${color}" stroke-width="5" fill="none" stroke-dasharray="14 12"/>`;
+    case "frame":
+      return `<rect x="40" y="40" width="620" height="920" fill="none" stroke="${color}" stroke-width="6"/>
+        <rect x="58" y="58" width="584" height="884" fill="none" stroke="${color}" stroke-width="2"/>`;
+    case "staff":
+      return Array.from(
+        { length: 5 },
+        (_, i) =>
+          `<line x1="0" y1="${700 + i * 22}" x2="700" y2="${700 + i * 22}" stroke="${color}" stroke-width="4"/>`,
+      ).join("");
+    case "arc":
+      return `<circle cx="350" cy="620" r="170" fill="none" stroke="${color}" stroke-width="8"/>
+        <circle cx="350" cy="620" r="120" fill="${color}" opacity="0.25"/>`;
+    case "diamond":
+      return `<polygon points="350,470 470,620 350,770 230,620" fill="none" stroke="${color}" stroke-width="6"/>
+        <polygon points="350,530 420,620 350,710 280,620" fill="${color}" opacity="0.4"/>
+        <line x1="80" y1="880" x2="620" y2="880" stroke="${color}" stroke-width="3"/>`;
   }
 }
 
-/** 架空の本の表紙（縦長 700x1000） */
-export function cover({ title, volume, colors, motif }: CoverSpec): string {
+/** 架空の楽譜の表紙（縦長 700x1000） */
+export function cover({ form, number, instrument, colors, motif }: CoverSpec): string {
   const [ground, accent, ink] = colors;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${PAGE_WIDTH}" height="${PAGE_HEIGHT}" viewBox="0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}">
-  <rect width="100%" height="100%" fill="${ground}"/>
-  ${motifShapes(motif, accent)}
-  <rect x="540" y="0" width="160" height="${PAGE_HEIGHT}" fill="${ink}" opacity="0.08"/>
-  <text x="620" y="70" font-family="${MINCHO}" font-size="78" font-weight="600" fill="${ink}" writing-mode="vertical-rl" letter-spacing="6">${escapeXml(title)}</text>
-  ${volume ? `<text x="600" y="950" text-anchor="end" font-family="${GOTHIC}" font-size="64" font-weight="700" fill="${ink}">${escapeXml(volume)}</text>` : ""}
-</svg>`;
-  return toDataUrl(svg);
+  // 長い形式名（STRING QUARTET など）も表紙の幅に収める
+  const formSize = Math.min(92, Math.floor(760 / form.length));
+  const body = `${motifShapes(motif, accent)}
+  <text x="350" y="250" text-anchor="middle" font-family="${SERIF}" font-size="${formSize}" fill="${ink}" letter-spacing="4">${escapeXml(form.toUpperCase())}</text>
+  ${number ? `<text x="350" y="350" text-anchor="middle" font-family="${SERIF}" font-size="64" font-style="italic" fill="${ink}">${escapeXml(number)}</text>` : ""}
+  <text x="350" y="430" text-anchor="middle" font-family="${SERIF}" font-size="40" fill="${ink}" opacity="0.8">${escapeXml(instrument)}</text>`;
+  return svgPage(body, ground);
 }
 
-const BALLOON_WORDS = [
-  "……",
-  "灯りが",
-  "見えた",
-  "おーい",
-  "今夜は",
-  "嵐だ",
-  "大丈夫",
-  "行こう",
-  "船だ!",
-  "急いで",
-  "鐘を",
-  "鳴らせ",
-  "ミナト",
-  "ほら",
-];
+/** 決まった種から 0 以上 1 未満の数を順に返す（同じページは毎回同じ音符になる） */
+function sequence(seed: number) {
+  let s = seed;
+  return () => {
+    s = (s * 1103515245 + 12345) % 2147483648;
+    return s / 2147483648;
+  };
+}
 
-/** 架空の漫画のページ（コマ割りと吹き出し、下にページ番号） */
-export function page(n: number): string {
-  const layouts: [number, number, number, number][][] = [
-    [
-      [40, 40, 620, 360],
-      [40, 420, 300, 520],
-      [360, 420, 300, 520],
-    ],
-    [
-      [40, 40, 300, 440],
-      [360, 40, 300, 440],
-      [40, 500, 620, 440],
-    ],
-    [
-      [40, 40, 620, 280],
-      [40, 340, 620, 280],
-      [40, 640, 620, 300],
-    ],
-  ];
-  const panels = layouts[n % layouts.length];
-  const body = panels
-    .map(([x, y, w, h], i) => {
-      const word = BALLOON_WORDS[(n * 3 + i) % BALLOON_WORDS.length];
-      // 3 コマに 1 つは、夜の場面として地を灰色にする
-      const ground = (n + i) % 3 === 0 ? "#cfd3d6" : "#fff";
-      const cx = x + w * (i % 2 === 0 ? 0.68 : 0.32);
-      const cy = y + h * 0.3;
-      const figureX = x + w * (i % 2 === 0 ? 0.3 : 0.7);
-      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${ground}" stroke="#1a1a1a" stroke-width="5"/>
-        <circle cx="${figureX}" cy="${y + h * 0.62}" r="${Math.min(w, h) * 0.16}" fill="none" stroke="#1a1a1a" stroke-width="4"/>
-        <path d="M${figureX - Math.min(w, h) * 0.25} ${y + h - 6} Q${figureX} ${y + h * 0.7} ${figureX + Math.min(w, h) * 0.25} ${y + h - 6}" fill="#d9d9d9" stroke="#1a1a1a" stroke-width="4"/>
-        <ellipse cx="${cx}" cy="${cy}" rx="${Math.min(w * 0.22, 90)}" ry="${Math.min(h * 0.18, 70)}" fill="#fff" stroke="#1a1a1a" stroke-width="3"/>
-        <text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="middle" font-family="${GOTHIC}" font-size="30" fill="#1a1a1a">${word}</text>`;
-    })
-    .join("\n");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${PAGE_WIDTH}" height="${PAGE_HEIGHT}" viewBox="0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}">
-  <rect width="100%" height="100%" fill="#fbfaf6"/>
-  ${body}
-  <text x="350" y="978" text-anchor="middle" font-family="${GOTHIC}" font-size="22" fill="#555">${n + 1}</text>
-</svg>`;
-  return toDataUrl(svg);
+const LINE_GAP = 10;
+
+/** 1 段の五線と、小節線と音符 */
+function staff(top: number, left: number, right: number, next: () => number): string {
+  const lines = Array.from(
+    { length: 5 },
+    (_, i) =>
+      `<line x1="${left}" y1="${top + i * LINE_GAP}" x2="${right}" y2="${top + i * LINE_GAP}" stroke="#222" stroke-width="1.2"/>`,
+  ).join("");
+  const bars = 4;
+  const barWidth = (right - left - 40) / bars;
+  const parts = [lines];
+  for (let b = 0; b <= bars; b++) {
+    const x = left + 40 + b * barWidth;
+    parts.push(
+      `<line x1="${x}" y1="${top}" x2="${x}" y2="${top + 4 * LINE_GAP}" stroke="#222" stroke-width="${b === bars ? 3 : 1.2}"/>`,
+    );
+  }
+  // 段の頭の拍子（4/4）
+  parts.push(
+    `<text x="${left + 14}" y="${top + 19}" font-family="${SERIF}" font-size="22" font-weight="700" fill="#222">4</text>`,
+    `<text x="${left + 14}" y="${top + 39}" font-family="${SERIF}" font-size="22" font-weight="700" fill="#222">4</text>`,
+  );
+  for (let b = 0; b < bars; b++) {
+    const x0 = left + 40 + b * barWidth;
+    const beamed = next() < 0.5;
+    const count = beamed ? 4 : 2 + Math.floor(next() * 2);
+    const xs = Array.from({ length: count }, (_, n) => x0 + barWidth * ((n + 0.6) / (count + 0.4)));
+    // 0 が一番上の線、8 が一番下の線
+    const steps = xs.map(() => Math.floor(next() * 9));
+    // 8 分音符は 2 つずつ連桁でつなぎ、組の符尾の向きと長さをそろえる
+    const groups = beamed
+      ? [
+          [0, 1],
+          [2, 3],
+        ]
+      : xs.map((_, n) => [n]);
+    for (const group of groups) {
+      const ys = group.map((n) => top + steps[n] * (LINE_GAP / 2));
+      const up = group.reduce((sum, n) => sum + steps[n], 0) / group.length >= 4;
+      const stemEnd = up ? Math.min(...ys) - 32 : Math.max(...ys) + 32;
+      const stemXs = group.map((n) => (up ? xs[n] + 6 : xs[n] - 6));
+      group.forEach((n, k) => {
+        const y = ys[k];
+        parts.push(
+          `<ellipse cx="${xs[n]}" cy="${y}" rx="6.5" ry="4.6" transform="rotate(-20 ${xs[n]} ${y})" fill="#111"/>`,
+          `<line x1="${stemXs[k]}" y1="${y}" x2="${stemXs[k]}" y2="${stemEnd}" stroke="#111" stroke-width="1.4"/>`,
+        );
+      });
+      if (group.length === 2) {
+        parts.push(
+          `<line x1="${stemXs[0]}" y1="${stemEnd}" x2="${stemXs[1]}" y2="${stemEnd}" stroke="#111" stroke-width="5"/>`,
+        );
+      }
+    }
+  }
+  return parts.join("");
+}
+
+/**
+ * 架空の楽譜のページ（大譜表を並べ、下にページ番号）。
+ * heading を渡すと、上に曲名とテンポ表記を置く（曲の 1 ページ目）
+ */
+export function page(n: number, heading?: { title: string; tempo: string }): string {
+  const next = sequence(n * 7919 + 17);
+  const left = 60;
+  const right = 650;
+  const parts: string[] = [];
+  let top = 80;
+  if (heading) {
+    parts.push(
+      `<text x="350" y="100" text-anchor="middle" font-family="${SERIF}" font-size="44" fill="#111">${escapeXml(heading.title)}</text>`,
+      `<text x="${left}" y="190" font-family="${SERIF}" font-size="24" font-weight="700" font-style="italic" fill="#111">${escapeXml(heading.tempo)}</text>`,
+    );
+    top = 220;
+  }
+  const systemHeight = 170;
+  while (top + 4 * LINE_GAP * 2 + 50 < 930) {
+    // 右手と左手の 2 段を、左端の線でつなぐ
+    parts.push(
+      staff(top, left, right, next),
+      staff(top + 70, left, right, next),
+      `<line x1="${left}" y1="${top}" x2="${left}" y2="${top + 70 + 4 * LINE_GAP}" stroke="#222" stroke-width="3"/>`,
+    );
+    top += systemHeight;
+  }
+  parts.push(
+    `<text x="350" y="975" text-anchor="middle" font-family="${SERIF}" font-size="20" fill="#555">${n + 1}</text>`,
+  );
+  return svgPage(parts.join("\n"), "#fdfcf7");
 }

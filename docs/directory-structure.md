@@ -139,8 +139,8 @@ mekuri/
 │   ├── pdf-fixtures.ts            #   テストで使う PDF を作る（日本語の CMap、横長、ページなし、暗号化）
 │   ├── screenshots/               #   ドキュメントのスクリーンショットを撮る（`pnpm screenshots`。e2e では走らない）
 │   │   ├── playwright.config.ts   #     撮るときの Playwright 設定
-│   │   ├── docs.shot.ts           #     撮る画面と見本のデータ（架空の本）
-│   │   └── sampleArt.ts           #     架空の表紙とページを SVG で描く
+│   │   ├── docs.shot.ts           #     撮る画面と見本のデータ（架空の楽譜）
+│   │   └── sampleArt.ts           #     架空の楽譜の表紙と五線譜のページを SVG で描く
 │   └── *.e2e.ts                   #   テスト（お気に入り・ツリー・一覧・検索・選択・ゴミ箱・移動・最近開いたフォルダ・本棚・平台・ビューワー・PDF・設定・アップデーター・アクセシビリティ・ビューワーの入力設定・設定ウィンドウ）
 │
 ├── src-tauri/                     # バックエンド (Rust/Tauri)

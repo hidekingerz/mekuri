@@ -926,7 +926,9 @@ textarea {
   text-overflow: ellipsis;
 }
 
+/* 読み上げで書名が先になるよう DOM では表紙より前に置き、見た目は表紙の下に出す */
 .hiradai__title {
+  order: 1;
   overflow: hidden;
   font-size: 12px;
   white-space: nowrap;

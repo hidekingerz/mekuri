@@ -77,6 +77,7 @@ mekuri/
 │   │   ├── useRecentFolders.ts    #     最近開いたフォルダの読み込みと絞り込み
 │   │   ├── useElementSize.ts      #     要素サイズの追跡 (ResizeObserver)
 │   │   ├── useFileSelection.ts    #     ファイル複数選択（Cmd/Shift クリック）
+│   │   ├── useGridSelection.ts    #     表紙の格子（本棚・平台）の選び方とキー操作
 │   │   ├── useFileSort.ts         #     ファイル一覧の並び順の復元と保存
 │   │   ├── useFolderSearch.ts     #     お気に入り配下のデバウンス付き検索
 │   │   ├── useMainWindowSetup.ts  #     メインウィンドウの設定復元・表示・リサイズ保存

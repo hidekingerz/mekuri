@@ -6,6 +6,8 @@ import { baseName, segmentsBelow } from "./paths";
 /** 平台の本 1 冊の幅と、本どうしの間（px）。 */
 const BOOK_WIDTH = 112;
 const BOOK_GAP = 16;
+/** 平台（.hiradai）の左右の余白（px）。global.css と同じ値にする（hiradai.test.ts で確かめる） */
+export const HIRADAI_PADDING_X = 16;
 const MIN_SHELF = 3;
 const MAX_SHELF = 8;
 
@@ -68,7 +70,12 @@ export function pickRandom<T>(
   return shuffled.slice(0, Math.max(count, 0));
 }
 
-/** 窓の幅に並べる冊数（3〜8）。 */
+/** ファイルの列の幅から、平台の本を並べられる幅を求める（左右の余白を引く）。 */
+export function shelfWidth(columnWidth: number): number {
+  return Math.max(columnWidth - 2 * HIRADAI_PADDING_X, 0);
+}
+
+/** 本を並べられる幅に並べる冊数（3〜8）。 */
 export function shelfCount(width: number): number {
   const fit = Math.floor((width + BOOK_GAP) / (BOOK_WIDTH + BOOK_GAP));
   return Math.min(Math.max(fit, MIN_SHELF), MAX_SHELF);

@@ -198,6 +198,19 @@ describe("Hiradai", () => {
     expect(calls).toEqual(before);
   });
 
+  it("names each book by its title and describes it by the obi", async () => {
+    setup();
+    await renderHiradai();
+    const list = within(screen.getByRole("list", { name: "平台" }));
+    const paths = bookPaths("平台");
+    expect(paths).toHaveLength(COUNT);
+    for (const path of paths) {
+      const title = path?.slice(path.lastIndexOf("/") + 1).replace(/\.zip$/, "") ?? "";
+      const book = list.getByRole("button", { name: title, description: "開いた記録なし" });
+      expect(book.getAttribute("data-path")).toBe(path);
+    }
+  });
+
   it("shows the vertical title when a thumbnail cannot be made", async () => {
     setup();
     vi.mocked(createThumb).mockRejectedValue(new Error("no images"));

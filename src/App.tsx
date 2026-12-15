@@ -36,6 +36,7 @@ import { errorToString } from "./utils/errorToString";
 import { bookTitle } from "./utils/favoriteBooks";
 import { favoritesInside } from "./utils/favorites";
 import { selectionAfterRemoval } from "./utils/folderTree";
+import { shelfWidth } from "./utils/hiradai";
 import { isSameOrInside } from "./utils/paths";
 import type { ResolvedRecentFolder } from "./utils/recentFolders";
 import { folderTrashConfirmLines, folderTrashConfirmTitle } from "./utils/trashConfirm";
@@ -66,10 +67,10 @@ function App() {
     columnsRef,
   );
   useMainWindowSetup(setWidth);
-  // 平台の冊数は、ファイルの列の幅で決まる
+  // 平台の冊数は、ファイルの列の幅から平台の左右の余白を引いた幅で決まる
   const fileColumnRef = useRef<HTMLDivElement>(null);
   const { width: fileColumnWidth } = useElementSize(fileColumnRef);
-  const hiradai = useHiradai(favoritesRefresh, fileColumnWidth);
+  const hiradai = useHiradai(favoritesRefresh, shelfWidth(fileColumnWidth));
   const { refresh: refreshHiradai } = hiradai;
   // 平台の「全部見る」で、ホームの本棚・最近の代わりに平台の本すべてを出しているか（保存しない）
   const [showingAllHiradai, setShowingAllHiradai] = useState(false);

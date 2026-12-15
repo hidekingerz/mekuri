@@ -52,6 +52,10 @@ test.describe("ホームの平台", () => {
       for (let i = 0; i < count; i++) {
         await expect(books(page).nth(i).locator(".hiradai__obi")).toHaveText("開いた記録なし");
       }
+      // 書名は DOM では表紙より前にあるが、見た目は表紙の下に出る
+      const cover = await books(page).first().locator(".hiradai__cover").boundingBox();
+      const title = await books(page).first().locator(".hiradai__title").boundingBox();
+      expect(cover && title && title.y >= cover.y + cover.height).toBe(true);
       // 見えている本の縮小版が作られ、保存される
       await expect(shelf(page).locator("img.hiradai__image").first()).toBeVisible();
       expect((await main.calls("save_thumb")).length).toBeGreaterThan(0);
@@ -100,6 +104,26 @@ test.describe("ホームの平台", () => {
       if (!column || !section || !last) return;
       expect(section.x + section.width).toBeLessThanOrEqual(column.x + column.width);
       expect(last.x + last.width).toBeLessThanOrEqual(column.x + column.width);
+    });
+
+    test("shows covers at full width when the column fits more than three books", async ({
+      main,
+    }) => {
+      const page = main.page;
+      await expect(books(page).first()).toBeVisible();
+      // 列の幅の端数を変えて、平台の左右の余白を引かずに冊数を数えると表紙が縮む幅を含める
+      for (let width = 900; width <= 1156; width += 32) {
+        await page.setViewportSize({ width, height: 600 });
+        // 幅が変わっても選び直さないので、入れ替えて今の冊数で選ばせる
+        await page.getByRole("button", { name: "入れ替える" }).click();
+        const grid = await shelf(page).boundingBox();
+        expect(grid).toBeTruthy();
+        if (!grid) return;
+        const expected = Math.min(Math.floor((grid.width + 16) / 128), 8);
+        await expect(books(page)).toHaveCount(Math.max(expected, 3));
+        const first = await books(page).first().boundingBox();
+        expect(first?.width, `viewport ${width}`).toBeGreaterThanOrEqual(111.5);
+      }
     });
 
     test("home with hiradai passes axe", async ({ main }) => {

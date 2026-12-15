@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { DirectoryEntry } from "../types";
 import { DEFAULT_CONDITION, type HiradaiBook, type HiradaiCondition } from "../types/hiradai";
@@ -5,6 +7,7 @@ import {
   CONDITIONS,
   conditionLabel,
   emptyText,
+  HIRADAI_PADDING_X,
   hiradaiTargets,
   matchBooks,
   obiText,
@@ -12,6 +15,7 @@ import {
   pickRandom,
   resolveTarget,
   shelfCount,
+  shelfWidth,
   sortAll,
 } from "./hiradai";
 
@@ -162,6 +166,26 @@ describe("shelfCount", () => {
   it("changes exactly at the width that fits one more book", () => {
     expect(shelfCount(623)).toBe(4);
     expect(shelfCount(624)).toBe(5);
+  });
+});
+
+describe("shelfWidth", () => {
+  it.each([
+    [0, 0],
+    [20, 0],
+    [32, 0],
+    [33, 1],
+    [600, 568],
+  ])("column %i → %i", (column, expected) => {
+    expect(shelfWidth(column)).toBe(expected);
+  });
+
+  it("matches the left and right padding of .hiradai in global.css", () => {
+    const css = readFileSync(join(__dirname, "../styles/global.css"), "utf8");
+    const padding = /\n\.hiradai \{[^}]*?padding:\s*([^;]+);/.exec(css)?.[1].split(/\s+/);
+    // padding: 上 左右 下
+    expect(padding?.length).toBe(3);
+    expect(padding?.[1]).toBe(`${HIRADAI_PADDING_X}px`);
   });
 });
 

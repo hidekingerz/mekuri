@@ -7,7 +7,12 @@ import { createThumb } from "../../api/coverSource";
 import { collectBooks, existingDirs } from "../../api/directory";
 import { getFavorites } from "../../api/favorites";
 import { onFileChanged } from "../../api/fileEvents";
-import { getHiradaiSettings, setHiradaiCondition, setHiradaiTarget } from "../../api/hiradai";
+import {
+  getHiradaiSettings,
+  migrateHiradaiFolders,
+  setHiradaiCondition,
+  setHiradaiTarget,
+} from "../../api/hiradai";
 import { readAllLastOpened } from "../../api/lastOpened";
 import { useHiradai } from "../../hooks/useHiradai";
 import type { DirectoryEntry } from "../../types";
@@ -20,6 +25,7 @@ vi.mock("../../api/favorites", () => ({ getFavorites: vi.fn() }));
 vi.mock("../../api/fileEvents", () => ({ onFileChanged: vi.fn() }));
 vi.mock("../../api/hiradai", () => ({
   getHiradaiSettings: vi.fn(),
+  migrateHiradaiFolders: vi.fn(),
   setHiradaiTarget: vi.fn(),
   setHiradaiCondition: vi.fn(),
 }));
@@ -49,9 +55,11 @@ function setup({
   condition = { kind: "unopened" } as HiradaiCondition,
   books = MANGA,
   lastOpened = new Map<string, number>(),
+  folders = ["/m/manga", "/m/mag"],
 } = {}) {
   vi.mocked(getFavorites).mockResolvedValue(["/m/manga", "/m/mag"]);
-  vi.mocked(getHiradaiSettings).mockResolvedValue({ target: null, folders: [], condition });
+  vi.mocked(migrateHiradaiFolders).mockResolvedValue();
+  vi.mocked(getHiradaiSettings).mockResolvedValue({ target: null, folders, condition });
   vi.mocked(existingDirs).mockImplementation(async (paths) => paths);
   vi.mocked(collectBooks).mockResolvedValue(books);
   vi.mocked(readAllLastOpened).mockImplementation(async () => new Map(lastOpened));
@@ -307,6 +315,27 @@ describe("Hiradai", () => {
     expect(setHiradaiCondition).toHaveBeenCalledWith({ kind: "stale", months: 6 });
     await waitFor(() => expect(collectBooks).toHaveBeenCalledTimes(2));
     expect(await screen.findByText("半年以上開いていない本はありません")).toBeTruthy();
+  });
+
+  it("carries over the old target before reading the settings", async () => {
+    setup();
+    await renderHiradai();
+    expect(migrateHiradaiFolders).toHaveBeenCalledWith(["/m/manga", "/m/mag"]);
+    expect(vi.mocked(migrateHiradaiFolders).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(getHiradaiSettings).mock.invocationCallOrder[0],
+    );
+  });
+
+  it("guides and hides the selector when no folder is designated", async () => {
+    setup({ folders: [] });
+    render(<Harness />);
+    expect(
+      await screen.findByText(
+        "平台に並べるフォルダがありません。フォルダツリーかお気に入りを右クリックして「平台の対象にする」を選んでください",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "平台の対象" })).toBeNull();
+    expect(collectBooks).not.toHaveBeenCalled();
   });
 
   it("shows empty text when nothing matches", async () => {

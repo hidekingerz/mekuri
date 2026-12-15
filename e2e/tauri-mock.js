@@ -21,6 +21,7 @@
 //   fileSort: { key, direction }, fileMeta: { "<パス>": { modified_ms, size } },
 //   dialog: フォルダ選択ダイアログが返すパス（無ければ、キャンセルしたことになる）,
 //   nested: { "<パス>": ["内側1.zip", …] }, broken: { "<パス>": "エラーの文" },
+//   images: { "<アーカイブのパス>": [ページ順の data URL, …] }（スクリーンショットの見本の絵）,
 //   fail: { cmd: "message" }, delay: { cmd: ミリ秒 }, monitor: null }
 // fail と delay は呼び出しのたびに読むので、先に置いた window.__MOCK_OPTS__ の中身をあとから変えても効く
 // を置くと初期値を変えられる。
@@ -356,6 +357,9 @@
           const pages = archivePages(args.archivePath);
           const index = pages.findIndex((p) => p[0] === args.entryName);
           if (index < 0) throw `Entry not found: ${args.entryName}`;
+          // opts.images = { "<アーカイブのパス>": [ページ順の data URL, …] }。無いページは番号の SVG
+          const custom = opts.images?.[args.archivePath]?.[index];
+          if (custom) return custom;
           const [, w, h] = pages[index];
           const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="${w > h ? "#fde68a" : "#e0f2fe"}" stroke="#111" stroke-width="8"/><text x="50%" y="50%" font-size="${Math.min(w, h) / 3}" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif">${index + 1}</text></svg>`;
           return `data:image/svg+xml;base64,${btoa(svg)}`;

@@ -8,7 +8,9 @@ mekuri/
 │   ├── requirements.md            #   要件定義書
 │   ├── architecture.md            #   アーキテクチャ設計書
 │   ├── tech-stack.md              #   技術スタック定義
-│   └── directory-structure.md     #   本ファイル
+│   ├── directory-structure.md     #   本ファイル
+│   ├── manual.md                  #   操作マニュアル（利用者向け）
+│   └── images/                    #   README と操作マニュアルのスクリーンショット（`pnpm screenshots` で撮り直す）
 │
 ├── src/                           # フロントエンド (React/TypeScript)
 │   ├── main.tsx                   #   メインウィンドウ エントリポイント
@@ -135,6 +137,10 @@ mekuri/
 │   ├── tauri-mock.js              #   Tauri の IPC を差し替えるモック（仮のファイルツリーと store）
 │   ├── helpers.ts                 #   メインウィンドウの操作とモックの読み取り
 │   ├── pdf-fixtures.ts            #   テストで使う PDF を作る（日本語の CMap、横長、ページなし、暗号化）
+│   ├── screenshots/               #   ドキュメントのスクリーンショットを撮る（`pnpm screenshots`。e2e では走らない）
+│   │   ├── playwright.config.ts   #     撮るときの Playwright 設定
+│   │   ├── docs.shot.ts           #     撮る画面と見本のデータ（架空の楽譜）
+│   │   └── sampleArt.ts           #     架空の楽譜の表紙と五線譜のページを SVG で描く
 │   └── *.e2e.ts                   #   テスト（お気に入り・ツリー・一覧・検索・選択・ゴミ箱・移動・最近開いたフォルダ・本棚・平台・ビューワー・PDF・設定・アップデーター・アクセシビリティ・ビューワーの入力設定・設定ウィンドウ）
 │
 ├── src-tauri/                     # バックエンド (Rust/Tauri)

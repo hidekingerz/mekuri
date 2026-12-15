@@ -273,18 +273,17 @@ describe("conditions", () => {
 });
 
 describe("hiradaiTargets / resolveTarget", () => {
-  it("lists favorites then their subfolders with labels", () => {
-    expect(hiradaiTargets(["/m/manga", "/m/mag"], ["/m/manga/作者A/完結", "/x/orphan"])).toEqual([
-      { path: "/m/manga", label: "manga" },
-      { path: "/m/mag", label: "mag" },
+  it("lists only designated folders under a favorite, in designated order", () => {
+    expect(
+      hiradaiTargets(["/m/manga", "/m/mag"], ["/m/manga/作者A/完結", "/m/mag", "/x/orphan"]),
+    ).toEqual([
       { path: "/m/manga/作者A/完結", label: "manga / 作者A/完結" },
+      { path: "/m/mag", label: "mag" },
     ]);
   });
 
-  it("does not repeat a folder that is itself a favorite", () => {
-    expect(hiradaiTargets(["/m/manga"], ["/m/manga"])).toEqual([
-      { path: "/m/manga", label: "manga" },
-    ]);
+  it("does not list favorites that were not designated", () => {
+    expect(hiradaiTargets(["/m/manga"], [])).toEqual([]);
   });
 
   it("falls back to the first target when the saved one is gone, null when none", () => {
@@ -318,14 +317,13 @@ it("parseCondition ignores key order and extra keys", () => {
   expect(parseCondition({ kind: "unopened", months: 6 })).toEqual({ kind: "unopened" });
 });
 
-it("hiradaiTargets skips duplicates and favorites nested in other favorites", () => {
+it("hiradaiTargets skips duplicates and names a designated favorite by itself", () => {
   expect(hiradaiTargets(["/m", "/m/manga"], ["/m/manga", "/m/x", "/m/x"])).toEqual([
-    { path: "/m", label: "m" },
     { path: "/m/manga", label: "manga" },
     { path: "/m/x", label: "m / x" },
   ]);
-  expect(hiradaiTargets(["/m/manga"], ["/m/manga/"])).toEqual([
-    { path: "/m/manga", label: "manga" },
+  expect(hiradaiTargets(["/m/manga"], ["/m/manga/", "/m/manga"])).toEqual([
+    { path: "/m/manga/", label: "manga" },
   ]);
 });
 

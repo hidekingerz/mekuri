@@ -123,19 +123,26 @@ export function emptyText(condition: HiradaiCondition): string {
   return `${conditionLabel(condition)}はありません`;
 }
 
-/** 平台の対象の候補。お気に入りを並び順に、次に、お気に入りの下にあるサブフォルダ。 */
+/**
+ * 平台の対象の候補。「平台の対象にする」で指定したフォルダを、指定した順に並べる。
+ * どのお気に入りの下にもないフォルダは出さない。お気に入りそのものはフォルダ名、下にあれば「お気に入り名 / 下の場所」で出す。
+ */
 export function hiradaiTargets(
   favorites: string[],
   folders: string[],
 ): { path: string; label: string }[] {
-  const targets = favorites.map((path) => ({ path, label: baseName(path) }));
-  const seen = new Set(favorites);
+  const targets: { path: string; label: string }[] = [];
   for (const folder of folders) {
-    if (seen.has(folder)) continue;
+    // 末尾の区切りだけが違うパスは同じフォルダとして 1 つにする
+    if (targets.some((target) => segmentsBelow(target.path, folder)?.length === 0)) continue;
+    const itself = favorites.find((favorite) => segmentsBelow(favorite, folder)?.length === 0);
+    if (itself !== undefined) {
+      targets.push({ path: folder, label: baseName(itself) });
+      continue;
+    }
     for (const favorite of favorites) {
       const below = segmentsBelow(favorite, folder);
-      if (below === null || below.length === 0) continue;
-      seen.add(folder);
+      if (below === null) continue;
       targets.push({ path: folder, label: `${baseName(favorite)} / ${below.join("/")}` });
       break;
     }

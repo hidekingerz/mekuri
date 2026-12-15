@@ -37,6 +37,10 @@ type FolderTreeProps = {
   onTrashFolder: (path: string) => Promise<boolean>;
   /** 右クリックしたフォルダを平台の対象にする */
   onSetHiradaiTarget?: (path: string) => void;
+  /** 右クリックしたフォルダを平台の候補から外す */
+  onRemoveHiradaiTarget?: (path: string) => void;
+  /** 平台の候補のフォルダ。ここにあるフォルダのメニューは「平台の対象から外す」にする */
+  hiradaiFolders?: readonly string[];
   reloadTrigger?: number;
 };
 
@@ -53,6 +57,8 @@ export function FolderTree({
   onFileDrop,
   onTrashFolder,
   onSetHiradaiTarget,
+  onRemoveHiradaiTarget,
+  hiradaiFolders = [],
   reloadTrigger,
 }: FolderTreeProps) {
   const [nodes, setNodes] = useState<TreeNodeData[]>([]);
@@ -237,6 +243,14 @@ export function FolderTree({
     onSetHiradaiTarget?.(path);
   }, [contextMenu, focusTreeItem, closeContextMenu, onSetHiradaiTarget]);
 
+  const handleRemoveHiradaiTarget = useCallback(() => {
+    if (!contextMenu) return;
+    const path = contextMenu.path;
+    focusTreeItem(path);
+    closeContextMenu();
+    onRemoveHiradaiTarget?.(path);
+  }, [contextMenu, focusTreeItem, closeContextMenu, onRemoveHiradaiTarget]);
+
   const handleTrashFolder = useCallback(async () => {
     if (!contextMenu) return;
     const path = contextMenu.path;
@@ -400,9 +414,17 @@ export function FolderTree({
           onClose={closeContextMenu}
         >
           <ContextMenuItem onSelect={handleAddFavorite}>お気に入りに追加</ContextMenuItem>
-          {onSetHiradaiTarget && (
-            <ContextMenuItem onSelect={handleSetHiradaiTarget}>平台の対象にする</ContextMenuItem>
-          )}
+          {hiradaiFolders.includes(contextMenu.path)
+            ? onRemoveHiradaiTarget && (
+                <ContextMenuItem onSelect={handleRemoveHiradaiTarget}>
+                  平台の対象から外す
+                </ContextMenuItem>
+              )
+            : onSetHiradaiTarget && (
+                <ContextMenuItem onSelect={handleSetHiradaiTarget}>
+                  平台の対象にする
+                </ContextMenuItem>
+              )}
           <ContextMenuSeparator />
           <ContextMenuItem danger onSelect={handleTrashFolder}>
             ゴミ箱に移動

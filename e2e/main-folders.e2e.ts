@@ -47,7 +47,10 @@ test.describe("フォルダをゴミ箱へ", () => {
 
   test("お気に入りの一覧のメニューにはゴミ箱が無い", async ({ main }) => {
     await main.favorite("manga").click({ button: "right" });
-    await expect(main.page.locator(".context-menu__item")).toHaveText(["お気に入りから削除"]);
+    await expect(main.page.locator(".context-menu__item")).toHaveText([
+      "平台の対象にする",
+      "お気に入りから削除",
+    ]);
   });
 
   for (const [selected, expected] of [

@@ -51,8 +51,9 @@ export function matchBooks(
     lastOpened: lastOpened.get(entry.path) ?? null,
   }));
   if (condition.kind === "unopened") return books.filter((book) => book.lastOpened === null);
+  // 記録が無い本は、記録を付け始める前に開いたか、開いたことがないかのどちらかなので含める
   return books.filter(
-    (book) => book.lastOpened !== null && addMonths(book.lastOpened, condition.months) <= now,
+    (book) => book.lastOpened === null || addMonths(book.lastOpened, condition.months) <= now,
   );
 }
 

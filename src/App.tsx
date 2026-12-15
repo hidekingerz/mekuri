@@ -190,7 +190,7 @@ function App() {
   const handleSetHiradaiTarget = useCallback(
     async (path: string) => {
       try {
-        await addHiradaiFolder(path);
+        await addHiradaiFolder(path, await getFavorites());
       } catch (err) {
         console.error("Failed to set the hiradai target:", err);
         return;

@@ -134,15 +134,40 @@ describe("migrateHiradaiFolders", () => {
     expect(store.get("hiradaiFolders")).toEqual([]);
   });
 
-  it("leaves a saved list alone, even an empty one, every time", async () => {
+  it("appends a favorite target to subfolders designated before", async () => {
+    store.set("hiradaiFolders", ["/m/manga/A"]);
+    store.set("hiradaiTarget", "/m/mag");
+    await migrateHiradaiFolders(["/m/manga", "/m/mag"]);
+    expect(store.get("hiradaiFolders")).toEqual(["/m/manga/A", "/m/mag"]);
+  });
+
+  it("carries over a target even when the saved list became empty", async () => {
     store.set("hiradaiFolders", []);
+    store.set("hiradaiTarget", "/m/mag");
+    await migrateHiradaiFolders(["/m/mag"]);
+    expect(store.get("hiradaiFolders")).toEqual(["/m/mag"]);
+  });
+
+  it("does not add a target already in the list", async () => {
+    store.set("hiradaiFolders", ["/m/manga/A"]);
+    store.set("hiradaiTarget", "/m/manga/A");
+    await migrateHiradaiFolders(["/m/manga"]);
+    expect(store.get("hiradaiFolders")).toEqual(["/m/manga/A"]);
+  });
+
+  it("runs only once", async () => {
     store.set("hiradaiTarget", "/v/ssd");
     await migrateHiradaiFolders(["/a"]);
+    store.set("hiradaiFolders", []);
+    await migrateHiradaiFolders(["/a"]);
     expect(store.get("hiradaiFolders")).toEqual([]);
-    store.set("hiradaiFolders", ["/x"]);
-    await migrateHiradaiFolders(["/a"]);
-    await migrateHiradaiFolders(["/a"]);
-    expect(store.get("hiradaiFolders")).toEqual(["/x"]);
+  });
+
+  it("addHiradaiFolder carries over first so the old target is not lost", async () => {
+    store.set("hiradaiTarget", "/v/ssd");
+    await addHiradaiFolder("/m/a", ["/v/ssd"]);
+    expect(store.get("hiradaiFolders")).toEqual(["/v/ssd", "/m/a"]);
+    expect(store.get("hiradaiTarget")).toBe("/m/a");
   });
 });
 

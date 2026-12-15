@@ -271,7 +271,12 @@ test.describe("ホームの平台", () => {
       test.use({
         mockOptions: {
           pdfs: PDFS,
-          rawStore: { ...UNOPENED, hiradaiFolders: null, hiradaiTarget: "/m/manga/作者A" },
+          rawStore: {
+            ...UNOPENED,
+            hiradaiFolders: null,
+            hiradaiTarget: "/m/manga/作者A",
+            hiradaiTargetsMigrated: false,
+          },
         },
       });
 

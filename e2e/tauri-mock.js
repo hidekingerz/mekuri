@@ -76,6 +76,7 @@
       : {}),
     // 平台の候補は既定で空にする（平台を調べないテストで本を集めず、縮小版も作らない）。平台のテストは rawStore で置く
     hiradaiFolders: [],
+    hiradaiTargetsMigrated: true,
     // 任意のキーをそのまま置く（壊れた値・型の違いの再現用）
     ...(opts.rawStore || {}),
   };

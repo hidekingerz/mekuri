@@ -3,6 +3,8 @@ import { DEFAULT_CONDITION } from "../types/hiradai";
 import {
   addHiradaiFolder,
   getHiradaiSettings,
+  migrateHiradaiFolders,
+  removeHiradaiFolder,
   removeHiradaiFoldersAt,
   setHiradaiCondition,
   setHiradaiTarget,
@@ -111,5 +113,53 @@ describe("hiradai settings", () => {
       folders: [],
       condition: DEFAULT_CONDITION,
     });
+  });
+});
+
+describe("migrateHiradaiFolders", () => {
+  it("carries over the saved target when no folders are saved", async () => {
+    store.set("hiradaiTarget", "/v/ssd");
+    await migrateHiradaiFolders(["/a", "/v/ssd"]);
+    expect(store.get("hiradaiFolders")).toEqual(["/v/ssd"]);
+  });
+
+  it("treats a stored null as not saved and falls back to the first favorite", async () => {
+    store.set("hiradaiFolders", null);
+    await migrateHiradaiFolders(["/a", "/b"]);
+    expect(store.get("hiradaiFolders")).toEqual(["/a"]);
+  });
+
+  it("saves an empty list when there is no target and no favorite", async () => {
+    await migrateHiradaiFolders([]);
+    expect(store.get("hiradaiFolders")).toEqual([]);
+  });
+
+  it("leaves a saved list alone, even an empty one, every time", async () => {
+    store.set("hiradaiFolders", []);
+    store.set("hiradaiTarget", "/v/ssd");
+    await migrateHiradaiFolders(["/a"]);
+    expect(store.get("hiradaiFolders")).toEqual([]);
+    store.set("hiradaiFolders", ["/x"]);
+    await migrateHiradaiFolders(["/a"]);
+    await migrateHiradaiFolders(["/a"]);
+    expect(store.get("hiradaiFolders")).toEqual(["/x"]);
+  });
+});
+
+describe("removeHiradaiFolder", () => {
+  it("removes only that folder and clears it as the target", async () => {
+    store.set("hiradaiFolders", ["/m/a", "/m/a/b", "/m/a/"]);
+    store.set("hiradaiTarget", "/m/a");
+    await removeHiradaiFolder("/m/a");
+    expect(store.get("hiradaiFolders")).toEqual(["/m/a/b"]);
+    expect(store.has("hiradaiTarget")).toBe(false);
+  });
+
+  it("keeps another target", async () => {
+    store.set("hiradaiFolders", ["/m/a", "/m/b"]);
+    store.set("hiradaiTarget", "/m/b");
+    await removeHiradaiFolder("/m/a");
+    expect(store.get("hiradaiFolders")).toEqual(["/m/b"]);
+    expect(store.get("hiradaiTarget")).toBe("/m/b");
   });
 });

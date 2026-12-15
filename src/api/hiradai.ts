@@ -1,6 +1,6 @@
 import type { HiradaiCondition } from "../types/hiradai";
 import { parseCondition } from "../utils/hiradai";
-import { isSameOrInside } from "../utils/paths";
+import { isSameOrInside, segmentsBelow } from "../utils/paths";
 import { getStore } from "./store";
 
 // 項目ごとに別のキーにする（まとめて読み書きすると、同時の保存で片方が消える）
@@ -41,6 +41,30 @@ export async function addHiradaiFolder(path: string): Promise<void> {
   const folders = parseFolders(await store.get(FOLDERS_KEY));
   if (!folders.includes(path)) await store.set(FOLDERS_KEY, [...folders, path]);
   await store.set(TARGET_KEY, path);
+}
+
+/**
+ * 候補の一覧が保存されていなければ（配列でなければ）、1 回だけ作る。
+ * 候補が指定したフォルダだけになる前の対象を引き継ぐ。対象が無ければ先頭のお気に入り、どちらも無ければ空の一覧
+ */
+export async function migrateHiradaiFolders(favorites: readonly string[]): Promise<void> {
+  const store = await getStore();
+  if (Array.isArray(await store.get(FOLDERS_KEY))) return;
+  const first = parseTarget(await store.get(TARGET_KEY)) ?? favorites[0] ?? null;
+  await store.set(FOLDERS_KEY, first === null ? [] : [first]);
+}
+
+/** 一覧から path（末尾の区切りだけが違うものを含む）を消す。対象が path なら対象も消す。下のフォルダの指定は残す */
+export async function removeHiradaiFolder(path: string): Promise<void> {
+  const store = await getStore();
+  const isSame = (other: string) => segmentsBelow(path, other)?.length === 0;
+  const folders = parseFolders(await store.get(FOLDERS_KEY));
+  await store.set(
+    FOLDERS_KEY,
+    folders.filter((f) => !isSame(f)),
+  );
+  const target = parseTarget(await store.get(TARGET_KEY));
+  if (target !== null && isSame(target)) await store.delete(TARGET_KEY);
 }
 
 export async function setHiradaiCondition(condition: HiradaiCondition): Promise<void> {

@@ -53,7 +53,7 @@ describe("matchBooks", () => {
     expect(result.map((b) => b.name)).toEqual(["a.zip"]);
   });
 
-  it("stale keeps only recorded books at least N months old", () => {
+  it("stale keeps unrecorded books and books recorded at least N months ago", () => {
     const result = matchBooks(
       [entry("a.zip"), entry("b.zip"), entry("c.zip")],
       new Map([
@@ -63,7 +63,7 @@ describe("matchBooks", () => {
       { kind: "stale", months: 3 },
       now,
     );
-    expect(result.map((b) => b.name)).toEqual(["b.zip"]);
+    expect(result.map((b) => b.name)).toEqual(["a.zip", "b.zip"]);
   });
 
   it("counts calendar months, clamping to the end of the month", () => {
@@ -89,9 +89,14 @@ describe("matchBooks", () => {
     expect(at(Date.UTC(2024, 1, 28))).toHaveLength(0);
   });
 
-  it("stale never includes books without a record even if old files", () => {
-    const result = matchBooks([entry("a.zip", 1000)], new Map(), { kind: "stale", months: 1 }, now);
-    expect(result).toEqual([]);
+  it("stale includes books without a record whatever their file dates", () => {
+    const result = matchBooks(
+      [entry("a.zip", now), entry("b.zip", 1000)],
+      new Map(),
+      { kind: "stale", months: 1 },
+      now,
+    );
+    expect(result.map((b) => b.name)).toEqual(["a.zip", "b.zip"]);
   });
 
   it("copies size, modified time and last opened into the book", () => {

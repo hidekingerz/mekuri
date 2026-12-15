@@ -254,7 +254,7 @@ describe("Hiradai", () => {
     const now = Date.now();
     setup({
       condition: { kind: "stale", months: 1 },
-      // 開いていない期間の長い順：b（400 日前）、e（200 日前）、a（100 日前）
+      // 開いていない期間の長い順：記録の無い c・d（名前順）、b（400 日前）、e（200 日前）、a（100 日前）
       lastOpened: new Map([
         ["/m/manga/a.zip", now - 100 * day],
         ["/m/manga/b.zip", now - 400 * day],
@@ -262,10 +262,12 @@ describe("Hiradai", () => {
       ]),
     });
     const user = await renderHiradai();
-    await user.click(screen.getByRole("button", { name: "全部見る（3 冊）" }));
+    await user.click(screen.getByRole("button", { name: "全部見る（5 冊）" }));
     const sort = screen.getByRole("combobox", { name: "並び順" }) as HTMLSelectElement;
     expect(sort.selectedOptions[0].textContent).toBe("開いていない期間の長い順");
     expect(bookPaths("平台の本すべて")).toEqual([
+      "/m/manga/c.zip",
+      "/m/manga/d.zip",
       "/m/manga/b.zip",
       "/m/manga/e.zip",
       "/m/manga/a.zip",
@@ -274,6 +276,8 @@ describe("Hiradai", () => {
     expect(bookPaths("平台の本すべて")).toEqual([
       "/m/manga/a.zip",
       "/m/manga/b.zip",
+      "/m/manga/c.zip",
+      "/m/manga/d.zip",
       "/m/manga/e.zip",
     ]);
   });
@@ -289,7 +293,12 @@ describe("Hiradai", () => {
   });
 
   it("changing condition saves it", async () => {
-    setup();
+    // すべて 2 か月前に開いた本なので、1 か月以上には出て、半年以上には無い
+    const twoMonthsAgo = Date.now() - 62 * 24 * 60 * 60 * 1000;
+    setup({
+      condition: { kind: "stale", months: 1 },
+      lastOpened: new Map(MANGA.map((e) => [e.path, twoMonthsAgo])),
+    });
     const user = await renderHiradai();
     await user.selectOptions(
       screen.getByRole("combobox", { name: "探す条件" }),

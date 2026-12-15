@@ -181,12 +181,23 @@ test.describe("ホームの平台", () => {
       },
     });
 
-    test("stale condition shows only books recorded long ago", async ({ main }) => {
+    test("stale condition shows unrecorded and long-ago books, not recent ones", async ({
+      main,
+    }) => {
       const page = main.page;
       await expect(page.getByLabel("探す条件")).toHaveValue("stale-3");
-      await expect(books(page)).toHaveCount(1);
-      await expect(books(page).first()).toHaveAttribute("data-path", "/m/manga/作者B/b1.zip");
-      await expect(books(page).first().locator(".hiradai__obi")).toHaveText("4 か月ぶり");
+      await expect(books(page).first()).toBeVisible();
+      // 最近開いた b2 だけが外れる
+      await page.getByRole("button", { name: `全部見る（${MANGA_BOOKS - 1} 冊）` }).click();
+      const list = page.getByRole("list", { name: "平台の本すべて" });
+      const all = list.locator(".hiradai__book");
+      await expect(all).toHaveCount(MANGA_BOOKS - 1);
+      await expect(list.locator('[data-path="/m/manga/作者B/b2.zip"]')).toHaveCount(0);
+      const b1 = list.locator('[data-path="/m/manga/作者B/b1.zip"]');
+      await expect(b1.locator(".hiradai__obi")).toHaveText("4 か月ぶり");
+      await expect(all.locator(".hiradai__obi", { hasText: "開いた記録なし" })).toHaveCount(
+        MANGA_BOOKS - 2,
+      );
     });
   });
 

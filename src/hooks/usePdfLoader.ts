@@ -1,8 +1,8 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { readFileBase64 } from "../api/directory";
+import { readFileBytes } from "../api/directory";
 import { errorToString } from "../utils/errorToString";
-import { loadPdfFromBase64, renderPageToDataUrl } from "../utils/pdf";
+import { loadPdfFromBytes, renderPageToDataUrl } from "../utils/pdf";
 
 type PdfLoaderResult = {
   pageCount: number;
@@ -36,10 +36,10 @@ export function usePdfLoader(pdfPath: string | null): PdfLoaderResult {
 
     async function load() {
       try {
-        const base64 = await readFileBase64(pdfPath as string);
+        const bytes = await readFileBytes(pdfPath as string);
         if (cancelled) return;
 
-        const doc = await loadPdfFromBase64(base64);
+        const doc = await loadPdfFromBytes(bytes);
         if (cancelled) {
           doc.destroy();
           return;

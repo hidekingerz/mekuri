@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toCoverJpeg } from "../utils/coverImage";
-import { loadPdfFromBase64, renderPageToDataUrl } from "../utils/pdf";
+import { loadPdfFromBytes, renderPageToDataUrl } from "../utils/pdf";
 import {
   analyzeArchiveContents,
   extractNestedArchive,
@@ -8,7 +8,7 @@ import {
   listArchiveImages,
 } from "./archive";
 import { createThumb, firstPageDataUrl } from "./coverSource";
-import { readFileBase64 } from "./directory";
+import { readFileBytes } from "./directory";
 import { readThumb, saveThumb } from "./thumbs";
 
 vi.mock("./archive", () => ({
@@ -17,7 +17,7 @@ vi.mock("./archive", () => ({
   extractNestedArchive: vi.fn(),
   listArchiveImages: vi.fn(),
 }));
-vi.mock("./directory", () => ({ readFileBase64: vi.fn() }));
+vi.mock("./directory", () => ({ readFileBytes: vi.fn() }));
 vi.mock("./thumbs", () => ({
   readThumb: vi.fn(),
   saveThumb: vi.fn(),
@@ -26,7 +26,7 @@ vi.mock("./thumbs", () => ({
 vi.mock("./covers", () => ({ saveCover: vi.fn() }));
 vi.mock("../utils/coverImage", () => ({ toCoverJpeg: vi.fn() }));
 vi.mock("../utils/pdf", () => ({
-  loadPdfFromBase64: vi.fn(),
+  loadPdfFromBytes: vi.fn(),
   renderPageToDataUrl: vi.fn(),
 }));
 
@@ -61,11 +61,12 @@ describe("firstPageDataUrl", () => {
   it("renders page 1 of a pdf", async () => {
     const destroy = vi.fn();
     const pdf = { destroy };
-    vi.mocked(readFileBase64).mockResolvedValue("PDFBASE64");
-    vi.mocked(loadPdfFromBase64).mockResolvedValue(pdf as never);
+    const bytes = new Uint8Array([37, 80, 68, 70]);
+    vi.mocked(readFileBytes).mockResolvedValue(bytes);
+    vi.mocked(loadPdfFromBytes).mockResolvedValue(pdf as never);
     vi.mocked(renderPageToDataUrl).mockResolvedValue("data:image/png;base64,CCC");
     expect(await firstPageDataUrl("/b/a.PDF")).toBe("data:image/png;base64,CCC");
-    expect(loadPdfFromBase64).toHaveBeenCalledWith("PDFBASE64");
+    expect(loadPdfFromBytes).toHaveBeenCalledWith(bytes);
     expect(renderPageToDataUrl).toHaveBeenCalledWith(pdf, 1, 0.5);
     expect(destroy).toHaveBeenCalled();
   });

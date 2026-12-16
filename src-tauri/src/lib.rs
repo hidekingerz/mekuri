@@ -43,7 +43,7 @@ pub fn run() {
         .manage(viewer_registry::ViewerRegistry::default())
         .invoke_handler(tauri::generate_handler![
             commands::fs::read_directory,
-            commands::fs::read_file_base64,
+            commands::fs::read_file_bytes,
             commands::fs::trash_file,
             commands::fs::trash_files,
             commands::fs::trash_folder,

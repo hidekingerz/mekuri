@@ -6,7 +6,6 @@ pub mod thumbs;
 
 use crate::archive;
 use crate::natural_order;
-use base64::Engine;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use unicode_normalization::UnicodeNormalization;
@@ -86,9 +85,9 @@ pub fn read_directory(dir_path: &Path) -> Result<Vec<DirectoryEntry>, String> {
     Ok(result)
 }
 
-pub fn read_file_base64(file_path: &Path) -> Result<String, String> {
-    let data = std::fs::read(file_path).map_err(|e| format!("Failed to read file: {e}"))?;
-    Ok(base64::engine::general_purpose::STANDARD.encode(&data))
+/// ファイルの中身をそのまま読む（PDF をビューワーと平台の縮小版へ渡す）。
+pub fn read_file_bytes(file_path: &Path) -> Result<Vec<u8>, String> {
+    std::fs::read(file_path).map_err(|e| format!("Failed to read file: {e}"))
 }
 
 fn validate_trash_target(path: &Path) -> Result<PathBuf, String> {
@@ -909,6 +908,21 @@ mod tests {
             .into_iter()
             .map(|e| e.name)
             .collect()
+    }
+
+    #[test]
+    fn read_file_bytes_returns_the_raw_contents() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.pdf");
+        fs::write(&file, b"%PDF-\x00\xff").unwrap();
+        assert_eq!(read_file_bytes(&file).unwrap(), b"%PDF-\x00\xff".to_vec());
+    }
+
+    #[test]
+    fn read_file_bytes_reports_a_missing_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = read_file_bytes(&dir.path().join("none.pdf")).unwrap_err();
+        assert!(err.starts_with("Failed to read file:"), "{err}");
     }
 
     #[test]

@@ -326,7 +326,7 @@ Tauri のマルチウィンドウ機能を使用する。
 ```
 ユーザー操作: PDF ファイルをダブルクリック（または選んで Enter）
   → React (メイン): ビューワーウィンドウを生成
-  → React (ビューワー): invoke("read_file_base64", { path }) で PDF バイナリを取得
+  → React (ビューワー): invoke("read_file_bytes", { path }) で PDF のバイト列を取得（base64 にせず `ipc::Response` で渡す。別スレッドで読む）
   → React (ビューワー): pdfjs-dist で PDF をロード（CMap/標準フォント設定付き）
   → React (ビューワー): ページ数を取得し SpreadViewer に渡す（デフォルト LTR）
 

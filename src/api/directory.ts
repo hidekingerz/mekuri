@@ -32,8 +32,9 @@ export async function searchDirectory(path: string, query: string): Promise<Dire
   return invoke<DirectoryEntry[]>("search_directory", { path, query });
 }
 
-export async function readFileBase64(path: string): Promise<string> {
-  return invoke<string>("read_file_base64", { path });
+/** ファイルの中身をバイト列で返す（base64 の文字列を介さない） */
+export async function readFileBytes(path: string): Promise<Uint8Array> {
+  return new Uint8Array(await invoke<ArrayBuffer>("read_file_bytes", { path }));
 }
 
 export function getParentDirectory(filePath: string): string {

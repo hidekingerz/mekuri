@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { relaunch as processRelaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import {
@@ -54,4 +55,11 @@ export async function takeUpdateCheckRequest(): Promise<boolean> {
 /** アプリメニューの「アップデートを確認…」が選ばれたことを知らせる。 */
 export function onUpdateCheckRequested(listener: () => void): Promise<UnlistenFn> {
   return listen("update-check-requested", listener);
+}
+
+/** このウィンドウがフォーカスを得たこと（ほかのアプリやウィンドウから戻ったこと）を知らせる。 */
+export function onWindowFocused(listener: () => void): Promise<UnlistenFn> {
+  return getCurrentWindow().onFocusChanged(({ payload: focused }) => {
+    if (focused) listener();
+  });
 }

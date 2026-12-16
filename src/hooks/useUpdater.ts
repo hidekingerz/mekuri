@@ -3,6 +3,7 @@ import {
   checkForUpdate,
   downloadAndInstall,
   onUpdateCheckRequested,
+  onWindowFocused,
   relaunch,
   takeUpdateCheckRequest,
 } from "../api/updater";
@@ -11,6 +12,8 @@ import { INITIAL_UPDATE_STATE, type UpdateState, updateReducer } from "../utils/
 
 const AUTO_CHECK_DELAY_MS = 3000;
 const UP_TO_DATE_DISMISS_MS = 3000;
+/** メインウィンドウに戻ったときに確認し直すまでの間隔 */
+const FOCUS_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 
 export type UpdaterControls = {
   state: UpdateState;
@@ -24,6 +27,7 @@ export type UpdaterControls = {
 /**
  * アプリ内アップデートの状態と操作。メインウィンドウでのみ使う。
  * マウント 3 秒後に自動確認を 1 回行う (失敗しても何も表示しない)。
+ * その後は、メインウィンドウに戻ったときに、前の確認から 1 時間たっていてバナーを出していなければ、自動確認をする。
  * アプリメニューの「アップデートを確認…」の要求は、開いたときと知らせを受けたときに受け取り、手動の確認として行う。
  */
 export function useUpdater(): UpdaterControls {
@@ -31,10 +35,13 @@ export function useUpdater(): UpdaterControls {
   // 非同期処理の途中で最新の状態を参照するために ref に写す
   const stateRef = useRef(state);
   stateRef.current = state;
+  // 前の確認（自動・手動）を始めた時刻。まだ確認していなければ null
+  const lastCheckRef = useRef<number | null>(null);
 
   const runCheck = useCallback(async (manual: boolean) => {
     const current = stateRef.current.status;
     if (current === "checking" || current === "downloading" || current === "ready") return;
+    lastCheckRef.current = Date.now();
     dispatch({ type: "CHECK_STARTED", manual });
     try {
       const update = await checkForUpdate();
@@ -55,6 +62,19 @@ export function useUpdater(): UpdaterControls {
       void runCheck(false);
     }, AUTO_CHECK_DELAY_MS);
     return () => clearTimeout(timer);
+  }, [runCheck]);
+
+  // メインウィンドウに戻ったときの確認。最初の確認は起動時のタイマーに任せる
+  useEffect(() => {
+    const unlisten = onWindowFocused(() => {
+      const last = lastCheckRef.current;
+      if (last === null || Date.now() - last < FOCUS_CHECK_INTERVAL_MS) return;
+      if (stateRef.current.status !== "idle") return;
+      void runCheck(false);
+    });
+    return () => {
+      void unlisten.then((fn) => fn());
+    };
   }, [runCheck]);
 
   // 「最新です」は数秒で消す

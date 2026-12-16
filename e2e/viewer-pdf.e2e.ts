@@ -1,4 +1,4 @@
-// PDF の表示。モックの read_file_base64 に、テストの中で作った本物の PDF を返させる。
+// PDF の表示。モックの read_file_bytes に、テストの中で作った本物の PDF を返させる。
 import { expect, test, type ViewerWindow } from "./helpers";
 import { LANDSCAPE_PT, makePdf, PORTRAIT_PT, pdfOf } from "./pdf-fixtures";
 
@@ -22,7 +22,7 @@ async function waitPages(viewer: ViewerWindow) {
 
 /** 読み込み中の画面の文言が出たあと消えるまで待つ */
 async function pdfReads(viewer: ViewerWindow): Promise<string[]> {
-  return (await viewer.calls("read_file_base64")).map((c) => String(c.path));
+  return (await viewer.calls("read_file_bytes")).map((c) => String(c.path));
 }
 
 test.describe("P1 レンダリングと静的アセット", () => {
@@ -277,13 +277,13 @@ test.describe("P5 前後の移動で前の状態を出さない", () => {
           window as unknown as { __MOCK_CALLS__: { cmd: string; args: Record<string, unknown> }[] }
         ).__MOCK_CALLS__
           .slice(n)
-          .filter((c) => c.cmd === "plugin:window|set_title" || c.cmd === "read_file_base64")
+          .filter((c) => c.cmd === "plugin:window|set_title" || c.cmd === "read_file_bytes")
           .map((c) => `${c.cmd} ${JSON.stringify(c.args.value ?? c.args.path)}`),
       before,
     );
     const seen = await page.evaluate(() => (window as unknown as { __SEEN__: string[] }).__SEEN__);
-    // 2 回目の読み込み（read_file_base64）より前に、ページ数つきのタイトルを付けていないこと
-    const firstRead = after.findIndex((s) => s.startsWith("read_file_base64"));
+    // 2 回目の読み込み（read_file_bytes）より前に、ページ数つきのタイトルを付けていないこと
+    const firstRead = after.findIndex((s) => s.startsWith("read_file_bytes"));
     const staleTitles = after.slice(0, firstRead).filter((s) => /\[\d+\/\d+\]/.test(s));
     expect(staleTitles).toEqual([]);
     expect(seen).toEqual([]);

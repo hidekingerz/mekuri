@@ -9,12 +9,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
 const CMAP_URL = "/pdfjs/cmaps/";
 const STANDARD_FONT_DATA_URL = "/pdfjs/standard_fonts/";
 
-export async function loadPdfFromBase64(base64: string): Promise<PDFDocumentProxy> {
-  const binaryString = atob(base64);
-  const bytes = new Uint8Array(binaryString.length);
-  for (let i = 0; i < binaryString.length; i++) {
-    bytes[i] = binaryString.charCodeAt(i);
-  }
+export async function loadPdfFromBytes(bytes: Uint8Array): Promise<PDFDocumentProxy> {
   const doc = await pdfjsLib.getDocument({
     data: bytes,
     cMapUrl: CMAP_URL,

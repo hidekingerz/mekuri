@@ -504,10 +504,13 @@
           window.__MOCK_UPDATE_CHECK_REQUESTED__ = false;
           return requested;
         }
-        // ---- PDF: opts.pdfs = { "<パス>": base64 }。broken にあれば、その文で失敗する ----
-        case "read_file_base64": {
+        // ---- PDF: opts.pdfs = { "<パス>": base64 }。Rust と同じく、中身はバイト列（ArrayBuffer）で返す。
+        // broken にあれば、その文で失敗する ----
+        case "read_file_bytes": {
           if (opts.broken?.[args.path]) throw opts.broken[args.path];
-          if (opts.pdfs?.[args.path]) return opts.pdfs[args.path];
+          if (opts.pdfs?.[args.path]) {
+            return Uint8Array.from(atob(opts.pdfs[args.path]), (c) => c.charCodeAt(0)).buffer;
+          }
           throw `Failed to read file: No such file or directory (os error 2)`;
         }
         // ---- ウィンドウの倍率（既定 2） ----

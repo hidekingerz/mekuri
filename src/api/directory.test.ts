@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { describe, expect, it, vi } from "vitest";
-import { collectBooks, getParentDirectory } from "./directory";
+import { collectBooks, getParentDirectory, readFileBytes } from "./directory";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -35,6 +35,14 @@ describe("getParentDirectory", () => {
 });
 
 describe("collectBooks", () => {
+  it("invokes read_file_bytes and returns the raw bytes, not a base64 string", async () => {
+    vi.mocked(invoke).mockResolvedValueOnce(new Uint8Array([37, 80, 68, 70]).buffer);
+    const bytes = await readFileBytes("/b/a.pdf");
+    expect(invoke).toHaveBeenCalledWith("read_file_bytes", { path: "/b/a.pdf" });
+    expect(bytes).toBeInstanceOf(Uint8Array);
+    expect(Array.from(bytes)).toEqual([37, 80, 68, 70]);
+  });
+
   it("invokes collect_books with the path and returns its entries", async () => {
     const entries = [{ name: "a.zip", path: "/m/a.zip", is_dir: false }];
     vi.mocked(invoke).mockResolvedValueOnce(entries);

@@ -61,6 +61,12 @@ export function Hiradai({ state, onOpen, showingAll, onShowAll, onBack }: Hirada
             </button>
           </div>
         );
+      case "none":
+        return (
+          <p className="hiradai__message">
+            平台に並べるフォルダがありません。フォルダツリーかお気に入りを右クリックして「平台の対象にする」を選んでください
+          </p>
+        );
       case "missing":
         return (
           <p className="hiradai__message">
@@ -105,18 +111,20 @@ export function Hiradai({ state, onOpen, showingAll, onShowAll, onBack }: Hirada
         <h2 id={headingId} className="hiradai__heading">
           平台
         </h2>
-        <select
-          className="hiradai__select"
-          aria-label="平台の対象"
-          value={target ?? ""}
-          onChange={(e) => state.selectTarget(e.target.value)}
-        >
-          {targets.map((t) => (
-            <option key={t.path} value={t.path}>
-              {t.label}
-            </option>
-          ))}
-        </select>
+        {status !== "none" && (
+          <select
+            className="hiradai__select"
+            aria-label="平台の対象"
+            value={target ?? ""}
+            onChange={(e) => state.selectTarget(e.target.value)}
+          >
+            {targets.map((t) => (
+              <option key={t.path} value={t.path}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        )}
         <select
           className="hiradai__select"
           aria-label="探す条件"

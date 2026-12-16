@@ -3,6 +3,8 @@ import { DEFAULT_CONDITION } from "../types/hiradai";
 import {
   addHiradaiFolder,
   getHiradaiSettings,
+  migrateHiradaiFolders,
+  removeHiradaiFolder,
   removeHiradaiFoldersAt,
   setHiradaiCondition,
   setHiradaiTarget,
@@ -111,5 +113,78 @@ describe("hiradai settings", () => {
       folders: [],
       condition: DEFAULT_CONDITION,
     });
+  });
+});
+
+describe("migrateHiradaiFolders", () => {
+  it("carries over the saved target when no folders are saved", async () => {
+    store.set("hiradaiTarget", "/v/ssd");
+    await migrateHiradaiFolders(["/a", "/v/ssd"]);
+    expect(store.get("hiradaiFolders")).toEqual(["/v/ssd"]);
+  });
+
+  it("treats a stored null as not saved and falls back to the first favorite", async () => {
+    store.set("hiradaiFolders", null);
+    await migrateHiradaiFolders(["/a", "/b"]);
+    expect(store.get("hiradaiFolders")).toEqual(["/a"]);
+  });
+
+  it("saves an empty list when there is no target and no favorite", async () => {
+    await migrateHiradaiFolders([]);
+    expect(store.get("hiradaiFolders")).toEqual([]);
+  });
+
+  it("appends a favorite target to subfolders designated before", async () => {
+    store.set("hiradaiFolders", ["/m/manga/A"]);
+    store.set("hiradaiTarget", "/m/mag");
+    await migrateHiradaiFolders(["/m/manga", "/m/mag"]);
+    expect(store.get("hiradaiFolders")).toEqual(["/m/manga/A", "/m/mag"]);
+  });
+
+  it("carries over a target even when the saved list became empty", async () => {
+    store.set("hiradaiFolders", []);
+    store.set("hiradaiTarget", "/m/mag");
+    await migrateHiradaiFolders(["/m/mag"]);
+    expect(store.get("hiradaiFolders")).toEqual(["/m/mag"]);
+  });
+
+  it("does not add a target already in the list", async () => {
+    store.set("hiradaiFolders", ["/m/manga/A"]);
+    store.set("hiradaiTarget", "/m/manga/A");
+    await migrateHiradaiFolders(["/m/manga"]);
+    expect(store.get("hiradaiFolders")).toEqual(["/m/manga/A"]);
+  });
+
+  it("runs only once", async () => {
+    store.set("hiradaiTarget", "/v/ssd");
+    await migrateHiradaiFolders(["/a"]);
+    store.set("hiradaiFolders", []);
+    await migrateHiradaiFolders(["/a"]);
+    expect(store.get("hiradaiFolders")).toEqual([]);
+  });
+
+  it("addHiradaiFolder carries over first so the old target is not lost", async () => {
+    store.set("hiradaiTarget", "/v/ssd");
+    await addHiradaiFolder("/m/a", ["/v/ssd"]);
+    expect(store.get("hiradaiFolders")).toEqual(["/v/ssd", "/m/a"]);
+    expect(store.get("hiradaiTarget")).toBe("/m/a");
+  });
+});
+
+describe("removeHiradaiFolder", () => {
+  it("removes only that folder and clears it as the target", async () => {
+    store.set("hiradaiFolders", ["/m/a", "/m/a/b", "/m/a/"]);
+    store.set("hiradaiTarget", "/m/a");
+    await removeHiradaiFolder("/m/a");
+    expect(store.get("hiradaiFolders")).toEqual(["/m/a/b"]);
+    expect(store.has("hiradaiTarget")).toBe(false);
+  });
+
+  it("keeps another target", async () => {
+    store.set("hiradaiFolders", ["/m/a", "/m/b"]);
+    store.set("hiradaiTarget", "/m/b");
+    await removeHiradaiFolder("/m/a");
+    expect(store.get("hiradaiFolders")).toEqual(["/m/b"]);
+    expect(store.get("hiradaiTarget")).toBe("/m/b");
   });
 });

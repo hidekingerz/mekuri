@@ -1,6 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { countFiles, moveFiles, trashFolder } from "./api/directory";
 import {
   addFavoriteBooks,
@@ -12,7 +12,7 @@ import {
 } from "./api/favoriteBooks";
 import { addFavorite, getFavorites, removeFavorites } from "./api/favorites";
 import { emitFileMoved, emitFileTrashed, onFileChanged } from "./api/fileEvents";
-import { addHiradaiFolder, removeHiradaiFoldersAt } from "./api/hiradai";
+import { addHiradaiFolder, removeHiradaiFolder, removeHiradaiFoldersAt } from "./api/hiradai";
 import { moveFilesBack } from "./api/moveBack";
 import { openViewerWindow, openViewerWindows } from "./api/viewerWindow";
 import { FavoritesSidebar } from "./components/FavoritesSidebar/FavoritesSidebar";
@@ -190,7 +190,7 @@ function App() {
   const handleSetHiradaiTarget = useCallback(
     async (path: string) => {
       try {
-        await addHiradaiFolder(path);
+        await addHiradaiFolder(path, await getFavorites());
       } catch (err) {
         console.error("Failed to set the hiradai target:", err);
         return;
@@ -199,6 +199,20 @@ function App() {
     },
     [refreshHiradai],
   );
+
+  const handleRemoveHiradaiTarget = useCallback(
+    async (path: string) => {
+      try {
+        await removeHiradaiFolder(path);
+      } catch (err) {
+        console.error("Failed to remove the hiradai target:", err);
+        return;
+      }
+      refreshHiradai();
+    },
+    [refreshHiradai],
+  );
+  const hiradaiFolders = useMemo(() => hiradai.targets.map((t) => t.path), [hiradai.targets]);
 
   const { offerUndo } = undo;
 
@@ -502,6 +516,9 @@ function App() {
           onFavoriteRemoved={handleFavoriteRemoved}
           onFavoriteError={setFavoriteError}
           onFavoritesLoaded={setFavoriteCount}
+          onSetHiradaiTarget={handleSetHiradaiTarget}
+          onRemoveHiradaiTarget={handleRemoveHiradaiTarget}
+          hiradaiFolders={hiradaiFolders}
         />
         {/* お気に入りを選ぶまでは、ツリーの列を出さずに本棚（や最近）へ幅を回す */}
         {selectedFavorite && (
@@ -522,6 +539,8 @@ function App() {
                 onFileDrop={handleFileDrop}
                 onTrashFolder={handleTrashFolder}
                 onSetHiradaiTarget={handleSetHiradaiTarget}
+                onRemoveHiradaiTarget={handleRemoveHiradaiTarget}
+                hiradaiFolders={hiradaiFolders}
                 reloadTrigger={reloadTrigger}
               />
             </div>

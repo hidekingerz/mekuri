@@ -55,7 +55,7 @@ test.describe("右クリックメニューをキーボードで使う", () => {
     await main.favorite("mag").focus();
     await main.page.keyboard.press("Shift+F10");
     await expect(menu(main.page).getByRole("menuitem").first()).toBeFocused();
-    expect(await focusedText(main.page)).toBe("お気に入りから削除");
+    expect(await focusedText(main.page)).toBe("平台の対象にする");
     await main.page.keyboard.press("Escape");
     await expect(main.favorite("mag")).toBeFocused();
   });

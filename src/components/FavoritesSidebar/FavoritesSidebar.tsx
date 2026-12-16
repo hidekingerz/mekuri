@@ -21,6 +21,12 @@ type FavoritesSidebarProps = {
   onFavoriteError?: (message: string | null) => void;
   /** お気に入りを読み込んだとき（件数）。何も選んでいない画面の案内を変えるのに使う */
   onFavoritesLoaded?: (count: number) => void;
+  /** 右クリックしたお気に入りを平台の対象にする */
+  onSetHiradaiTarget?: (path: string) => void;
+  /** 右クリックしたお気に入りを平台の候補から外す */
+  onRemoveHiradaiTarget?: (path: string) => void;
+  /** 平台の候補のフォルダ。ここにあるお気に入りのメニューは「平台の対象から外す」にする */
+  hiradaiFolders?: readonly string[];
 };
 
 export function FavoritesSidebar({
@@ -32,6 +38,9 @@ export function FavoritesSidebar({
   onFavoriteRemoved,
   onFavoriteError,
   onFavoritesLoaded,
+  onSetHiradaiTarget,
+  onRemoveHiradaiTarget,
+  hiradaiFolders = [],
 }: FavoritesSidebarProps) {
   const [favorites, setFavorites] = useState<string[]>([]);
   // 読み込めなかった理由。空（まだ登録していない）とは分けて知らせる
@@ -75,6 +84,16 @@ export function FavoritesSidebar({
     loadFavorites();
     onFavoriteRemoved?.(path);
   }, [contextMenu, closeContextMenu, loadFavorites, onFavoriteRemoved, onFavoriteError]);
+
+  const handleHiradai = useCallback(
+    (action?: (path: string) => void) => {
+      if (!contextMenu) return;
+      const path = contextMenu.path;
+      closeContextMenu();
+      action?.(path);
+    },
+    [contextMenu, closeContextMenu],
+  );
 
   return (
     <nav className="favorites-sidebar" aria-label="お気に入り">
@@ -141,6 +160,17 @@ export function FavoritesSidebar({
           anchor={contextMenu.anchor}
           onClose={closeContextMenu}
         >
+          {hiradaiFolders.includes(contextMenu.path)
+            ? onRemoveHiradaiTarget && (
+                <ContextMenuItem onSelect={() => handleHiradai(onRemoveHiradaiTarget)}>
+                  平台の対象から外す
+                </ContextMenuItem>
+              )
+            : onSetHiradaiTarget && (
+                <ContextMenuItem onSelect={() => handleHiradai(onSetHiradaiTarget)}>
+                  平台の対象にする
+                </ContextMenuItem>
+              )}
           <ContextMenuItem onSelect={handleRemove}>お気に入りから削除</ContextMenuItem>
         </ContextMenu>
       )}

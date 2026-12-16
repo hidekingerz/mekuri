@@ -12,7 +12,8 @@ const PDFS = {
   "/m/mag/m1.pdf": pdfOf([PORTRAIT_PT]),
 };
 
-const UNOPENED = { hiradaiCondition: { kind: "unopened" } };
+/** 既定のお気に入りの先頭（/m/manga）だけを平台の候補にし、開いた記録のない本を探す */
+const UNOPENED = { hiradaiCondition: { kind: "unopened" }, hiradaiFolders: ["/m/manga"] };
 
 /** 今から n か月と 1 日前（UTC の暦で数える） */
 function monthsAgo(n: number): number {
@@ -175,6 +176,7 @@ test.describe("ホームの平台", () => {
         pdfs: PDFS,
         rawStore: {
           hiradaiCondition: { kind: "stale", months: 3 },
+          hiradaiFolders: ["/m/manga"],
           "lastOpened:/m/manga/作者B/b1.zip": monthsAgo(4),
           "lastOpened:/m/manga/作者B/b2.zip": Date.now() - 24 * 60 * 60 * 1000,
         },
@@ -202,7 +204,12 @@ test.describe("ホームの平台", () => {
   });
 
   test.describe("平台の設定と関係のないフォルダやお気に入りを外すとき", () => {
-    test.use({ mockOptions: { pdfs: PDFS, rawStore: UNOPENED } });
+    test.use({
+      mockOptions: {
+        pdfs: PDFS,
+        rawStore: { ...UNOPENED, hiradaiFolders: ["/m/manga", "/m/mag"] },
+      },
+    });
 
     /** collect_books が n 回になるのを待ち、少し置いても増えないことを確かめる */
     async function expectCollectCalls(main: MainWindow, n: number) {
@@ -229,7 +236,7 @@ test.describe("ホームの平台", () => {
       await main.favorite("mag").click({ button: "right" });
       await main.menuItem("お気に入りから削除").click();
       await expect(main.favorite("mag")).toHaveCount(0);
-      await expect(page.getByLabel("平台の対象").locator("option")).toHaveCount(1);
+      await expect(page.getByLabel("平台の対象").locator("option")).toHaveText(["manga"]);
       await expectCollectCalls(main, collected + 1);
     });
   });
@@ -244,13 +251,92 @@ test.describe("ホームの平台", () => {
   });
 
   test.describe("対象のフォルダが無いとき", () => {
-    test.use({ mockOptions: { favorites: ["/m/gone"] } });
+    test.use({
+      mockOptions: { favorites: ["/m/gone"], rawStore: { hiradaiFolders: ["/m/gone"] } },
+    });
 
     test("target folder missing", async ({ main }) => {
       await expect(hiradai(main.page)).toContainText(
         "「gone」が見つかりません。ドライブを外しているかもしれません",
       );
       expect(await main.calls("collect_books")).toEqual([]);
+    });
+  });
+
+  test.describe("指定したフォルダだけを候補にする", () => {
+    const GUIDE =
+      "平台に並べるフォルダがありません。フォルダツリーかお気に入りを右クリックして「平台の対象にする」を選んでください";
+
+    test.describe("前の対象を引き継ぐ", () => {
+      test.use({
+        mockOptions: {
+          pdfs: PDFS,
+          rawStore: {
+            ...UNOPENED,
+            hiradaiFolders: null,
+            hiradaiTarget: "/m/manga/作者A",
+            hiradaiTargetsMigrated: false,
+          },
+        },
+      });
+
+      test("keeps only the saved target as a candidate", async ({ main }) => {
+        const select = main.page.getByLabel("平台の対象");
+        await expect(select).toHaveValue("/m/manga/作者A");
+        await expect(select.locator("option")).toHaveText(["manga / 作者A"]);
+      });
+    });
+
+    test.describe("候補が無いとき", () => {
+      test.use({ mockOptions: { pdfs: PDFS, rawStore: { ...UNOPENED, hiradaiFolders: [] } } });
+
+      test("favorite menu adds a target and removes it", async ({ main }) => {
+        const page = main.page;
+        await expect(hiradai(page)).toContainText(GUIDE);
+        await expect(page.getByLabel("平台の対象")).toHaveCount(0);
+        expect(await main.calls("collect_books")).toEqual([]);
+
+        await main.favorite("manga").click({ button: "right" });
+        await main.menuItem("平台の対象にする").click();
+        await expect(page.getByLabel("平台の対象")).toHaveValue("/m/manga");
+        await expect(books(page).first()).toBeVisible();
+
+        await main.favorite("manga").click({ button: "right" });
+        await main.menuItem("平台の対象から外す").click();
+        await expect(hiradai(page)).toContainText(GUIDE);
+        await expect(page.getByLabel("平台の対象")).toHaveCount(0);
+      });
+    });
+
+    test.describe("指定したサブフォルダを外す", () => {
+      test.use({
+        mockOptions: {
+          pdfs: PDFS,
+          rawStore: {
+            ...UNOPENED,
+            hiradaiFolders: ["/m/manga", "/m/manga/作者A"],
+            hiradaiTarget: "/m/manga/作者A",
+          },
+        },
+      });
+
+      test("tree menu removes the target and falls back to the first candidate", async ({
+        main,
+      }) => {
+        const page = main.page;
+        await expect(page.getByLabel("平台の対象")).toHaveValue("/m/manga/作者A");
+        await main.favorite("manga").click();
+        await main.treeNode("作者A").click({ button: "right" });
+        await main.menuItem("平台の対象から外す").click();
+        // 平台はホームにだけ出るので、保存された設定で開き直して確かめる
+        const saved = await page.evaluate(
+          () => (window as unknown as { __MOCK_STORE__: Record<string, unknown> }).__MOCK_STORE__,
+        );
+        expect(saved.hiradaiFolders).toEqual(["/m/manga"]);
+        expect(saved.hiradaiTarget).toBeUndefined();
+        await main.treeNode("作者B").click({ button: "right" });
+        await expect(main.menuItem("平台の対象にする")).toBeVisible();
+      });
     });
   });
 

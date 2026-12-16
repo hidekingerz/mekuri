@@ -2,7 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { collectBooks, existingDirs } from "../api/directory";
 import { getFavorites } from "../api/favorites";
 import { onFileChanged } from "../api/fileEvents";
-import { getHiradaiSettings, setHiradaiCondition, setHiradaiTarget } from "../api/hiradai";
+import {
+  getHiradaiSettings,
+  migrateHiradaiFolders,
+  setHiradaiCondition,
+  setHiradaiTarget,
+} from "../api/hiradai";
 import { readAllLastOpened } from "../api/lastOpened";
 import type { DirectoryEntry } from "../types";
 import { DEFAULT_CONDITION, type HiradaiBook, type HiradaiCondition } from "../types/hiradai";
@@ -15,7 +20,8 @@ import {
 } from "../utils/hiradai";
 
 export type HiradaiState = {
-  status: "idle" | "loading" | "ready" | "missing" | "error";
+  /** none は、平台の対象に指定したフォルダが 1 つもないこと */
+  status: "idle" | "loading" | "ready" | "missing" | "error" | "none";
   error: string | null;
   targets: { path: string; label: string }[];
   target: string | null;
@@ -188,7 +194,10 @@ export function useHiradai(favoritesRefresh: number, width: number): HiradaiStat
   const load = useCallback(async () => {
     const requestId = begin();
     try {
-      const [settings, favorites] = await Promise.all([getHiradaiSettings(), getFavorites()]);
+      const favorites = await getFavorites();
+      // 候補が指定したフォルダだけになる前の対象を、設定を読む前に引き継ぐ
+      await migrateHiradaiFolders(favorites);
+      const settings = await getHiradaiSettings();
       if (requestId !== requestIdRef.current) return;
       const nextTargets = hiradaiTargets(favorites, settings.folders);
       const nextTarget = resolveTarget(settings.target, nextTargets);
@@ -202,7 +211,7 @@ export function useHiradai(favoritesRefresh: number, width: number): HiradaiStat
         matchedRef.current = [];
         setMatched([]);
         setPicks([]);
-        setStatus("idle");
+        setStatus("none");
         return;
       }
       await collect(nextTarget);

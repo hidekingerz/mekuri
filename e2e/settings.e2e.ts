@@ -122,6 +122,158 @@ test.describe("ウィンドウのサイズは論理ピクセルで保存し、�
   });
 });
 
+// モックの画面は倍率 2。作業領域は物理ピクセルで渡し、ウィンドウの枠はタイトルバーの論理 28px。
+// 物理 2880x1750 の作業領域は論理 1440x875 で、置ける中身は 1440x847
+test.describe("保存してあったサイズが、いまの画面の作業領域に収まらない", () => {
+  const laptop = { workArea: { width: 2880, height: 1750 } };
+  const centered = (page: Page) => callsOf(page, "plugin:window|center");
+  const sizesSet = async (page: Page) =>
+    (await callsOf(page, "plugin:window|set_size")).map((c) => c.value);
+
+  test.describe("メイン: 幅も高さも大きい", () => {
+    test.use({
+      mockOptions: { monitor: laptop, rawStore: { mainWindowSize: { width: 2400, height: 1300 } } },
+    });
+
+    test("作業領域に収まる大きさに縮めて、中央に置く", async ({ main }) => {
+      await expect
+        .poll(() => sizesSet(main.page))
+        .toEqual([{ Logical: { width: 1440, height: 847 } }]);
+      await expect.poll(() => centered(main.page)).toHaveLength(1);
+    });
+  });
+
+  test.describe("メイン: 高さだけが大きい", () => {
+    test.use({
+      mockOptions: { monitor: laptop, rawStore: { mainWindowSize: { width: 1200, height: 1300 } } },
+    });
+
+    test("高さだけを縮める", async ({ main }) => {
+      await expect
+        .poll(() => sizesSet(main.page))
+        .toEqual([{ Logical: { width: 1200, height: 847 } }]);
+      await expect.poll(() => centered(main.page)).toHaveLength(1);
+    });
+  });
+
+  test.describe("メイン: 収まる", () => {
+    test.use({
+      mockOptions: { monitor: laptop, rawStore: { mainWindowSize: { width: 1440, height: 847 } } },
+    });
+
+    test("そのまま復元し、位置は動かさない", async ({ main }) => {
+      await expect
+        .poll(() => sizesSet(main.page))
+        .toEqual([{ Logical: { width: 1440, height: 847 } }]);
+      await expect(main.page.getByRole("button", { name: "フォルダを追加" }).first()).toBeVisible();
+      expect(await centered(main.page)).toEqual([]);
+    });
+  });
+
+  test.describe("メイン: 作業領域が、ウィンドウの最小の大きさより小さい", () => {
+    test.use({
+      mockOptions: {
+        monitor: { workArea: { width: 1000, height: 700 } },
+        rawStore: { mainWindowSize: { width: 1200, height: 800 } },
+      },
+    });
+
+    test("最小の大きさ（600x400）より小さくはしない", async ({ main }) => {
+      await expect
+        .poll(() => sizesSet(main.page))
+        .toEqual([{ Logical: { width: 600, height: 400 } }]);
+    });
+  });
+
+  test.describe("メイン: 画面が分からない", () => {
+    test.use({
+      mockOptions: { monitor: null, rawStore: { mainWindowSize: { width: 2400, height: 1300 } } },
+    });
+
+    test("保存してあったサイズのまま復元する", async ({ main }) => {
+      await expect
+        .poll(() => sizesSet(main.page))
+        .toEqual([{ Logical: { width: 2400, height: 1300 } }]);
+      await expect(main.page.getByRole("button", { name: "フォルダを追加" }).first()).toBeVisible();
+      expect(await centered(main.page)).toEqual([]);
+    });
+  });
+
+  test.describe("メイン: 画面の問い合わせに失敗する", () => {
+    test.use({
+      expectedConsoleError: /monitor unavailable/,
+      mockOptions: {
+        fail: { "plugin:window|current_monitor": "monitor unavailable" },
+        rawStore: { mainWindowSize: { width: 2400, height: 1300 } },
+      },
+    });
+
+    test("保存してあったサイズのまま復元し、ウィンドウを表示する", async ({ main }) => {
+      await expect
+        .poll(() => sizesSet(main.page))
+        .toEqual([{ Logical: { width: 2400, height: 1300 } }]);
+      await expect.poll(() => callsOf(main.page, "plugin:window|show")).toHaveLength(1);
+    });
+  });
+
+  test.describe("ビューワー", () => {
+    test.use({ mockOptions: { monitor: laptop, viewerSettings: { width: 2400, height: 1300 } } });
+
+    test("1 冊を開く: 収まる大きさで作り、中央に置く", async ({ main }) => {
+      await main.openAuthorA();
+      await main.file("a1.zip").dblclick();
+      const options = await createdViewer(main.page);
+      expect(options).toMatchObject({ width: 1440, height: 847, center: true });
+      expect(options).not.toHaveProperty("x");
+    });
+
+    test("2 冊をまとめて開く: どちらも収まる大きさで、作業領域の中に並べる", async ({ main }) => {
+      await main.openAuthorA();
+      await main.file("a1.zip").click();
+      await main.file("a2.zip").click({ modifiers: ["ControlOrMeta"] });
+      await main.page.keyboard.press("Enter");
+      await expect
+        .poll(async () => (await callsOf(main.page, "plugin:webview|create_webview_window")).length)
+        .toBe(2);
+      const created = await callsOf(main.page, "plugin:webview|create_webview_window");
+      for (const call of created) {
+        const o = call.options as { width: number; height: number; x: number; y: number };
+        expect(o).toMatchObject({ width: 1440, height: 847 });
+        // 作業領域は論理ピクセルで x 0〜1440、y 25〜900
+        expect(o.x).toBeGreaterThanOrEqual(0);
+        expect(o.y).toBeGreaterThanOrEqual(25);
+        expect(o.x + o.width).toBeLessThanOrEqual(1440);
+        expect(o.y + o.height).toBeLessThanOrEqual(900);
+      }
+    });
+  });
+
+  test.describe("ビューワー: 収まる", () => {
+    test.use({ mockOptions: { monitor: laptop, viewerSettings: { width: 1300, height: 800 } } });
+
+    test("保存してあったサイズのまま作り、位置は決めない", async ({ main }) => {
+      await main.openAuthorA();
+      await main.file("a1.zip").dblclick();
+      const options = await createdViewer(main.page);
+      expect(options).toMatchObject({ width: 1300, height: 800 });
+      expect(options).not.toHaveProperty("center");
+      expect(options).not.toHaveProperty("x");
+    });
+  });
+
+  test.describe("ビューワー: 画面が分からない", () => {
+    test.use({ mockOptions: { monitor: null, viewerSettings: { width: 2400, height: 1300 } } });
+
+    test("保存してあったサイズのまま作る", async ({ main }) => {
+      await main.openAuthorA();
+      await main.file("a1.zip").dblclick();
+      const options = await createdViewer(main.page);
+      expect(options).toMatchObject({ width: 2400, height: 1300 });
+      expect(options).not.toHaveProperty("center");
+    });
+  });
+});
+
 test.describe("書き込みすぎない", () => {
   test("リサイズが続くあいだは保存せず、止まってから 1 回だけ保存する", async ({ main }) => {
     await expect

@@ -119,6 +119,7 @@ mekuri/
 │   │   ├── favorites.ts           #     フォルダの中にあるお気に入りの抽出
 │   │   ├── hiradai.ts             #     平台の条件・選び方・冊数・帯の文言
 │   │   ├── settingsValues.ts      #     settings.json から読んだ値の検証
+│   │   ├── windowFit.ts           #     保存してあったウィンドウのサイズを画面に収める
 │   │   ├── columnLayout.ts        #     ツリー列の幅の制限
 │   │   ├── listKeyboard.ts        #     一覧・ツリーのキー操作での移動先
 │   │   ├── （上の各ファイルに、同名の *.test.ts がある）

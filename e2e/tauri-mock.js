@@ -22,7 +22,7 @@
 //   dialog: フォルダ選択ダイアログが返すパス（無ければ、キャンセルしたことになる）,
 //   nested: { "<パス>": ["内側1.zip", …] }, broken: { "<パス>": "エラーの文" },
 //   images: { "<アーカイブのパス>": [ページ順の data URL, …] }（スクリーンショットの見本の絵）,
-//   fail: { cmd: "message" }, delay: { cmd: ミリ秒 }, monitor: null }
+//   fail: { cmd: "message" }, delay: { cmd: ミリ秒 }, monitor: null | { workArea: { width, height } } }
 // fail と delay は呼び出しのたびに読むので、先に置いた window.__MOCK_OPTS__ の中身をあとから変えても効く
 // を置くと初期値を変えられる。
 (() => {
@@ -481,17 +481,24 @@
           return null;
         case "plugin:dialog|open":
           return opts.dialog ?? null;
-        // 2 倍の画面（論理 1600x1000、メニューバー 25px を除いた作業領域）
-        case "plugin:window|current_monitor":
-          return opts.monitor === null
-            ? null
-            : {
-                name: "mock",
-                scaleFactor: 2,
-                position: { x: 0, y: 0 },
-                size: { width: 3200, height: 2050 },
-                workArea: { position: { x: 0, y: 50 }, size: { width: 3200, height: 2000 } },
-              };
+        // 2 倍の画面（論理 1600x1000、メニューバー 25px を除いた作業領域）。
+        // opts.monitor = { workArea: { width, height } } で、作業領域の大きさ（物理ピクセル）を変える
+        case "plugin:window|current_monitor": {
+          if (opts.monitor === null) return null;
+          const area = opts.monitor?.workArea ?? { width: 3200, height: 2000 };
+          return {
+            name: "mock",
+            scaleFactor: 2,
+            position: { x: 0, y: 0 },
+            size: { width: area.width, height: area.height + 50 },
+            workArea: { position: { x: 0, y: 50 }, size: area },
+          };
+        }
+        // ウィンドウの中身と外側の大きさ（物理ピクセル）。外側は、タイトルバー（論理 28px）のぶん高い
+        case "plugin:window|inner_size":
+          return { width: 2000, height: 1400 };
+        case "plugin:window|outer_size":
+          return { width: 2000, height: 1400 + 28 * (opts.scaleFactor ?? 2) };
         case "plugin:webview|get_all_webviews":
           return windows.map((w) => ({ windowLabel: w, label: w }));
         case "was_opened_via_file":

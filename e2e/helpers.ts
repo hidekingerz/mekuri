@@ -11,7 +11,8 @@ export type MockOptions = {
   fail?: Record<string, string>;
   /** コマンド名 → 応答を遅らせるミリ秒 */
   delay?: Record<string, number>;
-  monitor?: null;
+  /** null なら画面が分からない。workArea は作業領域の大きさ（物理ピクセル。倍率は 2）。無ければ 3200x2000 */
+  monitor?: null | { workArea: { width: number; height: number } };
   /** 保存済みのビューワーの設定（無ければ既定で開く） */
   /** アーカイブのパス → ページ（名前、画像の幅、高さ）。無いパスは縦長 10 ページ */
   archives?: Record<string, [string, number, number][]>;

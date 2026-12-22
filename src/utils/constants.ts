@@ -3,6 +3,9 @@ export const FAVORITES_SIDEBAR_WIDTH = 180;
 export const MIN_COLUMN_WIDTH = 150;
 export const VIEWER_MIN_WIDTH = 600;
 export const VIEWER_MIN_HEIGHT = 400;
+// src-tauri/tauri.conf.json の main ウィンドウの minWidth / minHeight と同値
+export const MAIN_MIN_WIDTH = 600;
+export const MAIN_MIN_HEIGHT = 400;
 
 // Default window sizes (px)
 export const DEFAULT_MAIN_WIDTH = 1000;

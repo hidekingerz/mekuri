@@ -55,6 +55,29 @@ pub fn parse_window_size(value: &serde_json::Value) -> Option<(f64, f64)> {
     Some((positive("width")?, positive("height")?))
 }
 
+/// 保存してあったウィンドウの大きさ size を、置ける範囲 room（画面の作業領域から、タイトルバーなどの
+/// 枠を引いた大きさ）に収める。はみ出す辺だけを room まで縮め、ウィンドウの最小の大きさ min より
+/// 小さくはしない。room が分からないときは、そのまま返す。2 つ目の値は、どちらかの辺を縮めたか。
+/// フロントの src/utils/windowFit.ts の fitWindowSize と同じ。
+pub fn fit_window_size(
+    size: (f64, f64),
+    room: Option<(f64, f64)>,
+    min: (f64, f64),
+) -> ((f64, f64), bool) {
+    let Some(room) = room else {
+        return (size, false);
+    };
+    let within = |saved: f64, limit: f64, least: f64| {
+        if saved <= limit {
+            saved
+        } else {
+            least.max(limit.floor())
+        }
+    };
+    let fitted = (within(size.0, room.0, min.0), within(size.1, room.1, min.1));
+    (fitted, fitted.0 < size.0 || fitted.1 < size.1)
+}
+
 /// JS の encodeURIComponent 互換エンコード（クロスプラットフォームの純関数）。
 pub fn encode_uri_component(s: &str) -> String {
     utf8_percent_encode(s, URI_COMPONENT).to_string()
@@ -68,7 +91,7 @@ mod macos {
     use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
     use tauri_plugin_store::StoreExt;
 
-    use super::{encode_uri_component, is_supported_file, LaunchState};
+    use super::{encode_uri_component, fit_window_size, is_supported_file, LaunchState};
     use crate::viewer_registry::{Claim, ViewerRegistry};
     use crate::window_label::file_name_from_path;
 
@@ -128,18 +151,27 @@ mod macos {
                     continue;
                 }
             };
-            let (width, height) = viewer_window_size(app);
+            // 保存してあった大きさがいまの画面に収まらなければ（大きな外部ディスプレイで保存したあと、
+            // 小さい画面で開いたとき）、収まる大きさに縮める
+            let ((width, height), shrunk) = fit_window_size(
+                viewer_window_size(app),
+                window_room(app),
+                (VIEWER_MIN_WIDTH, VIEWER_MIN_HEIGHT),
+            );
             let url = format!("viewer.html?archive={}", encode_uri_component(path_str));
             let title = format!("{} - mekuri", file_name_from_path(path_str));
-            let result = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(url.into()))
+            let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(url.into()))
                 .title(title)
                 .inner_size(width, height)
                 .min_inner_size(VIEWER_MIN_WIDTH, VIEWER_MIN_HEIGHT)
                 // Tauri のネイティブ drag-drop 横取りを無効化しないと、
                 // webview 内の HTML5 D&D（ファイル移動）が発火しない
-                .disable_drag_drop_handler()
-                .build();
-            if let Err(e) = result {
+                .disable_drag_drop_handler();
+            // 縮めただけでは右や下が画面の外に残ることがあるので、中央に置く
+            if shrunk {
+                builder = builder.center();
+            }
+            if let Err(e) = builder.build() {
                 eprintln!("mekuri: failed to create viewer window: {e}");
             }
         }
@@ -153,6 +185,32 @@ mod macos {
             .and_then(|store| store.get("viewerWindowSize"))
             .and_then(|v| super::parse_window_size(&v))
             .unwrap_or((DEFAULT_VIEWER_WIDTH, DEFAULT_VIEWER_HEIGHT))
+    }
+
+    /// いまの画面に置けるウィンドウの中身の大きさ（論理ピクセル）。作業領域（メニューバーや Dock を
+    /// 除いた範囲）から、タイトルバーなどの枠を引く。枠は、すでにあるウィンドウの外側と中身の差から
+    /// 求める。画面は、そのウィンドウがある画面（ウィンドウが無ければ主画面）。分からなければ None。
+    fn window_room(app: &AppHandle) -> Option<(f64, f64)> {
+        let reference = app
+            .get_webview_window("main")
+            .or_else(|| app.webview_windows().into_values().next());
+        let monitor = reference
+            .as_ref()
+            .and_then(|w| w.current_monitor().ok().flatten())
+            .or_else(|| app.primary_monitor().ok().flatten())?;
+        let area = monitor
+            .work_area()
+            .size
+            .to_logical::<f64>(monitor.scale_factor());
+        let frame = reference
+            .and_then(|w| {
+                let scale = w.scale_factor().ok()?;
+                let outer = w.outer_size().ok()?.to_logical::<f64>(scale);
+                let inner = w.inner_size().ok()?.to_logical::<f64>(scale);
+                Some((outer.width - inner.width, outer.height - inner.height))
+            })
+            .unwrap_or((0.0, 0.0));
+        Some((area.width - frame.0, area.height - frame.1))
     }
 
     /// メインウィンドウが存在して表示中か。
@@ -251,5 +309,72 @@ mod tests {
         ] {
             assert_eq!(parse_window_size(&broken), None, "{broken}");
         }
+    }
+
+    const MIN: (f64, f64) = (600.0, 400.0);
+    const ROOM: Option<(f64, f64)> = Some((1440.0, 847.0));
+
+    #[test]
+    fn fit_window_size_keeps_a_size_that_fits_the_room() {
+        assert_eq!(
+            fit_window_size((1200.0, 800.0), ROOM, MIN),
+            ((1200.0, 800.0), false)
+        );
+        assert_eq!(
+            fit_window_size((1440.0, 847.0), ROOM, MIN),
+            ((1440.0, 847.0), false)
+        );
+        assert_eq!(
+            fit_window_size((1279.5, 719.5), Some((1279.5, 719.5)), MIN),
+            ((1279.5, 719.5), false)
+        );
+    }
+
+    #[test]
+    fn fit_window_size_shrinks_only_the_sides_that_do_not_fit() {
+        assert_eq!(
+            fit_window_size((2400.0, 1300.0), ROOM, MIN),
+            ((1440.0, 847.0), true)
+        );
+        assert_eq!(
+            fit_window_size((1200.0, 1300.0), ROOM, MIN),
+            ((1200.0, 847.0), true)
+        );
+        assert_eq!(
+            fit_window_size((2400.0, 800.0), ROOM, MIN),
+            ((1440.0, 800.0), true)
+        );
+    }
+
+    #[test]
+    fn fit_window_size_rounds_a_fractional_room_down() {
+        assert_eq!(
+            fit_window_size((2400.0, 1300.0), Some((1279.5, 719.9)), MIN),
+            ((1279.0, 719.0), true)
+        );
+    }
+
+    #[test]
+    fn fit_window_size_does_not_shrink_below_the_minimum() {
+        assert_eq!(
+            fit_window_size((1200.0, 800.0), Some((500.0, 300.0)), MIN),
+            (MIN, true)
+        );
+    }
+
+    #[test]
+    fn fit_window_size_keeps_a_saved_size_smaller_than_the_minimum() {
+        assert_eq!(
+            fit_window_size((300.0, 200.0), ROOM, MIN),
+            ((300.0, 200.0), false)
+        );
+    }
+
+    #[test]
+    fn fit_window_size_keeps_the_size_when_the_room_is_unknown() {
+        assert_eq!(
+            fit_window_size((2400.0, 1300.0), None, MIN),
+            ((2400.0, 1300.0), false)
+        );
     }
 }

@@ -7,6 +7,8 @@ pub mod thumbs;
 use crate::archive;
 use crate::natural_order;
 use serde::Serialize;
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use unicode_normalization::UnicodeNormalization;
 
@@ -85,9 +87,29 @@ pub fn read_directory(dir_path: &Path) -> Result<Vec<DirectoryEntry>, String> {
     Ok(result)
 }
 
-/// ファイルの中身をそのまま読む（PDF をビューワーと平台の縮小版へ渡す）。
-pub fn read_file_bytes(file_path: &Path) -> Result<Vec<u8>, String> {
-    std::fs::read(file_path).map_err(|e| format!("Failed to read file: {e}"))
+fn read_error(err: std::io::Error) -> String {
+    format!("Failed to read file: {err}")
+}
+
+/// ファイルの大きさ（バイト）。PDF を、必要な範囲だけ読みながら開く前に呼ぶ。
+/// 開けない・読めないファイル（フォルダを含む）は、ここで失敗する。
+pub fn file_len(file_path: &Path) -> Result<u64, String> {
+    let mut file = File::open(file_path).map_err(read_error)?;
+    // フォルダも開けてしまうので、1 バイト読んで確かめる
+    file.read(&mut [0u8; 1]).map_err(read_error)?;
+    file.metadata().map(|m| m.len()).map_err(read_error)
+}
+
+/// ファイルの offset から length バイトを読む（PDF のうち、表示に要る範囲だけをビューワーと
+/// 平台の縮小版へ渡す）。ファイルの終わりを越えるぶんは返さない。
+pub fn read_file_range(file_path: &Path, offset: u64, length: u64) -> Result<Vec<u8>, String> {
+    let mut file = File::open(file_path).map_err(read_error)?;
+    file.seek(SeekFrom::Start(offset)).map_err(read_error)?;
+    let mut bytes = Vec::new();
+    file.take(length)
+        .read_to_end(&mut bytes)
+        .map_err(read_error)?;
+    Ok(bytes)
 }
 
 fn validate_trash_target(path: &Path) -> Result<PathBuf, String> {
@@ -911,17 +933,59 @@ mod tests {
     }
 
     #[test]
-    fn read_file_bytes_returns_the_raw_contents() {
+    fn file_len_returns_the_size_in_bytes() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("a.pdf");
         fs::write(&file, b"%PDF-\x00\xff").unwrap();
-        assert_eq!(read_file_bytes(&file).unwrap(), b"%PDF-\x00\xff".to_vec());
+        assert_eq!(file_len(&file).unwrap(), 7);
+        let empty = dir.path().join("empty.pdf");
+        fs::write(&empty, b"").unwrap();
+        assert_eq!(file_len(&empty).unwrap(), 0);
     }
 
     #[test]
-    fn read_file_bytes_reports_a_missing_file() {
+    fn file_len_reports_a_missing_file() {
         let dir = tempfile::tempdir().unwrap();
-        let err = read_file_bytes(&dir.path().join("none.pdf")).unwrap_err();
+        let err = file_len(&dir.path().join("none.pdf")).unwrap_err();
+        assert!(err.starts_with("Failed to read file:"), "{err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn file_len_reports_a_folder_as_unreadable() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = file_len(dir.path()).unwrap_err();
+        assert!(err.starts_with("Failed to read file:"), "{err}");
+    }
+
+    #[test]
+    fn read_file_range_returns_only_the_requested_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.pdf");
+        fs::write(&file, b"%PDF-\x00\xff0123456789").unwrap();
+        assert_eq!(read_file_range(&file, 0, 5).unwrap(), b"%PDF-".to_vec());
+        assert_eq!(read_file_range(&file, 5, 2).unwrap(), b"\x00\xff".to_vec());
+        assert_eq!(
+            read_file_range(&file, 7, 10).unwrap(),
+            b"0123456789".to_vec()
+        );
+        assert_eq!(read_file_range(&file, 3, 0).unwrap(), Vec::<u8>::new());
+    }
+
+    #[test]
+    fn read_file_range_stops_at_the_end_of_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.pdf");
+        fs::write(&file, b"0123456789").unwrap();
+        assert_eq!(read_file_range(&file, 8, 100).unwrap(), b"89".to_vec());
+        assert_eq!(read_file_range(&file, 10, 5).unwrap(), Vec::<u8>::new());
+        assert_eq!(read_file_range(&file, 500, 5).unwrap(), Vec::<u8>::new());
+    }
+
+    #[test]
+    fn read_file_range_reports_a_missing_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = read_file_range(&dir.path().join("none.pdf"), 0, 4).unwrap_err();
         assert!(err.starts_with("Failed to read file:"), "{err}");
     }
 

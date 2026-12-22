@@ -8,13 +8,27 @@ pub fn read_directory(path: String) -> Result<Vec<DirectoryEntry>, String> {
     filesystem::read_directory(Path::new(&path))
 }
 
-/// ファイルの中身をバイト列のまま返す（base64 にしない）。大きな PDF でメインスレッドを止めないよう、別スレッドで読む。
+/// ファイルの大きさ（バイト）。開けない・読めないファイルは失敗する。
 #[tauri::command]
-pub async fn read_file_bytes(path: String) -> Result<tauri::ipc::Response, String> {
-    let bytes =
-        tauri::async_runtime::spawn_blocking(move || filesystem::read_file_bytes(Path::new(&path)))
-            .await
-            .map_err(|e| e.to_string())??;
+pub async fn file_len(path: String) -> Result<u64, String> {
+    tauri::async_runtime::spawn_blocking(move || filesystem::file_len(Path::new(&path)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// ファイルの offset から length バイトを、バイト列のまま返す（base64 にしない）。
+/// 大きな PDF でメインスレッドを止めないよう、別スレッドで読む。
+#[tauri::command]
+pub async fn read_file_range(
+    path: String,
+    offset: u64,
+    length: u64,
+) -> Result<tauri::ipc::Response, String> {
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        filesystem::read_file_range(Path::new(&path), offset, length)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     Ok(tauri::ipc::Response::new(bytes))
 }
 

@@ -1,4 +1,5 @@
 // テストの中で小さな本物の PDF を作る。xref のオフセットまで正しく書く。
+import { gzipSync } from "node:zlib";
 
 type PageSpec = {
   /** ポイント単位の大きさ */
@@ -8,6 +9,8 @@ type PageSpec = {
   text?: string;
   /** 日本語（UniJIS-UCS2-H の CMap を使う、埋め込みなしの HeiseiMin-W3）で書く文字 */
   japanese?: string;
+  /** ページの中身に足す、描画されないコメントのバイト数（大きなファイルを作る） */
+  padding?: number;
 };
 
 type PdfSpec = {
@@ -47,6 +50,7 @@ export function makePdf(spec: PdfSpec): string {
     if (page.text) content += ` BT /F1 36 Tf 30 ${page.height / 2} Td (${page.text}) Tj ET`;
     if (page.japanese)
       content += ` BT /F2 36 Tf 30 ${page.height / 2 - 60} Td <${utf16beHex(page.japanese)}> Tj ET`;
+    if (page.padding) content += `\n%${"x".repeat(page.padding)}\n`;
     const stream = add(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
     kids.push(
       add(
@@ -81,4 +85,9 @@ export const LANDSCAPE_PT = { width: 600, height: 420 };
 
 export function pdfOf(sizes: { width: number; height: number }[]): string {
   return makePdf({ pages: sizes.map((s, i) => ({ ...s, text: `P${i + 1}` })) });
+}
+
+/** base64 の PDF を gzip して base64 にする（モックの pdfsGz に渡す） */
+export function gzipBase64(base64: string): string {
+  return gzipSync(Buffer.from(base64, "base64")).toString("base64");
 }

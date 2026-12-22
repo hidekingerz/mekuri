@@ -40,6 +40,8 @@ export type MockOptions = {
   fileMeta?: Record<string, { modified_ms?: number | null; size?: number | null }>;
   /** PDF のパス → base64 */
   pdfs?: Record<string, string>;
+  /** パス → gzip した PDF の base64（何十 MB もの PDF を、小さな文字列で渡す）。pdfs より優先する */
+  pdfsGz?: Record<string, string>;
   /** settings.json に、そのまま置くキー（壊れた値の再現用） */
   rawStore?: Record<string, unknown>;
   /** ウィンドウの倍率（既定 2） */

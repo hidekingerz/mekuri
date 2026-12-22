@@ -123,6 +123,29 @@
       a.is_dir !== b.is_dir ? (a.is_dir ? -1 : 1) : naturalCompare(a.name, b.name),
     );
   const covers = new Map();
+  // PDF の中身（パス → 元の文字列とバイト列）。範囲を読むたびに戻さないよう、覚えておく。
+  // opts.pdfs = { "<パス>": base64 }。opts.pdfsGz = { "<パス>": gzip した PDF の base64 }（何十 MB もの
+  // PDF を、小さな文字列で渡す）。あとから差し替えると（開いているあいだにファイルが変わった）、
+  // 次の読み出しから効く
+  const decodedPdfs = new Map();
+  const fromBase64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+  const gunzip = async (bytes) =>
+    new Uint8Array(
+      await new Response(
+        new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")),
+      ).arrayBuffer(),
+    );
+  const pdfBytes = (path) => {
+    if (opts.broken?.[path]) throw opts.broken[path];
+    const gz = opts.pdfsGz?.[path];
+    const source = gz ?? opts.pdfs?.[path];
+    if (source === undefined) throw "Failed to read file: No such file or directory (os error 2)";
+    if (decodedPdfs.get(path)?.source !== source) {
+      const bytes = gz === undefined ? fromBase64(source) : gunzip(fromBase64(source));
+      decodedPdfs.set(path, { source, bytes });
+    }
+    return decodedPdfs.get(path).bytes;
+  };
   const thumbs = new Map();
   const isDir = (p) => p in tree;
   const parent = (p) => p.slice(0, p.lastIndexOf("/"));
@@ -504,15 +527,12 @@
           window.__MOCK_UPDATE_CHECK_REQUESTED__ = false;
           return requested;
         }
-        // ---- PDF: opts.pdfs = { "<パス>": base64 }。Rust と同じく、中身はバイト列（ArrayBuffer）で返す。
-        // broken にあれば、その文で失敗する ----
-        case "read_file_bytes": {
-          if (opts.broken?.[args.path]) throw opts.broken[args.path];
-          if (opts.pdfs?.[args.path]) {
-            return Uint8Array.from(atob(opts.pdfs[args.path]), (c) => c.charCodeAt(0)).buffer;
-          }
-          throw `Failed to read file: No such file or directory (os error 2)`;
-        }
+        // ---- PDF: opts.pdfs = { "<パス>": base64 }。Rust と同じく、大きさと、求められた範囲のバイト列
+        // （ArrayBuffer。ファイルの終わりを越えるぶんは返さない）を返す。broken にあれば、その文で失敗する ----
+        case "file_len":
+          return (await pdfBytes(args.path)).length;
+        case "read_file_range":
+          return (await pdfBytes(args.path)).slice(args.offset, args.offset + args.length).buffer;
         // ---- ウィンドウの倍率（既定 2） ----
         case "plugin:window|scale_factor":
           return opts.scaleFactor ?? 2;

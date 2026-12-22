@@ -118,6 +118,22 @@ Output:  DirectoryEntry[]
 
 フロントエンド（`useFolderSearch`）は、検索語の前後の空白を除き、入力が 300ms 止まってから呼ぶ。前の検索語の応答が後から返っても使わない。失敗は「一致なし」と区別して表示する。
 
+### ファイルの読み出し（PDF）
+
+```
+Command: file_len
+Input:   { path: string }
+Output:  number
+
+Command: read_file_range
+Input:   { path: string, offset: number, length: number }
+Output:  ArrayBuffer
+```
+
+`file_len` はファイルの大きさ（バイト）を返す。開けない・読めないファイル（フォルダを含む）は `Err`（`Failed to read file: <OS のエラー>`）を返す。
+
+`read_file_range` は、ファイルの `offset` から `length` バイトを返す。ファイルの終わりを越えるぶんは返さない（`offset` が終わり以降なら空）。中身は base64 にせず、バイト列のまま `ipc::Response` で渡す。どちらも別スレッドで読み、メインスレッドを止めない。
+
 ### アーカイブ内容分析
 
 ```
@@ -326,12 +342,24 @@ Tauri のマルチウィンドウ機能を使用する。
 ```
 ユーザー操作: PDF ファイルをダブルクリック（または選んで Enter）
   → React (メイン): ビューワーウィンドウを生成
-  → React (ビューワー): invoke("read_file_bytes", { path }) で PDF のバイト列を取得（base64 にせず `ipc::Response` で渡す。別スレッドで読む）
+  → React (ビューワー): invoke("file_len", { path }) でファイルの大きさを取得
+  → 32MiB 未満: invoke("read_file_range", { path, offset: 0, length: 大きさ }) で全体のバイト列を 1 回で取得
+    （base64 にせず `ipc::Response` で渡す。別スレッドで読む）
+  → 32MiB 以上: 全体は読まない。pdfjs-dist が表示に要る範囲を求めるたびに、read_file_range でその範囲だけを読む
+    （64KiB の区画ごと。読んだ区画は pdfjs-dist が覚えていて、読み直さない）
   → React (ビューワー): pdfjs-dist で PDF をロード（CMap/標準フォント設定付き）
   → React (ビューワー): ページ数を取得し SpreadViewer に渡す（デフォルト LTR）
 
 ユーザー操作: ページ送り
   → React (ビューワー): pdfjs-dist でページを Canvas にレンダリング → data URL 変換
+    （32MiB 以上の PDF は、そのページに要る範囲をここで読む。読めなければ、ページに理由を出して文書を破棄する。
+      「再読み込み」で文書を開き直す）
+
+範囲で読むのは、大きな PDF で、開くまでの時間とメモリがファイルの大きさに比例して増えるのを避けるため
+（本棚の表紙と平台の縮小版は先頭のページしか使わない）。小さなファイルを 1 回で読むのは、範囲で読むと、
+pdfjs-dist が開くときに最後のページまでページの一覧をたどり、ページの定義がファイルの中に散らばった PDF では
+ページ数ぶんの読み出しになるため。範囲で読む PDF は、開いているあいだ、同じ場所に同じ中身であることが要る
+（アーカイブと同じ）。本棚の表紙と平台の縮小版（`api/coverSource`）も、同じ `api/pdfFile` の `openPdfFile` で開く。
   → React (ビューワー): <img src={dataUrl}> で表示
 ```
 
@@ -427,7 +455,8 @@ settings.json のキー。項目ごとに別のキーにしてある（本棚の
 | `useBookProgress` | ビューワーで開いている本が本棚の本かどうかと、位置の読み込み・保存・読了の判定（本棚の本はその本に、ほかは `api/readingPositions` に）。開くファイルが変わるたびに、開いた日時を `api/lastOpened` に記録する |
 | `useContextMenu` | コンテキストメニューの開閉（外側のクリック・別の場所の右クリック・Esc・フォーカス喪失で閉じる）。メニューキー・Shift+F10 で項目の位置に開く `openContextMenuFromKey` と、Esc で戻すフォーカスの先（開いた項目）も持つ。表示は `components/ContextMenu`（`role="menu"`、矢印キーで項目を動く） |
 | `useArchiveLoader` | アーカイブの読み込み・内容分析・ネストアーカイブ展開 |
-| `usePdfLoader` | PDF ファイルの読み込み・ページレンダリング（pdfjs-dist 経由） |
+| `usePdfLoader` | PDF ファイルの読み込み・ページレンダリング（pdfjs-dist 経由）。範囲を読めなくなって破棄した文書は、次にページを頼まれたときに開き直す |
+| `api/pdfFile`（フックではない） | PDF を開く。32MiB 未満は全体を 1 回で読み、32MiB 以上は表示に要る範囲だけを読む |
 | `useSiblingNavigation` | 兄弟ファイル間のナビゲーション（次のファイル／前のファイルのキー（既定は Alt+矢印）とマウスの戻る/進むボタンの登録、ボタン・メニュー向けの移動関数と端判定の提供）。順序は、保存されているファイル一覧の並び順に合わせ、`file-sort-changed` イベントで追従する |
 | `useFileSort` | ファイル一覧の並び順の復元と保存。変更時に `file-sort-changed` イベントを emit する（メインウィンドウのみ） |
 | `api/viewerInputSettings`（フックではない） | キー割り当てとホイールの間隔の読み書き（`tauri-plugin-store`）と、変更を知らせる `viewer-input-changed` イベントの送受信 |
@@ -461,7 +490,7 @@ settings.json のキー。項目ごとに別のキーにしてある（本棚の
 | `columnLayout` | ツリー列の幅の制限 |
 | `listKeyboard` | 一覧・ツリーのキー操作での移動先の計算 |
 | `keyBindings` | ビューワーのキー割り当て（操作・既定・キー入力から操作の判定・予約キーと重複の判定・保存値の検証・表示用の文字列）。Tauri 非依存 |
-| `pdf` | PDF ファイルの読み込みとページレンダリング（pdfjs-dist 使用、CMap/標準フォント対応） |
+| `pdf` | PDF ファイルの読み込み（全体のバイト列から、または範囲を読む関数から）とページレンダリング（pdfjs-dist 使用、CMap/標準フォント対応） |
 | `fileType` | ファイルパスの拡張子からファイル種別（archive/pdf/unknown）を判定 |
 | `undoMessages` | 元に戻せる操作の知らせの文（1 件なら名前、2 件以上なら件数） |
 | `updateState` | アップデート UI の状態遷移（副作用なし。`useUpdater` から利用） |

@@ -1,5 +1,5 @@
 import { toCoverJpeg } from "../utils/coverImage";
-import { loadPdfFromBytes, renderPageToDataUrl } from "../utils/pdf";
+import { renderPageToDataUrl } from "../utils/pdf";
 import {
   analyzeArchiveContents,
   extractNestedArchive,
@@ -7,13 +7,13 @@ import {
   listArchiveImages,
 } from "./archive";
 import { saveCover } from "./covers";
-import { readFileBytes } from "./directory";
+import { openPdfFile } from "./pdfFile";
 import { readThumb, saveThumb, thumbKey } from "./thumbs";
 
 /** 本の先頭ページの data URL を返す。画像が無ければ Error。 */
 export async function firstPageDataUrl(path: string): Promise<string> {
   if (path.toLowerCase().endsWith(".pdf")) {
-    const pdf = await loadPdfFromBytes(await readFileBytes(path));
+    const pdf = await openPdfFile(path);
     try {
       return await renderPageToDataUrl(pdf, 1, 0.5);
     } finally {

@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { describe, expect, it, vi } from "vitest";
-import { collectBooks, getParentDirectory, readFileBytes } from "./directory";
+import { collectBooks, fileLength, getParentDirectory, readFileRange } from "./directory";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -35,10 +35,20 @@ describe("getParentDirectory", () => {
 });
 
 describe("collectBooks", () => {
-  it("invokes read_file_bytes and returns the raw bytes, not a base64 string", async () => {
+  it("invokes file_len and returns the size", async () => {
+    vi.mocked(invoke).mockResolvedValueOnce(1234);
+    expect(await fileLength("/b/a.pdf")).toBe(1234);
+    expect(invoke).toHaveBeenCalledWith("file_len", { path: "/b/a.pdf" });
+  });
+
+  it("invokes read_file_range and returns the raw bytes, not a base64 string", async () => {
     vi.mocked(invoke).mockResolvedValueOnce(new Uint8Array([37, 80, 68, 70]).buffer);
-    const bytes = await readFileBytes("/b/a.pdf");
-    expect(invoke).toHaveBeenCalledWith("read_file_bytes", { path: "/b/a.pdf" });
+    const bytes = await readFileRange("/b/a.pdf", 8, 4);
+    expect(invoke).toHaveBeenCalledWith("read_file_range", {
+      path: "/b/a.pdf",
+      offset: 8,
+      length: 4,
+    });
     expect(bytes).toBeInstanceOf(Uint8Array);
     expect(Array.from(bytes)).toEqual([37, 80, 68, 70]);
   });

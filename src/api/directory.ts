@@ -32,9 +32,18 @@ export async function searchDirectory(path: string, query: string): Promise<Dire
   return invoke<DirectoryEntry[]>("search_directory", { path, query });
 }
 
-/** ファイルの中身をバイト列で返す（base64 の文字列を介さない） */
-export async function readFileBytes(path: string): Promise<Uint8Array> {
-  return new Uint8Array(await invoke<ArrayBuffer>("read_file_bytes", { path }));
+/** ファイルの大きさ（バイト）。開けない・読めないファイルは失敗する */
+export async function fileLength(path: string): Promise<number> {
+  return invoke<number>("file_len", { path });
+}
+
+/** ファイルの offset から length バイトを、バイト列で返す（base64 の文字列を介さない） */
+export async function readFileRange(
+  path: string,
+  offset: number,
+  length: number,
+): Promise<Uint8Array> {
+  return new Uint8Array(await invoke<ArrayBuffer>("read_file_range", { path, offset, length }));
 }
 
 export function getParentDirectory(filePath: string): string {

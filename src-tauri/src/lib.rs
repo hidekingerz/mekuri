@@ -4,6 +4,7 @@ mod drag_pasteboard;
 mod filesystem;
 pub mod launch;
 mod natural_order;
+mod recent_folders;
 #[cfg(target_os = "macos")]
 mod settings_window;
 mod viewer_registry;
@@ -41,6 +42,7 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .manage(launch::LaunchState::default())
         .manage(viewer_registry::ViewerRegistry::default())
+        .manage(recent_folders::Recorder::default())
         .invoke_handler(tauri::generate_handler![
             commands::fs::read_directory,
             commands::fs::read_file_bytes,
@@ -67,6 +69,7 @@ pub fn run() {
             commands::launch::take_update_check_request,
             commands::viewer::claim_viewer_label,
             commands::viewer::viewer_showing,
+            commands::recent_folders::record_recent_folder,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

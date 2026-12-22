@@ -57,6 +57,8 @@ UI の描画とユーザー操作を担当する。Tauri の IPC（`invoke`）�
 | `commands/fs` | Tauri IPC コマンドの定義（ファイルシステム操作）。引数変換のみ行い `filesystem` に委譲 |
 | `commands/archive` | Tauri IPC コマンドの定義（アーカイブ操作） |
 | `commands/viewer` | Tauri IPC コマンドの定義（ビューワーウィンドウの割り当て `claim_viewer_label`、表示中のファイルの通知 `viewer_showing`） |
+| `commands/recent_folders` | Tauri IPC コマンドの定義（最近開いたフォルダの記録 `record_recent_folder`）。settings.json の読み書きだけを行い、一覧の組み立ては `recent_folders` に委譲 |
+| `recent_folders` | 最近開いたフォルダの一覧に、開いた記録を足す（Tauri 非依存）。読んでから書き戻すまでを 1 件ずつ行う |
 | `viewer_registry` | ビューワーウィンドウのラベルと、いま表示中のファイルの対応（Tauri 非依存）。開こうとしたファイルを表示中のウィンドウがあるかを判定し、新しいウィンドウのラベルを決める |
 | `window_label` | ビューワーウィンドウのラベル（パスのハッシュ）とファイル名の計算 |
 | `settings_window` | 設定ウィンドウを開く（開いていれば前に出す）。アプリメニューの「設定…」（⌘,）と「アップデートを確認…」を組み立てる |
@@ -105,6 +107,18 @@ Output:  void
 `claim_viewer_label` は、`path` を表示中のビューワーウィンドウがあればそれを前に出して `null` を返し、無ければ新しく作るウィンドウのラベルを返す（ウィンドウを作るのはフロント側）。返したラベルは、その時点で `path` を表示するものとして覚え、ウィンドウができたのを確かめる（次の呼び出しで存在を見るか、`viewer_showing` が届く）までは「作成待ち」として扱う。作成待ちのあいだに同じ `path` で呼ばれたら、同じラベルを返す（同じラベルのウィンドウを 2 つ作れないことは Tauri の検査に任せている。作成に失敗していた場合は作り直しになり、それまで控えは残る）。閉じたウィンドウの控えは、呼ばれるたびに捨てる（作成待ちのものは残す）。
 
 `viewer_showing` は、呼び出したビューワーウィンドウが `path` を表示していることを覚える。
+
+### 最近開いたフォルダの記録
+
+```
+Command: record_recent_folder
+Input:   { folder: string, file: string, openedAt: number }
+Output:  void
+```
+
+settings.json の `recentFolders` の一覧を読み、`folder` の記録を先頭に足して書き戻す。同じフォルダの前の記録は除き、10 件を超えた古い記録と、形の違う項目は捨てる。保存された値が一覧でなければ、空の一覧として扱う。`openedAt` はミリ秒の整数。
+
+一覧は 1 つのキーに置いてあるので、ビューワーがそれぞれ「読んで、1 件足して、書き戻す」と、同時の記録で片方が消える。どのウィンドウの記録もこのコマンドを通し、読んでから書き戻すまでを 1 件ずつ行う（`recent_folders::Recorder` の鍵）。フロントは `recentFolders` を読むだけで、書かない。
 
 ### 検索
 
@@ -361,7 +375,7 @@ Tauri のマルチウィンドウ機能を使用する。
   → React: viewer-input-changed イベントを emit
   → React (ビューワー): useViewerInputSettings が設定を読み直し、開いているビューワーのキー判定とホイールの間隔に反映
 
-settings.json のキー。項目ごとに別のキーにしてある（本棚の本は 1 冊ごと、位置も 1 冊ごとに別のキーなので、ページを送るたびの保存が、ほかの本や登録を消すことはない。本の一覧は `plugin:store|entries` で `favoriteBook:` から始まるキーを集める。`recentFolders` だけは、記録のたびに読んで書き戻すので、別々のビューワーが同時に記録すると片方が残らないことがある）。1 つのオブジェクトにまとめて「読んで、1 項目だけ変えて、書き戻す」と、2 つの保存が重なったとき（同じウィンドウで続けて、または別のウィンドウから）に、先に書いたほうの項目が消えるため。読んだ値は形と型を確かめ、使えない値は既定値に置き換える（`utils/settingsValues`）。
+settings.json のキー。項目ごとに別のキーにしてある（本棚の本は 1 冊ごと、位置も 1 冊ごとに別のキーなので、ページを送るたびの保存が、ほかの本や登録を消すことはない。本の一覧は `plugin:store|entries` で `favoriteBook:` から始まるキーを集める。最近開いたフォルダの一覧 `recentFolders` は、フロントからは書かず、Rust の `record_recent_folder` が 1 件ずつ読んで書き戻すので、別々のビューワーが同時に記録しても、どちらも残る）。1 つのオブジェクトにまとめて「読んで、1 項目だけ変えて、書き戻す」と、2 つの保存が重なったとき（同じウィンドウで続けて、または別のウィンドウから）に、先に書いたほうの項目が消えるため。読んだ値は形と型を確かめ、使えない値は既定値に置き換える（`utils/settingsValues`）。
 
 | キー | 中身 | 既定 |
 |------|------|------|
@@ -372,7 +386,7 @@ settings.json のキー。項目ごとに別のキーにしてある（本棚の
 | `readingDirection` | 読み方向（アーカイブと PDF で共通） | 無し（ファイル種別による） |
 | `fileSort` | ファイル一覧の並び順 | 名前の昇順 |
 | `favorites` | お気に入りのパス | 空 |
-| `recentFolders` | 最近開いたフォルダ | 空 |
+| `recentFolders` | 最近開いたフォルダの一覧 `[{ folder, file, openedAt }]`（新しく開いた順に 10 件まで、1 フォルダ 1 件）。書くのは Rust の `record_recent_folder` だけ | 空 |
 | `favoriteBook:<id>` | 本棚の本の登録 `{ path, addedAt, coverFailures? }`。`<id>` は登録ごとの UUID。`coverFailures` は表紙を作れなかった回数（無いか、0 以上の整数でなければ 0 として扱い、登録は残す）。3 回に届いた本は表紙を作り直さない。付け替えると消す（0 に戻す） | 無し |
 | `bookProgress:<id>` | その本の位置 `{ position: { page, pageCount, entry } \| null, finished, readAt }`。`page` は 0 始まり、`entry` はネストの中のアーカイブ名（ふつうの本は null）。`position` が null なのは、ネストの中を読み終えて位置を忘れた状態 | 無し |
 | `hiradaiTarget` | 平台の対象のパス（お気に入りか、指定したサブフォルダ）。候補に無ければ先頭のお気に入りを使う | 無し |

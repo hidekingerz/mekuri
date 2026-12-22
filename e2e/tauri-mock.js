@@ -502,6 +502,30 @@
           pendingViewers.delete(label);
           viewers[label] = args.path;
           return null;
+        // recent_folders.rs の add: 先頭に置き、同じフォルダの前の記録と形の違う項目を除いて、10 件まで
+        case "record_recent_folder": {
+          // 本物は、引数の名前や型が違う呼び出しを受け付けない（openedAt は整数）
+          if (
+            typeof args.folder !== "string" ||
+            typeof args.file !== "string" ||
+            !Number.isInteger(args.openedAt)
+          ) {
+            throw "invalid args for command `record_recent_folder`";
+          }
+          const saved = Array.isArray(store.recentFolders) ? store.recentFolders : [];
+          const rest = saved.filter(
+            (e) =>
+              typeof e?.folder === "string" &&
+              typeof e.file === "string" &&
+              typeof e.openedAt === "number" &&
+              e.folder !== args.folder,
+          );
+          store.recentFolders = [
+            { folder: args.folder, file: args.file, openedAt: args.openedAt },
+            ...rest,
+          ].slice(0, 10);
+          return null;
+        }
         case "plugin:dialog|open":
           return opts.dialog ?? null;
         // 2 倍の画面（論理 1600x1000、メニューバー 25px を除いた作業領域）

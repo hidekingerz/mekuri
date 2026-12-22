@@ -157,8 +157,10 @@ mekuri/
 │   │   │   ├── fs.rs              #       ファイルシステム操作コマンド (filesystem へ委譲)
 │   │   │   ├── archive.rs         #       アーカイブ操作コマンド
 │   │   │   ├── covers.rs          #       本の表紙と平台の縮小版の保存・読み出し・削除コマンド (filesystem へ委譲)
+│   │   │   ├── recent_folders.rs  #       最近開いたフォルダの記録コマンド (recent_folders へ委譲)
 │   │   │   └── viewer.rs          #       ビューワーウィンドウの割り当て・表示中のファイルの通知
 │   │   ├── settings_window.rs     #     設定ウィンドウを開く・アプリメニューの「設定…」「アップデートを確認…」
+│   │   ├── recent_folders.rs      #     最近開いたフォルダの一覧への記録 (Tauri 非依存)
 │   │   ├── viewer_registry.rs     #     ビューワーのラベルと表示中のファイルの対応 (Tauri 非依存)
 │   │   ├── window_label.rs        #     ビューワーのラベルとファイル名の計算
 │   │   ├── filesystem/            #     ファイルシステム操作ロジック (Tauri 非依存)

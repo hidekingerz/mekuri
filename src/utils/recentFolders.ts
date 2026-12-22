@@ -18,16 +18,12 @@ export type ResolvedRecentFolder = RecentFolder & {
   location: string[];
 };
 
-export const RECENT_FOLDERS_LIMIT = 10;
-
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** filePath を開いた記録を足した新しい履歴を返す。 */
-export function recordOpen(list: RecentFolder[], filePath: string, now: number): RecentFolder[] {
+/** filePath を開いた記録。親フォルダの無いパスは null。 */
+export function openedRecord(filePath: string, now: number): RecentFolder | null {
   const folder = parentPath(filePath);
-  if (!folder) return list;
-  const rest = list.filter((entry) => entry.folder !== folder);
-  return [{ folder, file: filePath, openedAt: now }, ...rest].slice(0, RECENT_FOLDERS_LIMIT);
+  return folder ? { folder, file: filePath, openedAt: now } : null;
 }
 
 /** 保存された値から、形の正しい項目だけを取り出す。 */

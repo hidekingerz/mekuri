@@ -1,5 +1,6 @@
+import { invoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { parseRecentFolders, type RecentFolder, recordOpen } from "../utils/recentFolders";
+import { openedRecord, parseRecentFolders, type RecentFolder } from "../utils/recentFolders";
 import { getStore } from "./store";
 
 const RECENT_FOLDERS_KEY = "recentFolders";
@@ -11,11 +12,14 @@ export async function getRecentFolders(): Promise<RecentFolder[]> {
   return parseRecentFolders(await store.get(RECENT_FOLDERS_KEY));
 }
 
-/** ビューワで filePath を開いたことを記録する。 */
+/**
+ * ビューワで filePath を開いたことを記録する。一覧を読んで書き戻すのは Rust の record_recent_folder で、
+ * どのウィンドウの記録も 1 件ずつ行う（ウィンドウごとに読んで書き戻すと、同時の記録で片方が消える）。
+ */
 export async function recordRecentFolder(filePath: string): Promise<void> {
-  const store = await getStore({ [RECENT_FOLDERS_KEY]: [] });
-  const list = parseRecentFolders(await store.get(RECENT_FOLDERS_KEY));
-  await store.set(RECENT_FOLDERS_KEY, recordOpen(list, filePath, Date.now()));
+  const record = openedRecord(filePath, Date.now());
+  if (!record) return;
+  await invoke<void>("record_recent_folder", record);
   await emit(RECENT_FOLDERS_CHANGED);
 }
 

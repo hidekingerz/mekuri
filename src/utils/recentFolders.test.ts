@@ -1,41 +1,25 @@
 import { describe, expect, it } from "vitest";
 import {
   formatOpenedAt,
+  openedRecord,
   parseRecentFolders,
   type RecentFolder,
-  recordOpen,
   resolveRecentFolders,
 } from "./recentFolders";
 
 const at = (iso: string) => new Date(iso).getTime();
 
-describe("recordOpen", () => {
-  it("adds the folder containing the opened file to the front", () => {
-    const list = recordOpen([], "/m/A/vol1.zip", 100);
-    expect(list).toEqual([{ folder: "/m/A", file: "/m/A/vol1.zip", openedAt: 100 }]);
+describe("openedRecord", () => {
+  it("records the folder containing the opened file", () => {
+    expect(openedRecord("/m/A/vol1.zip", 100)).toEqual({
+      folder: "/m/A",
+      file: "/m/A/vol1.zip",
+      openedAt: 100,
+    });
   });
 
-  it("moves a folder opened again to the front and updates its file and time", () => {
-    const list: RecentFolder[] = [
-      { folder: "/m/B", file: "/m/B/x.zip", openedAt: 2 },
-      { folder: "/m/A", file: "/m/A/vol1.zip", openedAt: 1 },
-    ];
-    expect(recordOpen(list, "/m/A/vol2.zip", 3)).toEqual([
-      { folder: "/m/A", file: "/m/A/vol2.zip", openedAt: 3 },
-      { folder: "/m/B", file: "/m/B/x.zip", openedAt: 2 },
-    ]);
-  });
-
-  it("keeps only the newest entries up to the limit", () => {
-    let list: RecentFolder[] = [];
-    for (let i = 0; i <= 10; i++) list = recordOpen(list, `/m/${i}/a.zip`, i);
-    expect(list).toHaveLength(10);
-    expect(list[0].folder).toBe("/m/10");
-    expect(list[list.length - 1].folder).toBe("/m/1");
-  });
-
-  it("ignores a path without a parent folder", () => {
-    expect(recordOpen([], "vol1.zip", 1)).toEqual([]);
+  it("returns null for a path without a parent folder", () => {
+    expect(openedRecord("vol1.zip", 1)).toBeNull();
   });
 });
 
@@ -151,9 +135,11 @@ describe("formatOpenedAt", () => {
 
 describe("Windows paths", () => {
   it("records the folder of a file whose path uses backslashes", () => {
-    expect(recordOpen([], "C:\\manga\\作者A\\a1.zip", 1)).toEqual([
-      { folder: "C:\\manga\\作者A", file: "C:\\manga\\作者A\\a1.zip", openedAt: 1 },
-    ]);
+    expect(openedRecord("C:\\manga\\作者A\\a1.zip", 1)).toEqual({
+      folder: "C:\\manga\\作者A",
+      file: "C:\\manga\\作者A\\a1.zip",
+      openedAt: 1,
+    });
   });
 
   it("resolves the favorite, the names and the location", () => {
@@ -174,9 +160,11 @@ describe("Windows paths", () => {
 
 describe("names that contain a backslash on macOS", () => {
   it("records the real folder of the file", () => {
-    expect(recordOpen([], "/m/manga/AC\\DC/live.zip", 1)).toEqual([
-      { folder: "/m/manga/AC\\DC", file: "/m/manga/AC\\DC/live.zip", openedAt: 1 },
-    ]);
+    expect(openedRecord("/m/manga/AC\\DC/live.zip", 1)).toEqual({
+      folder: "/m/manga/AC\\DC",
+      file: "/m/manga/AC\\DC/live.zip",
+      openedAt: 1,
+    });
   });
 
   it("shows the folder as one name", () => {

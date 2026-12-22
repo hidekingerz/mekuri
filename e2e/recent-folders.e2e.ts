@@ -1,4 +1,5 @@
-import { expect, test } from "./helpers";
+import type { Page } from "@playwright/test";
+import { expect, openWithMock, test } from "./helpers";
 
 const DAY = 24 * 60 * 60 * 1000;
 const now = Date.now();
@@ -72,6 +73,24 @@ test.describe("最近開いたフォルダ", () => {
   });
 });
 
+type Recorded = { folder: string; file: string; openedAt: number };
+type MockWindow = {
+  __MOCK_STORE__: { recentFolders: Recorded[] };
+  __MOCK_CALLS__: { cmd: string; args: Record<string, unknown> }[];
+  __MOCK_EMIT__: (event: string) => void;
+};
+
+/** そのページ（ウィンドウ）が、開いたことの記録を頼んだ呼び出し */
+const recordCalls = (target: Page) =>
+  target.evaluate(() =>
+    (window as unknown as MockWindow).__MOCK_CALLS__
+      .filter((call) => call.cmd === "record_recent_folder")
+      .map((call) => call.args),
+  );
+
+const savedList = (target: Page) =>
+  target.evaluate(() => (window as unknown as MockWindow).__MOCK_STORE__.recentFolders);
+
 test.describe("ビューワーで開いたときの記録", () => {
   test.use({ mockOptions: { recentFolders: [] } });
 
@@ -83,12 +102,8 @@ test.describe("ビューワーで開いたときの記録", () => {
     await main.favorite("mag").click();
     await main.treeNode("月刊Y").click();
     await expect(main.file("y1.pdf")).toBeVisible();
-    expect((await main.calls("plugin:store|set")).filter((c) => c.key === "recentFolders")).toEqual(
-      [],
-    );
 
     const viewer = await context.newPage();
-    const { openWithMock } = await import("./helpers");
     await openWithMock(
       viewer,
       `/viewer.html?archive=${encodeURIComponent("/m/manga/作者B/b1.zip")}`,
@@ -96,18 +111,47 @@ test.describe("ビューワーで開いたときの記録", () => {
       "viewer-1",
     );
     await expect
-      .poll(() =>
-        viewer.evaluate(
-          () =>
-            (
-              window as unknown as {
-                __MOCK_STORE__: { recentFolders: { folder: string; file: string }[] };
-              }
-            ).__MOCK_STORE__.recentFolders[0],
+      .poll(() => recordCalls(viewer))
+      .toMatchObject([{ folder: "/m/manga/作者B", file: "/m/manga/作者B/b1.zip" }]);
+    expect(await savedList(viewer)).toMatchObject([
+      { folder: "/m/manga/作者B", file: "/m/manga/作者B/b1.zip" },
+    ]);
+    // 記録を伝えるのは Rust のコマンドだけで、ウィンドウは一覧を書かない
+    expect(
+      await viewer.evaluate(() =>
+        (window as unknown as MockWindow).__MOCK_CALLS__.filter(
+          (call) => call.cmd === "plugin:store|set" && call.args.key === "recentFolders",
         ),
-      )
-      .toMatchObject({ folder: "/m/manga/作者B", file: "/m/manga/作者B/b1.zip" });
+      ),
+    ).toEqual([]);
     await viewer.close();
+
+    await main.treeNode("月刊Y").click();
     await expect(page).toHaveURL(/index\.html/);
+    expect(await recordCalls(page)).toEqual([]);
+    expect(await savedList(page)).toEqual([]);
+  });
+});
+
+test.describe("ビューワーが記録したあとのメインウィンドウ", () => {
+  test.use({ mockOptions: { recentFolders: [] } });
+
+  test("知らせを受けて一覧を読み直し、記録されたフォルダを出す", async ({ main, page }) => {
+    const items = page.getByRole("button", { name: /を開いていました/ });
+    await expect(page.getByRole("button", { name: "フォルダを追加" }).first()).toBeVisible();
+    await expect(items).toHaveCount(0);
+
+    await page.evaluate((openedAt) => {
+      const w = window as unknown as MockWindow;
+      w.__MOCK_STORE__.recentFolders = [
+        { folder: "/m/manga/作者B", file: "/m/manga/作者B/b1.zip", openedAt },
+      ];
+      w.__MOCK_EMIT__("recent-folders-changed");
+    }, now);
+
+    await expect(items).toHaveCount(1);
+    await expect(items).toContainText("作者B");
+    await expect(items).toContainText("b1.zip を開いていました");
+    await expect(main.favorite("manga")).toBeVisible();
   });
 });

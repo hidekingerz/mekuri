@@ -3,11 +3,9 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   closePdf,
-  endsLikePdf,
   hasReadFailure,
   loadPdfFromBytes,
   loadPdfFromRanges,
-  PDF_TAIL_BYTES,
   renderPageToDataUrl,
 } from "./pdf";
 
@@ -108,10 +106,21 @@ beforeEach(() => {
 describe("loadPdfFromBytes", () => {
   it("opens the document from the whole file with the font settings", async () => {
     const doc = { numPages: 2 };
-    pdfjs.getDocument.mockReturnValue({ promise: Promise.resolve(doc) });
+    const { task, open } = pendingTask();
     const bytes = new Uint8Array([37, 80, 68, 70]);
-    expect(await loadPdfFromBytes(bytes)).toBe(doc);
+    const loading = loadPdfFromBytes(bytes);
+    open(doc);
+    expect(await loading).toBe(doc);
     expect(pdfjs.getDocument.mock.calls).toEqual([[{ data: bytes, ...FONTS }]]);
+    expect(task.destroy).not.toHaveBeenCalled();
+  });
+
+  it("destroys the loading, without waiting for it, when pdf.js cannot open the file as a PDF", async () => {
+    const { failToOpen } = pendingTask();
+    const loading = loadPdfFromBytes(new Uint8Array([1, 2, 3]));
+    failToOpen(new Error("Invalid PDF structure."));
+    await expect(loading).rejects.toThrow("Invalid PDF structure.");
+    expect(pdfjs.log).toEqual(["task.destroy"]);
   });
 });
 
@@ -337,11 +346,17 @@ describe("closePdf", () => {
     await closing;
   });
 
-  it("destroys the document only once when it is closed twice", async () => {
+  it("destroys the document only once when it is closed twice, and both wait for pdf.js", async () => {
     const { doc, finishDestroy } = await openRanges();
-    const closings = [closePdf(doc), closePdf(doc)];
+    void closePdf(doc);
+    let secondDone = false;
+    const second = closePdf(doc).then(() => {
+      secondDone = true;
+    });
+    await tick();
+    expect(secondDone).toBe(false);
     finishDestroy();
-    await Promise.all(closings);
+    await second;
     expect(pdfjs.log).toEqual(["task.destroy", "task.destroyed", "worker.destroy"]);
   });
 
@@ -382,34 +397,6 @@ describe("closePdf", () => {
   });
 });
 
-describe("endsLikePdf", () => {
-  const bytes = (text: string) => new TextEncoder().encode(text);
-
-  it("finds the mark at the end of a PDF", () => {
-    expect(endsLikePdf(bytes("trailer\n<< /Size 8 >>\nstartxref\n1234\n%%EOF\n"))).toBe(true);
-  });
-
-  it("finds the mark at the very start and at the very end of the part", () => {
-    expect(endsLikePdf(bytes("startxref\n12\n%%EOF"))).toBe(true);
-    expect(endsLikePdf(bytes("%%EOF startxref"))).toBe(true);
-    expect(endsLikePdf(bytes("startxref"))).toBe(true);
-  });
-
-  it("does not take a file that was cut off, or that is not a PDF, for a PDF", () => {
-    expect(endsLikePdf(bytes("stream\n\x00\x01\x02 binary image data"))).toBe(false);
-    expect(endsLikePdf(bytes("startxre"))).toBe(false);
-    expect(endsLikePdf(bytes("tartxref"))).toBe(false);
-    expect(endsLikePdf(bytes("startxreF"))).toBe(false);
-    expect(endsLikePdf(bytes("start xref"))).toBe(false);
-    expect(endsLikePdf(new Uint8Array(0))).toBe(false);
-    expect(endsLikePdf(new Uint8Array(1024))).toBe(false);
-  });
-
-  it("looks at the last 1024 bytes of the file", () => {
-    expect(PDF_TAIL_BYTES).toBe(1024);
-  });
-});
-
 describe("renderPageToDataUrl", () => {
   const context = {} as CanvasRenderingContext2D;
   beforeEach(() => {
@@ -447,6 +434,16 @@ describe("renderPageToDataUrl", () => {
   it("renders at the given scale", async () => {
     const { doc, getViewport } = docWithPage();
     await renderPageToDataUrl(doc, 1, 0.5);
+    expect(getViewport).toHaveBeenCalledWith({ scale: 0.5 });
+  });
+
+  it("renders a document read by ranges at the given scale too", async () => {
+    const getViewport = vi.fn(() => ({ width: 10, height: 10 }));
+    const { doc } = await openRanges(async () => ({
+      getViewport,
+      render: () => ({ promise: Promise.resolve() }),
+    }));
+    expect(await renderPageToDataUrl(doc, 1, 0.5)).toBe("data:image/png;base64,AAA");
     expect(getViewport).toHaveBeenCalledWith({ scale: 0.5 });
   });
 

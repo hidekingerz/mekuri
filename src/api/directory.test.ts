@@ -34,7 +34,7 @@ describe("getParentDirectory", () => {
   });
 });
 
-describe("collectBooks", () => {
+describe("fileLength and readFileRange", () => {
   it("invokes file_len and returns the size", async () => {
     vi.mocked(invoke).mockResolvedValueOnce(1234);
     expect(await fileLength("/b/a.pdf")).toBe(1234);
@@ -64,7 +64,9 @@ describe("collectBooks", () => {
       expectedLen: 5000,
     });
   });
+});
 
+describe("collectBooks", () => {
   it("invokes collect_books with the path and returns its entries", async () => {
     const entries = [{ name: "a.zip", path: "/m/a.zip", is_dir: false }];
     vi.mocked(invoke).mockResolvedValueOnce(entries);

@@ -101,6 +101,28 @@ test.describe("P2 読み方向の既定", () => {
   });
 });
 
+test.describe("P3 開けなかった PDF の worker", () => {
+  test.use({
+    mockOptions: {
+      ...base,
+      pdfs: { ...PDFS, "/d/b.pdf": Buffer.from("not a pdf at all").toString("base64") },
+    },
+  });
+
+  test("全体を読んで開けなかったときも、pdf.js の worker が閉じる", async ({ viewer }) => {
+    let created = 0;
+    let closed = 0;
+    viewer.page.on("worker", (worker) => {
+      created++;
+      worker.on("close", () => closed++);
+    });
+    await viewer.page.reload();
+    await expect(viewer.notice()).toHaveAttribute("role", "alert");
+    expect(created).toBe(1);
+    await expect.poll(() => closed).toBe(1);
+  });
+});
+
 test.describe("P3 開けない PDF", () => {
   const cases: [string, Record<string, unknown>, RegExp][] = [
     [
@@ -535,6 +557,8 @@ test.describe("P8 大きな PDF は、表示に要る範囲だけを読む", () 
       await expect.poll(async () => (await rangeReads(viewer)).length).toBeGreaterThan(attempts);
       await expect(pageError(viewer)).toContainText("No such file or directory");
       expect(await pdfReads(viewer)).toEqual(["/d/b.pdf", "/d/b.pdf"]);
+      // 終わりを読めなかったら、続けて全体を読みに行かない
+      expect((await rangeReads(viewer)).length).toBe(attempts + 1);
 
       await setPdfMock(viewer, { fail: null });
       await viewer.page.getByRole("button", { name: "再読み込み" }).click();
@@ -590,6 +614,33 @@ test.describe("P8 大きな PDF は、表示に要る範囲だけを読む", () 
         { path: "/d/b.pdf", offset: cut.length - 1024, length: 1024, expectedLen: cut.length },
         { path: "/d/b.pdf", offset: 0, length: cut.length },
       ]);
+    });
+  });
+
+  test.describe("終わりの目印はあるが、PDF として開けない", () => {
+    const junk = Buffer.concat([
+      Buffer.alloc(34_000_000, "x"),
+      Buffer.from("\nstartxref\n0\n%%EOF\n"),
+    ]);
+    test.use({
+      mockOptions: { ...base, pdfsGz: { "/d/b.pdf": gzipBase64(junk.toString("base64")) } },
+    });
+
+    test("開けない理由を出し、pdf.js の worker が閉じる", async ({ viewer }) => {
+      let created = 0;
+      let closed = 0;
+      viewer.page.on("worker", (worker) => {
+        created++;
+        worker.on("close", () => closed++);
+      });
+      await viewer.page.reload();
+      await expect(viewer.notice()).toHaveAttribute("role", "alert");
+      const reads = await rangeReads(viewer);
+      // 範囲で読む経路を通った（どの読み出しにも、開いたときの大きさが付く）
+      expect(reads.length).toBeGreaterThan(1);
+      expect(reads.every((r) => r.expectedLen === junk.length)).toBe(true);
+      expect(created).toBe(1);
+      await expect.poll(() => closed).toBe(1);
     });
   });
 });

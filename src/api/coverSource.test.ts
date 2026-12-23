@@ -65,6 +65,32 @@ describe("firstPageDataUrl", () => {
     expect(vi.mocked(closePdf).mock.calls).toEqual([[pdf]]);
   });
 
+  it("closes the pdf only after page 1 has been rendered, and waits for it to be closed", async () => {
+    const order: string[] = [];
+    let finishClose: () => void = () => {};
+    vi.mocked(openPdfFile).mockResolvedValue({ numPages: 3 } as never);
+    vi.mocked(renderPageToDataUrl).mockImplementation(async () => {
+      order.push("render");
+      return "data:image/png;base64,CCC";
+    });
+    vi.mocked(closePdf).mockImplementation(() => {
+      order.push("close");
+      return new Promise<void>((resolve) => {
+        finishClose = resolve;
+      });
+    });
+    let done = false;
+    const result = firstPageDataUrl("/b/a.pdf").then((url) => {
+      done = true;
+      return url;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(order).toEqual(["render", "close"]);
+    expect(done).toBe(false);
+    finishClose();
+    expect(await result).toBe("data:image/png;base64,CCC");
+  });
+
   it("closes the pdf when page 1 cannot be rendered", async () => {
     const pdf = { numPages: 3 };
     vi.mocked(openPdfFile).mockResolvedValue(pdf as never);

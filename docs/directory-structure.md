@@ -99,7 +99,8 @@ mekuri/
 │   │   ├── trashConfirm.test.ts   #     trashConfirm テスト
 │   │   ├── undoMessages.ts        #     元に戻せる操作の知らせの文
 │   │   ├── undoMessages.test.ts   #     undoMessages テスト
-│   │   ├── pdf.ts                 #     PDF 読み込み・レンダリング（pdfjs-dist）
+│   │   ├── pdf.ts                 #     PDF 読み込み・レンダリング・破棄（pdfjs-dist）
+│   │   ├── pdfTail.ts             #     ファイルの終わりに PDF の目印（startxref）があるかの判定
 │   │   ├── fileType.ts            #     ファイル種別判定
 │   │   ├── fileType.test.ts       #     fileType テスト
 │   │   ├── windowLabel.ts         #     ファイル名の抽出・ウィンドウタイトル

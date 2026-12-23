@@ -1,11 +1,6 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import {
-  endsLikePdf,
-  loadPdfFromBytes,
-  loadPdfFromRanges,
-  PDF_TAIL_BYTES,
-  type RangeReader,
-} from "../utils/pdf";
+import { loadPdfFromBytes, loadPdfFromRanges, type RangeReader } from "../utils/pdf";
+import { endsLikePdf, PDF_TAIL_BYTES } from "../utils/pdfTail";
 import { fileLength, readFileRange } from "./directory";
 
 /**

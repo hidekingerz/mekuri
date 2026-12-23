@@ -82,6 +82,16 @@ describe("usePdfLoader", () => {
     expect(closed()).toEqual([await opened(1), await opened(2)]);
   });
 
+  it("does not render from the previous document while the next file is being opened", async () => {
+    vi.mocked(openPdfFile).mockImplementationOnce(async () => ({ numPages: 5 }) as never);
+    const view = render(<Probe path="/a.pdf" />);
+    await waitFor(() => expect(last()?.pageCount).toBe(5));
+    vi.mocked(openPdfFile).mockImplementationOnce(() => new Promise(() => {}) as never);
+    view.rerender(<Probe path="/slow.pdf" />);
+    await expect(getPage(0)).rejects.toThrow("PDF document not loaded");
+    expect(renderPageToDataUrl).not.toHaveBeenCalled();
+  });
+
   it("closes a document that arrives after the file was changed", async () => {
     let finish: (doc: unknown) => void = () => {};
     const late = { numPages: 9 };
@@ -166,7 +176,8 @@ describe("pages of a document whose file could not be read any more", () => {
     // 開き直した文書を使い続ける
     expect(await getPage(2)).toBe("7:3");
     expect(openPdfFile).toHaveBeenCalledTimes(2);
-    expect(closed()).toEqual([]);
+    // 開き直した文書は、使い続けるので閉じない
+    expect(closed()).not.toContain(await opened(2));
   });
 
   it("shows the number of pages of the file opened again", async () => {
@@ -188,6 +199,47 @@ describe("pages of a document whose file could not be read any more", () => {
       page = await getPage(0);
     });
     expect(page).toBe("7:1");
+  });
+
+  it("opens the file shown now again, not the file opened first", async () => {
+    const view = render(<Probe path="/a.pdf" />);
+    await waitFor(() => expect(last()?.pageCount).toBe(5));
+    view.rerender(<Probe path="/b.pdf" />);
+    await waitFor(() => expect(last()?.pageCount).toBe(3));
+    const lost = await opened(2);
+    vi.mocked(hasReadFailure).mockImplementation((doc) => doc === lost);
+    vi.mocked(openPdfFile).mockResolvedValueOnce({ numPages: 7 } as never);
+    await act(async () => {
+      await getPage(0);
+    });
+    expect(openPdfFile).toHaveBeenLastCalledWith("/b.pdf");
+  });
+
+  it("does not use the previous file, still being opened again, for the pages of the next file", async () => {
+    const view = await openThenLoseTheFile();
+    const lostA = await opened(1);
+    let finishA: (doc: unknown) => void = () => {};
+    vi.mocked(openPdfFile).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishA = resolve as (doc: unknown) => void;
+        }) as never,
+    );
+    const pendingA = getPage(0);
+    pendingA.catch(() => {});
+    view.rerender(<Probe path="/b.pdf" />);
+    await waitFor(() => expect(last()?.pageCount).toBe(3));
+    const lostB = await opened(3);
+    vi.mocked(hasReadFailure).mockImplementation((doc) => doc === lostA || doc === lostB);
+    vi.mocked(openPdfFile).mockResolvedValueOnce({ numPages: 8 } as never);
+    const pendingB = getPage(0);
+    finishA({ numPages: 9 });
+    let page = "";
+    await act(async () => {
+      page = await pendingB;
+    });
+    expect(page).toBe("8:1");
+    expect(last()?.pageCount).toBe(8);
   });
 
   it("drops a document opened again after the viewer moved to another file", async () => {

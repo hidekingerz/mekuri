@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toCoverJpeg } from "../utils/coverImage";
-import { renderPageToDataUrl } from "../utils/pdf";
+import { closePdf, renderPageToDataUrl } from "../utils/pdf";
 import {
   analyzeArchiveContents,
   extractNestedArchive,
@@ -25,7 +25,7 @@ vi.mock("./thumbs", () => ({
 }));
 vi.mock("./covers", () => ({ saveCover: vi.fn() }));
 vi.mock("../utils/coverImage", () => ({ toCoverJpeg: vi.fn() }));
-vi.mock("../utils/pdf", () => ({ renderPageToDataUrl: vi.fn() }));
+vi.mock("../utils/pdf", () => ({ closePdf: vi.fn(), renderPageToDataUrl: vi.fn() }));
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -56,22 +56,21 @@ describe("firstPageDataUrl", () => {
   });
 
   it("renders page 1 of a pdf", async () => {
-    const destroy = vi.fn();
-    const pdf = { destroy };
+    const pdf = { numPages: 3 };
     vi.mocked(openPdfFile).mockResolvedValue(pdf as never);
     vi.mocked(renderPageToDataUrl).mockResolvedValue("data:image/png;base64,CCC");
     expect(await firstPageDataUrl("/b/a.PDF")).toBe("data:image/png;base64,CCC");
     expect(openPdfFile).toHaveBeenCalledWith("/b/a.PDF");
     expect(renderPageToDataUrl).toHaveBeenCalledWith(pdf, 1, 0.5);
-    expect(destroy).toHaveBeenCalled();
+    expect(vi.mocked(closePdf).mock.calls).toEqual([[pdf]]);
   });
 
   it("closes the pdf when page 1 cannot be rendered", async () => {
-    const destroy = vi.fn();
-    vi.mocked(openPdfFile).mockResolvedValue({ destroy } as never);
+    const pdf = { numPages: 3 };
+    vi.mocked(openPdfFile).mockResolvedValue(pdf as never);
     vi.mocked(renderPageToDataUrl).mockRejectedValue(new Error("broken page"));
     await expect(firstPageDataUrl("/b/a.pdf")).rejects.toThrow("broken page");
-    expect(destroy).toHaveBeenCalled();
+    expect(vi.mocked(closePdf).mock.calls).toEqual([[pdf]]);
   });
 
   it("rejects an archive without images", async () => {

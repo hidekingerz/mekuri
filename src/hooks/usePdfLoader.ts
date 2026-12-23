@@ -2,7 +2,7 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openPdfFile } from "../api/pdfFile";
 import { errorToString } from "../utils/errorToString";
-import { hasReadFailure, renderPageToDataUrl } from "../utils/pdf";
+import { closePdf, hasReadFailure, renderPageToDataUrl } from "../utils/pdf";
 
 type PdfLoaderResult = {
   pageCount: number;
@@ -43,7 +43,7 @@ export function usePdfLoader(pdfPath: string | null): PdfLoaderResult {
       try {
         const doc = await openPdfFile(pdfPath as string);
         if (cancelled) {
-          doc.destroy();
+          void closePdf(doc);
           return;
         }
 
@@ -65,7 +65,7 @@ export function usePdfLoader(pdfPath: string | null): PdfLoaderResult {
       cancelled = true;
       reopeningRef.current = null;
       if (pdfDocRef.current) {
-        pdfDocRef.current.destroy();
+        void closePdf(pdfDocRef.current);
         pdfDocRef.current = null;
       }
     };
@@ -90,9 +90,11 @@ export function usePdfLoader(pdfPath: string | null): PdfLoaderResult {
       }
       if (pdfDocRef.current === stale) {
         pdfDocRef.current = doc;
+        // 読めなかったあいだにファイルが書き換わっていれば、ページ数も変わる
+        setPageCount(doc.numPages);
       } else if (pdfDocRef.current !== doc) {
         // 開き直すあいだに別のファイルへ移った
-        doc.destroy();
+        void closePdf(doc);
         throw new Error("PDF document not loaded");
       }
     }

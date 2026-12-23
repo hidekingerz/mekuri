@@ -102,8 +102,20 @@ pub fn file_len(file_path: &Path) -> Result<u64, String> {
 
 /// ファイルの offset から length バイトを読む（PDF のうち、表示に要る範囲だけをビューワーと
 /// 平台の縮小版へ渡す）。ファイルの終わりを越えるぶんは返さない。
-pub fn read_file_range(file_path: &Path, offset: u64, length: u64) -> Result<Vec<u8>, String> {
+/// expected_len を渡すと、ファイルの大きさがそれと違うときに失敗する（範囲ごとに読んでいるあいだに
+/// ファイルが別のものに変わると、2 つのファイルの中身が混ざるため）。
+pub fn read_file_range(
+    file_path: &Path,
+    offset: u64,
+    length: u64,
+    expected_len: Option<u64>,
+) -> Result<Vec<u8>, String> {
     let mut file = File::open(file_path).map_err(read_error)?;
+    if let Some(expected) = expected_len {
+        if file.metadata().map_err(read_error)?.len() != expected {
+            return Err("Failed to read file: the file changed while it was open".to_string());
+        }
+    }
     file.seek(SeekFrom::Start(offset)).map_err(read_error)?;
     let mut bytes = Vec::new();
     file.take(length)
@@ -963,13 +975,22 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("a.pdf");
         fs::write(&file, b"%PDF-\x00\xff0123456789").unwrap();
-        assert_eq!(read_file_range(&file, 0, 5).unwrap(), b"%PDF-".to_vec());
-        assert_eq!(read_file_range(&file, 5, 2).unwrap(), b"\x00\xff".to_vec());
         assert_eq!(
-            read_file_range(&file, 7, 10).unwrap(),
+            read_file_range(&file, 0, 5, None).unwrap(),
+            b"%PDF-".to_vec()
+        );
+        assert_eq!(
+            read_file_range(&file, 5, 2, None).unwrap(),
+            b"\x00\xff".to_vec()
+        );
+        assert_eq!(
+            read_file_range(&file, 7, 10, None).unwrap(),
             b"0123456789".to_vec()
         );
-        assert_eq!(read_file_range(&file, 3, 0).unwrap(), Vec::<u8>::new());
+        assert_eq!(
+            read_file_range(&file, 3, 0, None).unwrap(),
+            Vec::<u8>::new()
+        );
     }
 
     #[test]
@@ -977,15 +998,42 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("a.pdf");
         fs::write(&file, b"0123456789").unwrap();
-        assert_eq!(read_file_range(&file, 8, 100).unwrap(), b"89".to_vec());
-        assert_eq!(read_file_range(&file, 10, 5).unwrap(), Vec::<u8>::new());
-        assert_eq!(read_file_range(&file, 500, 5).unwrap(), Vec::<u8>::new());
+        assert_eq!(
+            read_file_range(&file, 8, 100, None).unwrap(),
+            b"89".to_vec()
+        );
+        assert_eq!(
+            read_file_range(&file, 10, 5, None).unwrap(),
+            Vec::<u8>::new()
+        );
+        assert_eq!(
+            read_file_range(&file, 500, 5, None).unwrap(),
+            Vec::<u8>::new()
+        );
+    }
+
+    #[test]
+    fn read_file_range_fails_when_the_file_is_not_the_expected_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.pdf");
+        fs::write(&file, b"0123456789").unwrap();
+        assert_eq!(
+            read_file_range(&file, 2, 3, Some(10)).unwrap(),
+            b"234".to_vec()
+        );
+        for other in [9, 11] {
+            let err = read_file_range(&file, 2, 3, Some(other)).unwrap_err();
+            assert_eq!(
+                err,
+                "Failed to read file: the file changed while it was open"
+            );
+        }
     }
 
     #[test]
     fn read_file_range_reports_a_missing_file() {
         let dir = tempfile::tempdir().unwrap();
-        let err = read_file_range(&dir.path().join("none.pdf"), 0, 4).unwrap_err();
+        let err = read_file_range(&dir.path().join("none.pdf"), 0, 4, None).unwrap_err();
         assert!(err.starts_with("Failed to read file:"), "{err}");
     }
 

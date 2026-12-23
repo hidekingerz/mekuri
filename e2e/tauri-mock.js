@@ -555,8 +555,13 @@
         // （ArrayBuffer。ファイルの終わりを越えるぶんは返さない）を返す。broken にあれば、その文で失敗する ----
         case "file_len":
           return (await pdfBytes(args.path)).length;
-        case "read_file_range":
-          return (await pdfBytes(args.path)).slice(args.offset, args.offset + args.length).buffer;
+        case "read_file_range": {
+          const bytes = await pdfBytes(args.path);
+          // filesystem::read_file_range: 大きさが expectedLen と違えば、開いたあとでファイルが変わった
+          if (args.expectedLen != null && bytes.length !== args.expectedLen)
+            throw "Failed to read file: the file changed while it was open";
+          return bytes.slice(args.offset, args.offset + args.length).buffer;
+        }
         // ---- ウィンドウの倍率（既定 2） ----
         case "plugin:window|scale_factor":
           return opts.scaleFactor ?? 2;

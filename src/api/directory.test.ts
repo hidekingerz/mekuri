@@ -48,9 +48,21 @@ describe("collectBooks", () => {
       path: "/b/a.pdf",
       offset: 8,
       length: 4,
+      expectedLen: undefined,
     });
     expect(bytes).toBeInstanceOf(Uint8Array);
     expect(Array.from(bytes)).toEqual([37, 80, 68, 70]);
+  });
+
+  it("passes the size the file is expected to have, so that a changed file is refused", async () => {
+    vi.mocked(invoke).mockResolvedValueOnce(new ArrayBuffer(4));
+    await readFileRange("/b/a.pdf", 8, 4, 5000);
+    expect(invoke).toHaveBeenLastCalledWith("read_file_range", {
+      path: "/b/a.pdf",
+      offset: 8,
+      length: 4,
+      expectedLen: 5000,
+    });
   });
 
   it("invokes collect_books with the path and returns its entries", async () => {

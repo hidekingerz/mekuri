@@ -18,14 +18,16 @@ pub async fn file_len(path: String) -> Result<u64, String> {
 
 /// ファイルの offset から length バイトを、バイト列のまま返す（base64 にしない）。
 /// 大きな PDF でメインスレッドを止めないよう、別スレッドで読む。
+/// expected_len を渡すと、ファイルの大きさがそれと違うときに失敗する。
 #[tauri::command]
 pub async fn read_file_range(
     path: String,
     offset: u64,
     length: u64,
+    expected_len: Option<u64>,
 ) -> Result<tauri::ipc::Response, String> {
     let bytes = tauri::async_runtime::spawn_blocking(move || {
-        filesystem::read_file_range(Path::new(&path), offset, length)
+        filesystem::read_file_range(Path::new(&path), offset, length, expected_len)
     })
     .await
     .map_err(|e| e.to_string())??;

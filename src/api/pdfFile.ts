@@ -1,5 +1,11 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { loadPdfFromBytes, loadPdfFromRanges } from "../utils/pdf";
+import {
+  endsLikePdf,
+  loadPdfFromBytes,
+  loadPdfFromRanges,
+  PDF_TAIL_BYTES,
+  type RangeReader,
+} from "../utils/pdf";
 import { fileLength, readFileRange } from "./directory";
 
 /**
@@ -11,12 +17,17 @@ export const RANGE_LOADING_MIN_BYTES = 32 * 1024 * 1024;
 
 /**
  * path の PDF を開く。範囲で読む大きさのファイルは、開いているあいだ、同じ場所に同じ中身で
- * あることが要る（アーカイブと同じ）。
+ * あることが要る（アーカイブと同じ）。大きさが変わったら、読み出しが失敗する。
+ * 終わりの目印が無いファイル（途中で切れている、PDF でない）は、範囲で読むと開けないと分かるまでが
+ * 遅いので、全体を読む。
  */
 export async function openPdfFile(path: string): Promise<PDFDocumentProxy> {
   const length = await fileLength(path);
-  if (length < RANGE_LOADING_MIN_BYTES) {
-    return loadPdfFromBytes(await readFileRange(path, 0, length));
+  if (length >= RANGE_LOADING_MIN_BYTES) {
+    const readRange: RangeReader = (begin, end) => readFileRange(path, begin, end - begin, length);
+    if (endsLikePdf(await readRange(length - PDF_TAIL_BYTES, length))) {
+      return loadPdfFromRanges(length, readRange);
+    }
   }
-  return loadPdfFromRanges(length, (begin, end) => readFileRange(path, begin, end - begin));
+  return loadPdfFromBytes(await readFileRange(path, 0, length));
 }

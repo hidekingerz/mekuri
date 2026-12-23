@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { loadPdfFromBytes, loadPdfFromRanges } from "../utils/pdf";
+import { endsLikePdf, loadPdfFromBytes, loadPdfFromRanges } from "../utils/pdf";
 import { fileLength, readFileRange } from "./directory";
 import { openPdfFile, RANGE_LOADING_MIN_BYTES } from "./pdfFile";
 
 vi.mock("./directory", () => ({ fileLength: vi.fn(), readFileRange: vi.fn() }));
-vi.mock("../utils/pdf", () => ({ loadPdfFromBytes: vi.fn(), loadPdfFromRanges: vi.fn() }));
+vi.mock("../utils/pdf", () => ({
+  PDF_TAIL_BYTES: 1024,
+  endsLikePdf: vi.fn(),
+  loadPdfFromBytes: vi.fn(),
+  loadPdfFromRanges: vi.fn(),
+}));
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -22,6 +27,7 @@ describe("openPdfFile", () => {
     expect(vi.mocked(readFileRange).mock.calls).toEqual([
       ["/b/a.pdf", 0, RANGE_LOADING_MIN_BYTES - 1],
     ]);
+    expect(endsLikePdf).not.toHaveBeenCalled();
     expect(loadPdfFromBytes).toHaveBeenCalledWith(bytes);
     expect(loadPdfFromRanges).not.toHaveBeenCalled();
   });
@@ -34,21 +40,56 @@ describe("openPdfFile", () => {
     expect(loadPdfFromRanges).not.toHaveBeenCalled();
   });
 
-  it("opens a file of 32 MiB or more without reading it, and reads each range from the same path", async () => {
+  it("opens a file of 32 MiB or more by reading only its end, and reads each range from the same path", async () => {
     const doc = { numPages: 3 };
+    const tail = new Uint8Array([9, 9]);
     vi.mocked(fileLength).mockResolvedValue(RANGE_LOADING_MIN_BYTES);
+    vi.mocked(readFileRange).mockResolvedValueOnce(tail);
+    vi.mocked(endsLikePdf).mockReturnValue(true);
     vi.mocked(loadPdfFromRanges).mockResolvedValue(doc as never);
-    const chunk = new Uint8Array([1, 2, 3]);
-    vi.mocked(readFileRange).mockResolvedValue(chunk);
 
     expect(await openPdfFile("/b/a.pdf")).toBe(doc);
-    expect(readFileRange).not.toHaveBeenCalled();
+    // 読むのは終わりの 1024 バイトだけ。ファイルの大きさを添えて、変わっていたら失敗させる
+    expect(vi.mocked(readFileRange).mock.calls).toEqual([
+      ["/b/a.pdf", RANGE_LOADING_MIN_BYTES - 1024, 1024, RANGE_LOADING_MIN_BYTES],
+    ]);
+    expect(endsLikePdf).toHaveBeenCalledWith(tail);
     expect(loadPdfFromBytes).not.toHaveBeenCalled();
     const [length, readRange] = vi.mocked(loadPdfFromRanges).mock.calls[0];
     expect(length).toBe(RANGE_LOADING_MIN_BYTES);
     // pdf.js は「begin から end の手前まで」を求める。Rust には、位置と長さで頼む
+    const chunk = new Uint8Array([1, 2, 3]);
+    vi.mocked(readFileRange).mockResolvedValueOnce(chunk);
     expect(await readRange(1000, 1003)).toBe(chunk);
-    expect(readFileRange).toHaveBeenCalledWith("/b/a.pdf", 1000, 3);
+    expect(readFileRange).toHaveBeenLastCalledWith("/b/a.pdf", 1000, 3, RANGE_LOADING_MIN_BYTES);
+  });
+
+  it("reads a file of 32 MiB or more in one call when its end does not look like a PDF", async () => {
+    const doc = { numPages: 3 };
+    const length = RANGE_LOADING_MIN_BYTES + 500;
+    const bytes = new Uint8Array([37, 80, 68, 70]);
+    vi.mocked(fileLength).mockResolvedValue(length);
+    vi.mocked(readFileRange)
+      .mockResolvedValueOnce(new Uint8Array(1024))
+      .mockResolvedValueOnce(bytes);
+    vi.mocked(endsLikePdf).mockReturnValue(false);
+    vi.mocked(loadPdfFromBytes).mockResolvedValue(doc as never);
+
+    expect(await openPdfFile("/b/a.pdf")).toBe(doc);
+    expect(vi.mocked(readFileRange).mock.calls).toEqual([
+      ["/b/a.pdf", length - 1024, 1024, length],
+      ["/b/a.pdf", 0, length],
+    ]);
+    expect(loadPdfFromBytes).toHaveBeenCalledWith(bytes);
+    expect(loadPdfFromRanges).not.toHaveBeenCalled();
+  });
+
+  it("fails with the reason when the end of a large file cannot be read", async () => {
+    vi.mocked(fileLength).mockResolvedValue(RANGE_LOADING_MIN_BYTES);
+    vi.mocked(readFileRange).mockRejectedValue("Failed to read file: gone");
+    await expect(openPdfFile("/b/a.pdf")).rejects.toBe("Failed to read file: gone");
+    expect(loadPdfFromBytes).not.toHaveBeenCalled();
+    expect(loadPdfFromRanges).not.toHaveBeenCalled();
   });
 
   it("is 32 MiB", () => {

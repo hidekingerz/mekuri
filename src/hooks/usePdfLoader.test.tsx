@@ -1,17 +1,24 @@
 // @vitest-environment happy-dom
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openPdfFile } from "../api/pdfFile";
-import { hasReadFailure, renderPageToDataUrl } from "../utils/pdf";
+import { closePdf, hasReadFailure, renderPageToDataUrl } from "../utils/pdf";
 import { usePdfLoader } from "./usePdfLoader";
 
 vi.mock("../api/pdfFile", () => ({ openPdfFile: vi.fn() }));
-vi.mock("../utils/pdf", () => ({ hasReadFailure: vi.fn(), renderPageToDataUrl: vi.fn() }));
+vi.mock("../utils/pdf", () => ({
+  closePdf: vi.fn(),
+  hasReadFailure: vi.fn(),
+  renderPageToDataUrl: vi.fn(),
+}));
 
 type Render = { path: string | null; pageCount: number; loading: boolean; error: string | null };
 let renders: Render[] = [];
 let getPage: (pageIndex: number) => Promise<string> = async () => "";
 const last = () => renders[renders.length - 1];
+/** n 回目に開いた文書 */
+const opened = (n: number) => vi.mocked(openPdfFile).mock.results[n - 1].value;
+const closed = () => vi.mocked(closePdf).mock.calls.map(([doc]) => doc);
 function Probe({ path }: { path: string | null }) {
   const result = usePdfLoader(path);
   getPage = result.getPageDataUrl;
@@ -28,7 +35,7 @@ beforeEach(() => {
   renders = [];
   // a.pdf は 5 ページ、それ以外は 3 ページの文書を返す
   vi.mocked(openPdfFile).mockImplementation(
-    async (path: string) => ({ numPages: path === "/a.pdf" ? 5 : 3, destroy: vi.fn() }) as never,
+    async (path: string) => ({ numPages: path === "/a.pdf" ? 5 : 3 }) as never,
   );
   vi.mocked(hasReadFailure).mockReturnValue(false);
   // どの文書で描いたかが分かるよう、文書のページ数とページ番号を返す
@@ -64,9 +71,20 @@ describe("usePdfLoader", () => {
     expect(renders[next]).toEqual({ path: "/b.pdf", pageCount: 0, loading: true, error: null });
   });
 
-  it("destroys a document that arrives after the file was changed", async () => {
+  it("closes the document when the viewer moves to another file, and when it goes away", async () => {
+    const view = render(<Probe path="/a.pdf" />);
+    await waitFor(() => expect(last()?.pageCount).toBe(5));
+    expect(closed()).toEqual([]);
+    view.rerender(<Probe path="/b.pdf" />);
+    await waitFor(() => expect(last()?.pageCount).toBe(3));
+    expect(closed()).toEqual([await opened(1)]);
+    view.unmount();
+    expect(closed()).toEqual([await opened(1), await opened(2)]);
+  });
+
+  it("closes a document that arrives after the file was changed", async () => {
     let finish: (doc: unknown) => void = () => {};
-    const late = { numPages: 9, destroy: vi.fn() };
+    const late = { numPages: 9 };
     vi.mocked(openPdfFile).mockImplementationOnce(
       () =>
         new Promise((resolve) => {
@@ -78,7 +96,7 @@ describe("usePdfLoader", () => {
     view.rerender(<Probe path="/a.pdf" />);
     await waitFor(() => expect(last()?.pageCount).toBe(5));
     finish(late);
-    await waitFor(() => expect(late.destroy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(closed()).toEqual([late]));
     expect(last()?.pageCount).toBe(5);
   });
 
@@ -108,8 +126,12 @@ describe("usePdfLoader", () => {
     await waitFor(() => expect(openPdfFile).toHaveBeenCalledTimes(1));
     view.rerender(<Probe path="/a.pdf" />);
     await waitFor(() => expect(last()?.pageCount).toBe(5));
-    failLate("Failed to read file: Permission denied (os error 13)");
-    await Promise.resolve();
+    const before = renders.length;
+    await act(async () => {
+      failLate("Failed to read file: Permission denied (os error 13)");
+    });
+    // 遅れて届いた失敗で、いまのファイルの表示は変わらない（描き直しも起きない）
+    expect(renders.length).toBe(before);
     expect(last()).toEqual({ path: "/a.pdf", pageCount: 5, loading: false, error: null });
   });
 });
@@ -133,27 +155,45 @@ describe("pages of a document whose file could not be read any more", () => {
 
   it("opens the file again once for the two pages of a spread and renders them from it", async () => {
     await openThenLoseTheFile();
-    vi.mocked(openPdfFile).mockResolvedValueOnce({ numPages: 7, destroy: vi.fn() } as never);
-    expect(await Promise.all([getPage(0), getPage(1)])).toEqual(["7:1", "7:2"]);
+    vi.mocked(openPdfFile).mockResolvedValueOnce({ numPages: 7 } as never);
+    let pages: string[] = [];
+    await act(async () => {
+      pages = await Promise.all([getPage(0), getPage(1)]);
+    });
+    expect(pages).toEqual(["7:1", "7:2"]);
     expect(openPdfFile).toHaveBeenCalledTimes(2);
     expect(openPdfFile).toHaveBeenLastCalledWith("/a.pdf");
     // 開き直した文書を使い続ける
     expect(await getPage(2)).toBe("7:3");
     expect(openPdfFile).toHaveBeenCalledTimes(2);
+    expect(closed()).toEqual([]);
+  });
+
+  it("shows the number of pages of the file opened again", async () => {
+    await openThenLoseTheFile();
+    vi.mocked(openPdfFile).mockResolvedValueOnce({ numPages: 7 } as never);
+    await act(async () => {
+      await getPage(0);
+    });
+    expect(last()).toEqual({ path: "/a.pdf", pageCount: 7, loading: false, error: null });
   });
 
   it("fails with the reason while the file still cannot be read, and tries again next time", async () => {
     await openThenLoseTheFile();
     vi.mocked(openPdfFile).mockRejectedValueOnce("Failed to read file: gone");
     await expect(getPage(0)).rejects.toBe("Failed to read file: gone");
-    vi.mocked(openPdfFile).mockResolvedValueOnce({ numPages: 7, destroy: vi.fn() } as never);
-    expect(await getPage(0)).toBe("7:1");
+    vi.mocked(openPdfFile).mockResolvedValueOnce({ numPages: 7 } as never);
+    let page = "";
+    await act(async () => {
+      page = await getPage(0);
+    });
+    expect(page).toBe("7:1");
   });
 
   it("drops a document opened again after the viewer moved to another file", async () => {
     const view = await openThenLoseTheFile();
     let finish: (doc: unknown) => void = () => {};
-    const late = { numPages: 9, destroy: vi.fn() };
+    const late = { numPages: 9 };
     vi.mocked(openPdfFile).mockImplementationOnce(
       () =>
         new Promise((resolve) => {
@@ -166,7 +206,8 @@ describe("pages of a document whose file could not be read any more", () => {
     await waitFor(() => expect(last()?.pageCount).toBe(3));
     finish(late);
     await expect(pending).rejects.toThrow("PDF document not loaded");
-    expect(late.destroy).toHaveBeenCalled();
+    expect(closed()).toContain(late);
+    expect(last()?.pageCount).toBe(3);
     // 移った先の文書はそのまま使える
     expect(await getPage(0)).toBe("3:1");
   });

@@ -1,5 +1,5 @@
 import { toCoverJpeg } from "../utils/coverImage";
-import { renderPageToDataUrl } from "../utils/pdf";
+import { closePdf, renderPageToDataUrl } from "../utils/pdf";
 import {
   analyzeArchiveContents,
   extractNestedArchive,
@@ -17,7 +17,7 @@ export async function firstPageDataUrl(path: string): Promise<string> {
     try {
       return await renderPageToDataUrl(pdf, 1, 0.5);
     } finally {
-      await pdf.destroy();
+      await closePdf(pdf);
     }
   }
   const contents = await analyzeArchiveContents(path);

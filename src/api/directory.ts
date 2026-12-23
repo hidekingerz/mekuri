@@ -37,13 +37,19 @@ export async function fileLength(path: string): Promise<number> {
   return invoke<number>("file_len", { path });
 }
 
-/** ファイルの offset から length バイトを、バイト列で返す（base64 の文字列を介さない） */
+/**
+ * ファイルの offset から length バイトを、バイト列で返す（base64 の文字列を介さない）。
+ * expectedLen を渡すと、ファイルの大きさがそれと違うときに失敗する（開いたあとでファイルが変わった）。
+ */
 export async function readFileRange(
   path: string,
   offset: number,
   length: number,
+  expectedLen?: number,
 ): Promise<Uint8Array> {
-  return new Uint8Array(await invoke<ArrayBuffer>("read_file_range", { path, offset, length }));
+  return new Uint8Array(
+    await invoke<ArrayBuffer>("read_file_range", { path, offset, length, expectedLen }),
+  );
 }
 
 export function getParentDirectory(filePath: string): string {

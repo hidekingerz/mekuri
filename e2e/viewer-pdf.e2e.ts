@@ -381,14 +381,23 @@ test.describe("P4 ゴミ箱（表示中の PDF）", () => {
   });
 });
 
-type Read = { path: string; offset: number; length: number };
+type Read = { path: string; offset: number; length: number; expectedLen?: number };
 const rangeReads = async (viewer: ViewerWindow) =>
   (await viewer.calls("read_file_range")) as unknown as Read[];
 
 test.describe("P7 小さな PDF は、1 回で全部読む", () => {
+  // 64KiB の区画より大きい PDF（範囲で読むと、読み出しが何回にも分かれる大きさ）
+  const small = makePdf({
+    pages: Array.from({ length: 5 }, (_, i) => ({ ...P, text: `P${i + 1}`, padding: 70_000 })),
+  });
+  test.use({ mockOptions: { ...base, pdfs: { ...PDFS, "/d/b.pdf": small } } });
+
   test("大きさを尋ねてから、先頭から終わりまでを 1 回で読む", async ({ viewer }) => {
     await expect(viewer.position()).toHaveText("1 / 5");
-    const size = Buffer.from(PDFS["/d/b.pdf"], "base64").length;
+    const size = Buffer.from(small, "base64").length;
+    expect(size).toBeGreaterThan(4 * 65536);
+    await viewer.page.keyboard.press("End");
+    expect(await waitPages(viewer)).toContain(5);
     expect(await pdfReads(viewer)).toEqual(["/d/b.pdf"]);
     expect(await rangeReads(viewer)).toEqual([{ path: "/d/b.pdf", offset: 0, length: size }]);
   });
@@ -434,10 +443,19 @@ test.describe("P8 大きな PDF は、表示に要る範囲だけを読む", () 
     const list = await rangeReads(viewer);
     expect(list.length).toBeGreaterThan(0);
     expect(bytesRead(list)).toBeLessThan(size / 4);
+    // 最初に読むのは、ファイルの終わりの 1024 バイト（PDF の終わりの目印があるかを見る）
+    expect(list[0]).toEqual({
+      path: "/d/b.pdf",
+      offset: size - 1024,
+      length: 1024,
+      expectedLen: size,
+    });
     for (const r of list) {
       expect(r.path).toBe("/d/b.pdf");
       expect(r.length).toBeGreaterThan(0);
       expect(r.offset + r.length).toBeLessThanOrEqual(size);
+      // 開いたあとでファイルが変わったら気づけるよう、開いたときの大きさを添える
+      expect(r.expectedLen).toBe(size);
     }
     // 大きさは 1 回だけ尋ねる
     expect(await pdfReads(viewer)).toEqual(["/d/b.pdf"]);
@@ -458,18 +476,58 @@ test.describe("P8 大きな PDF は、表示に要る範囲だけを読む", () 
     expect(new Set(offsets).size).toBe(offsets.length);
   });
 
-  test.describe("開いたあとでファイルが読めなくなる", () => {
-    test.use({ expectedConsoleError: /No such file or directory/ });
+  /**
+   * 画面を読み直して、大きな PDF を開いた pdf.js の worker が閉じたかを見張る。
+   * 返す関数は、いままでに閉じた worker の数を返す
+   */
+  async function watchWorkers(viewer: ViewerWindow) {
+    let closed = 0;
+    const pageErrors: string[] = [];
+    viewer.page.on("worker", (worker) => worker.on("close", () => closed++));
+    viewer.page.on("pageerror", (err) => pageErrors.push(String(err)));
+    await viewer.page.reload();
+    await expect(viewer.position()).toHaveText(`1 / ${PAGES}`);
+    expect(await waitPages(viewer)).toEqual([1]);
+    return { closed: () => closed, pageErrors };
+  }
 
+  test("ページの読み出しを待っているあいだに次のファイルへ移っても、pdf.js の worker が閉じる", async ({
+    viewer,
+  }) => {
+    const workers = await watchWorkers(viewer);
+    const before = (await rangeReads(viewer)).length;
+    await viewer.setDelay("read_file_range", 700);
+    await viewer.page.keyboard.press("End");
+    await expect.poll(async () => (await rangeReads(viewer)).length).toBeGreaterThan(before);
+    // 最後のページの範囲を待っているあいだに、次のファイル（c.pdf）へ移る
+    await viewer.page.keyboard.press("Alt+ArrowDown");
+    await expect(viewer.position()).toHaveText("1 / 3");
+    await expect.poll(workers.closed).toBe(1);
+    expect(workers.pageErrors).toEqual([]);
+  });
+
+  test("読み出しが終わってから次のファイルへ移ると、pdf.js の worker が閉じる", async ({
+    viewer,
+  }) => {
+    const workers = await watchWorkers(viewer);
+    await viewer.page.keyboard.press("Alt+ArrowDown");
+    await expect(viewer.position()).toHaveText("1 / 3");
+    await expect.poll(workers.closed).toBe(1);
+    expect(workers.pageErrors).toEqual([]);
+  });
+
+  test.describe("開いたあとでファイルが読めなくなる", () => {
     test("ページに理由を出し、読めるようになったら「再読み込み」で続きを出す", async ({
       viewer,
     }) => {
-      expect(await waitPages(viewer)).toEqual([1]);
+      const workers = await watchWorkers(viewer);
       await setPdfMock(viewer, {
         fail: "Failed to read file: No such file or directory (os error 2)",
       });
       await viewer.page.keyboard.press("End");
       await expect(pageError(viewer)).toContainText("No such file or directory");
+      // 読めなくなった文書の worker は、止めてある
+      await expect.poll(workers.closed).toBe(1);
 
       // まだ読めないあいだは、開き直しても同じ理由を出す（開き直しの読み出しが失敗するまで待つ）
       const attempts = (await rangeReads(viewer)).length;
@@ -484,18 +542,54 @@ test.describe("P8 大きな PDF は、表示に要る範囲だけを読む", () 
       expect(await waitPages(viewer)).toContain(PAGES);
       await viewer.page.keyboard.press("Home");
       expect(await waitPages(viewer)).toEqual([1]);
+      expect(workers.pageErrors).toEqual([]);
     });
   });
 
-  test.describe("開いたあとでファイルが短くなる", () => {
-    test.use({ expectedConsoleError: /the file changed while it was open/ });
+  test("開いたあとでファイルが短くなると、足りない範囲を待ち続けず、ページに理由を出す", async ({
+    viewer,
+  }) => {
+    expect(await waitPages(viewer)).toEqual([1]);
+    const cut = Buffer.from(big, "base64").subarray(0, 3_000_000).toString("base64");
+    await setPdfMock(viewer, { pdfGz: gzipBase64(cut) });
+    await viewer.page.keyboard.press("End");
+    await expect(pageError(viewer)).toContainText("the file changed while it was open");
+  });
 
-    test("足りない範囲を待ち続けず、ページに理由を出す", async ({ viewer }) => {
-      expect(await waitPages(viewer)).toEqual([1]);
-      const cut = Buffer.from(big, "base64").subarray(0, 3_000_000).toString("base64");
-      await setPdfMock(viewer, { pdfGz: gzipBase64(cut) });
-      await viewer.page.keyboard.press("End");
-      await expect(pageError(viewer)).toContainText("the file changed while it was open");
+  test("開いたあとで別の大きさの PDF に差し替わると、2 冊のページを混ぜずに、ページに理由を出す", async ({
+    viewer,
+  }) => {
+    expect(await waitPages(viewer)).toEqual([1]);
+    const other = makePdf({
+      pages: Array.from({ length: PAGES + 1 }, (_, i) => ({
+        ...P,
+        text: `Other ${i + 1}`,
+        padding: 850_000,
+      })),
+    });
+    await setPdfMock(viewer, { pdfGz: gzipBase64(other) });
+    await viewer.page.keyboard.press("End");
+    await expect(pageError(viewer)).toContainText("the file changed while it was open");
+    // 「再読み込み」で、差し替わった PDF を開き直す（ページ数も変わる）
+    await viewer.page.getByRole("button", { name: "再読み込み" }).click();
+    await expect(pageError(viewer)).toHaveCount(0);
+    await expect(viewer.position()).toContainText(`/ ${PAGES + 1}`);
+  });
+
+  test.describe("終わりが切れている", () => {
+    // 32MiB より大きいところで切る（終わりの目印 startxref が無い）
+    const cut = Buffer.from(big, "base64").subarray(0, 34_000_000);
+    test.use({
+      mockOptions: { ...base, pdfsGz: { "/d/b.pdf": gzipBase64(cut.toString("base64")) } },
+    });
+
+    test("範囲で読まず、全体を 1 回で読んで、開けない理由を出す", async ({ viewer }) => {
+      await expect(viewer.notice()).toHaveAttribute("role", "alert");
+      expect(cut.length).toBeGreaterThanOrEqual(32 * 1024 * 1024);
+      expect(await rangeReads(viewer)).toEqual([
+        { path: "/d/b.pdf", offset: cut.length - 1024, length: 1024, expectedLen: cut.length },
+        { path: "/d/b.pdf", offset: 0, length: cut.length },
+      ]);
     });
   });
 });

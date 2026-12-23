@@ -63,7 +63,6 @@ class RangeSession {
     this.stopped = true;
     void this.task?.destroy();
     this.worker.destroy();
-    this.wakeIdleWaiters();
   }
 
   /** 描画のあいだ、破棄を待たせる */
@@ -74,7 +73,7 @@ class RangeSession {
       return await Promise.race([render(), this.failed]);
     } finally {
       this.rendering--;
-      if (this.rendering === 0) this.wakeIdleWaiters();
+      for (const wake of this.idleWaiters.splice(0)) wake();
     }
   }
 
@@ -85,7 +84,8 @@ class RangeSession {
   }
 
   private async closeWhenIdle(): Promise<void> {
-    while (this.rendering > 0 && !this.stopped) {
+    // 読めなくなったときも、待っている描画はすぐ失敗するので、ここを抜ける
+    while (this.rendering > 0) {
       await new Promise<void>((resolve) => {
         this.idleWaiters.push(resolve);
       });
@@ -94,10 +94,6 @@ class RangeSession {
     this.stopped = true;
     await this.task?.destroy();
     this.worker.destroy();
-  }
-
-  private wakeIdleWaiters(): void {
-    for (const wake of this.idleWaiters.splice(0)) wake();
   }
 }
 
@@ -181,22 +177,17 @@ export async function closePdf(pdf: PDFDocumentProxy): Promise<void> {
   }
 }
 
-/** PDF の終わりの目印。pdf.js は、ファイルの終わりからこれを探して、中身の場所を知る */
-const STARTXREF = [...new TextEncoder().encode("startxref")];
-
 /** ファイルの終わりから読む大きさ（バイト）。pdf.js が最初に目印を探す範囲に合わせる */
 export const PDF_TAIL_BYTES = 1024;
 
 /**
- * ファイルの終わりの部分（tail）に、PDF の終わりの目印があるか。
+ * ファイルの終わりの部分（tail）に、PDF の終わりの目印（startxref）があるか。pdf.js は、ファイルの
+ * 終わりからこれを探して、中身の場所を知る。
  * 無い PDF（途中で切れている、PDF でない）を範囲で読むと、pdf.js が目印を探してファイルの先頭まで
  * 少しずつさかのぼり、開けないと分かるまでの時間が大きさの 2 乗で伸びる。
  */
 export function endsLikePdf(tail: Uint8Array): boolean {
-  for (let at = tail.length - STARTXREF.length; at >= 0; at--) {
-    if (STARTXREF.every((byte, i) => tail[at + i] === byte)) return true;
-  }
-  return false;
+  return new TextDecoder("latin1").decode(tail).includes("startxref");
 }
 
 export async function renderPageToDataUrl(

@@ -100,6 +100,7 @@ mekuri/
 │   │   ├── undoMessages.ts        #     元に戻せる操作の知らせの文
 │   │   ├── undoMessages.test.ts   #     undoMessages テスト
 │   │   ├── pdf.ts                 #     PDF 読み込み・レンダリング（pdfjs-dist）
+│   │   ├── pdf.test.ts            #     pdf テスト（開けなかった読み込みの破棄）
 │   │   ├── fileType.ts            #     ファイル種別判定
 │   │   ├── fileType.test.ts       #     fileType テスト
 │   │   ├── windowLabel.ts         #     ファイル名の抽出・ウィンドウタイトル

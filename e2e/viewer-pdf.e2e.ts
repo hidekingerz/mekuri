@@ -101,6 +101,31 @@ test.describe("P2 読み方向の既定", () => {
   });
 });
 
+test.describe("P3 開けなかった PDF の worker", () => {
+  const cases: [string, string][] = [
+    ["壊れている", Buffer.from("not a pdf at all").toString("base64")],
+    ["パスワード", makePdf({ pages: [P], encrypted: true })],
+  ];
+  for (const [name, pdf] of cases) {
+    test.describe(name, () => {
+      test.use({ mockOptions: { ...base, pdfs: { ...PDFS, "/d/b.pdf": pdf } } });
+
+      test(`${name}: 開けなかったときも、pdf.js の worker が閉じる`, async ({ viewer }) => {
+        let created = 0;
+        let closed = 0;
+        viewer.page.on("worker", (worker) => {
+          created++;
+          worker.on("close", () => closed++);
+        });
+        await viewer.page.reload();
+        await expect(viewer.notice()).toHaveAttribute("role", "alert");
+        expect(created).toBe(1);
+        await expect.poll(() => closed).toBe(1);
+      });
+    });
+  }
+});
+
 test.describe("P3 開けない PDF", () => {
   const cases: [string, Record<string, unknown>, RegExp][] = [
     [

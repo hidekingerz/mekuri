@@ -10,13 +10,19 @@ const CMAP_URL = "/pdfjs/cmaps/";
 const STANDARD_FONT_DATA_URL = "/pdfjs/standard_fonts/";
 
 export async function loadPdfFromBytes(bytes: Uint8Array): Promise<PDFDocumentProxy> {
-  const doc = await pdfjsLib.getDocument({
+  const task = pdfjsLib.getDocument({
     data: bytes,
     cMapUrl: CMAP_URL,
     cMapPacked: true,
     standardFontDataUrl: STANDARD_FONT_DATA_URL,
-  }).promise;
-  return doc;
+  });
+  try {
+    return await task.promise;
+  } catch (err) {
+    // 開けなかった読み込みを破棄しないと、pdf.js の worker が動いたまま残る
+    void task.destroy();
+    throw err;
+  }
 }
 
 export async function renderPageToDataUrl(
